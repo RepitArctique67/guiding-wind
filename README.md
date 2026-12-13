@@ -1,3 +1,5 @@
+<p align="center"><img src="branding/icon_512.png" alt="Guiding Wind" width="160"></p>
+
 # Guiding Wind
 
 **A universal compass and its grimoire. Choose any structure, biome, creature or place, from any mod, and the wind shows you the way.**
