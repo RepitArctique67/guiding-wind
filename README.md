@@ -16,7 +16,7 @@ Minecraft 1.21.1 · NeoForge · Client and server
   - **Missions** (with Bountiful or QuestLog). Bounties and quests, with routes worked out for you.
   - **Atlas** (with Antique Atlas). Your hand-drawn map inside the book, your landmarks one click away.
   - **Caves.** A 3D ink map of the cave around you, and a way out.
-  - **Divination, soul lanterns and astronomy.** Darker arts for finding players and treasure.
+  - **Divination, soul lanterns and astronomy.** Darker arts for finding players and treasure. (Still in progress)
   - **Aircraft** (with Create: Aeronautics). Put the compass in a Navigation Table: the table steers toward any destination of the book, even another aircraft in flight.
 - **Tiers and upgrades.** Chapters unlock with emeralds, and the compass gains Nether, Bestiary, Cave and Star upgrades.
 - **Automatic compatibility.** Nothing is hard-coded per mod. Modded structures, biomes and creatures work out of the box.
