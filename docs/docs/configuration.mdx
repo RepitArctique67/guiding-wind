@@ -1,0 +1,40 @@
+---
+title: Configuration and commands
+hide_meta: true
+---
+
+Everything can be changed in game: **Mods > Guiding Wind > Config**. You can also edit the files directly.
+
+| File | Contents |
+|---|---|
+| `config/guidingwind-common.toml` | Turns each feature on or off: Nether guidance, Bestiary, caves, missions, gusts, soul lantern, divination, astronomy, the Atlas and Aeronautics integrations, and whether upgrades are required |
+| `serverconfig/guidingwind-server.toml` (per world) | Search radius and blacklist, XP prices and automatic pricing, tiers and their emerald costs, preview locking and reveal cost, soul lantern |
+| `config/guidingwind-client.toml` | Look and density of the wind, sounds |
+
+The defaults are made for normal survival play.
+
+## Useful server settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `search.structureMaxRadius` | 10000 | How far structures are searched, in blocks |
+| `search.blacklist` | empty | Structures or biomes hidden from the compass, for example `minecraft:stronghold` or `somemod:*` |
+| `guide.gustXpCost` | 16 | XP points per gust (0 = free) |
+| `economy.costMultiplier` | 1.0 | Multiplies every structure price |
+| `economy.costOverrides` | empty | Fixed prices, for example `minecraft:end_city=40` |
+| `tiers.enabled` | true | Splits chapters into three tiers |
+| `tiers.mode` | EMERALDS | `EMERALDS`, `QUESTS` or `BOTH` |
+| `previews.lockPreviews` | true | Locks previews of structures not visited yet |
+| `previews.revealEmeralds` | 10 | Emeralds to reveal a locked preview |
+
+## Commands
+
+All commands need operator permission (level 2).
+
+| Command | Effect |
+|---|---|
+| `/guidingwind guide <players> structure <id or #tag>` | Guides players to the nearest structure |
+| `/guidingwind guide <players> biome <id or #tag>` | Guides players to the nearest biome |
+| `/guidingwind guide <players> pos <x y z>` | Guides players to a position |
+| `/guidingwind stop <players>` | Stops the guidance |
+| `/guidingwind prices [filter]` | Lists the computed structure prices |

@@ -1,0 +1,15 @@
+{
+  "schema": "1",
+  "id": "guidingwind",
+  "modid": "guidingwind",
+  "platforms": {
+    "modrinth": "guiding-wind"
+  },
+  "owners": ["repitarctique67"],
+  "licenses": {
+    "project": {
+      "name": "All Rights Reserved",
+      "url": "https://github.com/RepitArctique67/guiding-wind/blob/main/LICENSE"
+    }
+  }
+}
