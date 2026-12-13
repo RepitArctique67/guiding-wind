@@ -110,6 +110,8 @@
   "guidingwind.configuration.opacity": "Opacité du vent",
   "guidingwind.configuration.maxStreaks": "Nombre max. de traînées",
   "guidingwind.configuration.gustSound": "Son de la rafale",
+  "guidingwind.configuration.fireflyLight": "Les lucioles éclairent la grotte",
+  "subtitles.guidingwind.gust": "Le vent souffle",
   "guidingwind.configuration.useWindySprites": "Utiliser les images de Windy",
   "screen.guidingwind.tab.survival": "Survie",
   "screen.guidingwind.special.exit_cave": "Sortir de la grotte",

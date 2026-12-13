@@ -102,7 +102,13 @@ public final class ModRegistry {
         CONDITIONS.register("upgrade_enabled", () -> com.repit.guidingwind.item.UpgradeEnabledCondition.CODEC);
     }
 
+    private static final DeferredRegister<net.minecraft.sounds.SoundEvent> SOUNDS = DeferredRegister.create(Registries.SOUND_EVENT, GuidingWind.MODID);
+    /** The gust: a calm, long breath of wind (assets/guidingwind/sounds/gust.ogg). */
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.sounds.SoundEvent, net.minecraft.sounds.SoundEvent> GUST_SOUND =
+            SOUNDS.register("gust", () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(GuidingWind.id("gust")));
+
     public static void register(IEventBus modBus) {
+        SOUNDS.register(modBus);
         CONDITIONS.register(modBus);
         RECIPE_SERIALIZERS.register(modBus);
         ITEMS.register(modBus);

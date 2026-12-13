@@ -110,6 +110,8 @@
   "guidingwind.configuration.opacity": "Wind opacity",
   "guidingwind.configuration.maxStreaks": "Max wind streaks",
   "guidingwind.configuration.gustSound": "Gust sound",
+  "guidingwind.configuration.fireflyLight": "Fireflies light the cave",
+  "subtitles.guidingwind.gust": "Wind blows",
   "guidingwind.configuration.useWindySprites": "Use Windy sprites",
   "screen.guidingwind.tab.survival": "Survival",
   "screen.guidingwind.special.exit_cave": "Get out of the cave",

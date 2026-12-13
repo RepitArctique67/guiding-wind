@@ -70,12 +70,12 @@ public final class SkyGuide {
         var buf = buffers.getBuffer(net.minecraft.client.renderer.RenderType.lightning()); // additive glow, position + colour
         // Crisp and readable: the rune is drawn larger (1.8 deg per unit), with thin solid lines and small
         // sharp square stars like vanilla's, no soft halo (it blurred the shape).
-        double unit = Math.toRadians(0.9) * DIST;
+        double unit = Math.toRadians(0.225) * DIST; // 75 % smaller than the first version
         float twinkle = (0.85f + 0.15f * (float) Math.sin(System.currentTimeMillis() / 400.0)) * fade;
         for (int[] l : LINES) {
             Vec3 a = dir.scale(DIST).add(right.scale(STARS[l[0]][0] * unit)).add(skyUp.scale(STARS[l[0]][1] * unit));
             Vec3 b = dir.scale(DIST).add(right.scale(STARS[l[1]][0] * unit)).add(skyUp.scale(STARS[l[1]][1] * unit));
-            Vec3 side = b.subtract(a).cross(dir).normalize().scale(0.09);
+            Vec3 side = b.subtract(a).cross(dir).normalize().scale(0.045);
             int la = (int) (110 * twinkle);
             buf.addVertex(pose, (float) (a.x - side.x), (float) (a.y - side.y), (float) (a.z - side.z)).setColor(200, 215, 255, la);
             buf.addVertex(pose, (float) (b.x - side.x), (float) (b.y - side.y), (float) (b.z - side.z)).setColor(200, 215, 255, la);
@@ -89,7 +89,7 @@ public final class SkyGuide {
         }
         for (float[] s : STARS) {
             Vec3 c = dir.scale(DIST).add(right.scale(s[0] * unit)).add(skyUp.scale(s[1] * unit));
-            star(buf, pose, left, up, c, 0.45f, (int) (255 * twinkle)); // a sharp bright point
+            star(buf, pose, left, up, c, 0.2f, (int) (255 * twinkle)); // a sharp bright point
         }
         // No fog on the rune: terrain fog is cylindrical, so its lower stars (farther horizontally) faded out.
         float fogStart = com.mojang.blaze3d.systems.RenderSystem.getShaderFogStart();

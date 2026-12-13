@@ -125,6 +125,7 @@ public final class WindGuide {
     }
 
     static void reset() {
+        FireflyLights.forget();
         dark = false;
         if (net.neoforged.fml.ModList.get().isLoaded("spyglass_astronomy")) SpyglassBridge.reset();
         com.repit.guidingwind.guide.HuntGlow.clear(); // entity ids are reused in the next world
@@ -175,7 +176,7 @@ public final class WindGuide {
         gustTicks = 60;
         if (ClientConfig.GUST_SOUND.get()) {
             mc.player.level().playLocalSound(mc.player.getX(), mc.player.getY(), mc.player.getZ(),
-                    SoundEvents.BREEZE_IDLE_AIR, SoundSource.PLAYERS, 0.7f, 0.8f, false);
+                    ModRegistry.GUST_SOUND.get(), SoundSource.PLAYERS, 0.6f, 1.0f, false); // a calm, long breath of wind
         }
     }
 
@@ -186,6 +187,7 @@ public final class WindGuide {
         if (player == null || level == null || mc.isPaused()) return;
         if (Perf.ON) Perf.tick();
         HuntReveal.tick(level);
+        FireflyLights.tick(level, player); // the fireflies light the cave around them
         if (level.getGameTime() % 100 == 0 && com.repit.guidingwind.config.CommonConfig.ASTRONOMY.get() && SpyglassBridge.available()) SpyglassBridge.checkDiscoveries();
         while (GuidingWindClient.GUST_KEY.consumeClick()) requestGust();
         if (gustCooldown > 0) gustCooldown--;

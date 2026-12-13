@@ -1,0 +1,6 @@
+{
+  "gust": {
+    "subtitle": "subtitles.guidingwind.gust",
+    "sounds": [{ "name": "guidingwind:gust", "stream": false }]
+  }
+}
