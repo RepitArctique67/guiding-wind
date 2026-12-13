@@ -1,0 +1,492 @@
+package com.repit.guidingwind.mission;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.compat.fieldguide.FieldGuideCompat;
+import com.repit.guidingwind.config.CommonConfig;
+import com.repit.guidingwind.item.CompassFeature;
+import com.repit.guidingwind.config.ServerConfig;
+import com.repit.guidingwind.guide.GuidingWindApi;
+import com.repit.guidingwind.guide.XpEconomy;
+import com.repit.guidingwind.network.OpenCompassPayload;
+import com.repit.guidingwind.search.BiomeSearchJob;
+import com.repit.guidingwind.search.StructureSearchJob;
+import com.repit.guidingwind.search.TargetCatalog;
+import com.repit.guidingwind.target.CompassTarget;
+import com.repit.guidingwind.value.RouteIndex;
+import com.mojang.serialization.JsonOps;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SpawnEggItem;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.levelgen.structure.Structure;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.*;
+import java.util.function.Consumer;
+
+/**
+ * The grimoire's Missions tab, server side. Missions come from optional sources (Bountiful
+ * bounties in the inventory, QuestLog quests with a place objective); routes are DEDUCED from the
+ * game's data, never written per mod: a mob → biomes / structures where it spawns, an item →
+ * structures whose chests hold it or mobs that drop it, plus the way back to the bounty board.
+ * <p>
+ * Nothing is trusted from the client: on selection the missions are rebuilt from the player's
+ * current state and the route is looked up again by key and index.
+ */
+public final class Missions {
+
+    /**
+     * Server-side route: label, price, and what to do (receives the refund, or null). The price is in
+     * XP levels, or in health points (1 = half a heart) when {@code hearts} (Bestiary tracking).
+     */
+    record Route(Component label, int cost, Consumer<@Nullable Runnable> run, boolean hearts) {
+        Route(Component label, int cost, Consumer<@Nullable Runnable> run) {
+            this(label, cost, run, false);
+        }
+    }
+
+    record Mission(String key, Component title, ItemStack icon, Component source, List<Route> routes) {}
+
+    private static final int MAX_NAMES = 2, MAX_BOARDS = 8;
+    private static final String BOARDS_TAG = GuidingWind.MODID + ":bounty_boards";
+    private static final ResourceLocation BOUNTY_ITEM = ResourceLocation.fromNamespaceAndPath("bountiful", "bounty");
+    private static final ResourceLocation BOUNTY_OBJECTIVES = ResourceLocation.fromNamespaceAndPath("bountiful", "objects");
+
+    // ------------------------------------------------------------------ public entry points
+
+    /** What the grimoire shows (network form). */
+    public static List<OpenCompassPayload.MissionEntry> entries(ServerPlayer player) {
+        return network(collect(player));
+    }
+
+    /** Bestiary rows for these mobs (as if they were in the player's Field Guide). Used by the GameTests. */
+    public static List<OpenCompassPayload.MissionEntry> bestiaryEntries(ServerPlayer player, List<EntityType<?>> mobs) {
+        List<Mission> out = new ArrayList<>();
+        bestiary(player, mobs, out);
+        return network(out);
+    }
+
+    private static List<OpenCompassPayload.MissionEntry> network(List<Mission> missions) {
+        List<OpenCompassPayload.MissionEntry> out = new ArrayList<>();
+        for (Mission m : missions) {
+            out.add(new OpenCompassPayload.MissionEntry(m.key(), m.title(), m.icon(), m.source(),
+                    m.routes().stream().map(r -> new OpenCompassPayload.RouteEntry(r.label(), r.cost(), r.hearts())).toList(), tierOf(m.key())));
+        }
+        return out;
+    }
+
+    /** Bestiary rows are tiered by tracking price (Tiers.mobTier); missions are not (0). */
+    private static int tierOf(String key) {
+        if (!key.startsWith(BESTIARY)) return 0;
+        ResourceLocation id = ResourceLocation.tryParse(key.substring(BESTIARY.length()));
+        return id == null ? 0 : BuiltInRegistries.ENTITY_TYPE.getOptional(id).map(com.repit.guidingwind.guide.Tiers::mobTier).orElse(0);
+    }
+
+    /** The player clicked a route: rebuild, check, pay, go. */
+    public static void select(ServerPlayer player, String key, int index) {
+        if (!com.repit.guidingwind.network.Network.netherAllowed(player)) return;
+        if (key.startsWith(BESTIARY)) {
+            if (!CompassFeature.BESTIARY.allowedFor(player)) {
+                player.displayClientMessage(Component.translatable("message.guidingwind.need_bestiary"), true);
+                return;
+            }
+            int tier = tierOf(key);
+            if (tier > com.repit.guidingwind.guide.Tiers.unlocked(player, com.repit.guidingwind.guide.Tiers.Chapter.BESTIARY)) {
+                player.displayClientMessage(Component.translatable("message.guidingwind.tier_locked", tier), true);
+                return;
+            }
+        } else if (!CommonConfig.MISSIONS.get()) return;
+        List<Mission> candidates = key.startsWith(BESTIARY) ? bestiaryOne(player, key) : collect(player);
+        for (Mission m : candidates) {
+            if (!m.key().equals(key)) continue;
+            if (index < 0 || index >= m.routes().size()) return;
+            Route r = m.routes().get(index);
+            int cost = r.cost();
+            if (r.hearts()) { payInHearts(player, r); return; }
+            boolean free = player.getAbilities().instabuild || cost <= 0;
+            if (!free && player.experienceLevel < cost) {
+                player.displayClientMessage(Component.translatable("message.guidingwind.no_levels", cost), true);
+                return;
+            }
+            Runnable refund = null;
+            if (!free) {
+                player.giveExperienceLevels(-cost);
+                if (ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> player.giveExperienceLevels(cost);
+            }
+            r.run().accept(refund);
+            return;
+        }
+        GuidingWind.LOGGER.debug("Mission {} no longer exists for {}", key, player.getGameProfile().getName());
+    }
+
+    /**
+     * Bestiary tracking is paid in health, never down to death: the player must keep at least half a
+     * heart. Refunded (healed back) if nothing is found. Free in creative or with the economy off.
+     */
+    private static void payInHearts(ServerPlayer player, Route r) {
+        int hp = r.cost();
+        boolean free = player.getAbilities().instabuild || hp <= 0 || !ServerConfig.ECONOMY_ENABLED.get();
+        if (!free && player.getHealth() - hp < 1) {
+            player.displayClientMessage(Component.translatable("message.guidingwind.no_hearts", hearts(hp)), true);
+            return;
+        }
+        Runnable refund = null;
+        if (!free) {
+            player.setHealth(player.getHealth() - hp);
+            player.level().playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.PLAYER_HURT_SWEET_BERRY_BUSH,
+                    net.minecraft.sounds.SoundSource.PLAYERS, 0.6f, 0.8f);
+            if (ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> player.heal(hp);
+        }
+        r.run().accept(refund);
+    }
+
+    /** "1½" for 3 health points. */
+    public static String hearts(int hp) {
+        return (hp / 2 == 0 ? "" : String.valueOf(hp / 2)) + (hp % 2 == 1 ? "½" : "");
+    }
+
+    /** Remembers every bounty board the player uses (any mod's: a block whose id names a bounty board). */
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock e) {
+        if (!(e.getEntity() instanceof ServerPlayer player)) return;
+        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(player.level().getBlockState(e.getPos()).getBlock());
+        String path = id.getPath();
+        if (!path.contains("board") || !path.contains("bount")) return;
+        GlobalPos here = GlobalPos.of(player.level().dimension(), e.getPos().immutable());
+        List<GlobalPos> boards = boards(player);
+        boards.remove(here);
+        boards.add(0, here);
+        while (boards.size() > MAX_BOARDS) boards.remove(boards.size() - 1);
+        ListTag list = new ListTag();
+        for (GlobalPos g : boards) {
+            CompoundTag t = new CompoundTag();
+            t.putString("dim", g.dimension().location().toString());
+            t.putLong("pos", g.pos().asLong());
+            list.add(t);
+        }
+        player.getPersistentData().put(BOARDS_TAG, list);
+    }
+
+    // ------------------------------------------------------------------ sources
+
+    static List<Mission> collect(ServerPlayer player) {
+        List<Mission> out = new ArrayList<>();
+        try {
+            if (CommonConfig.MISSIONS.get() && ModList.get().isLoaded("bountiful")) bountiful(player, out);
+        } catch (RuntimeException e) {
+            GuidingWind.LOGGER.warn("Could not read Bountiful bounties (format changed?)", e);
+        }
+        try {
+            if (CommonConfig.MISSIONS.get() && ModList.get().isLoaded("questlog")) questlog(player, out);
+        } catch (RuntimeException | LinkageError e) {
+            GuidingWind.LOGGER.warn("Could not read QuestLog quests", e);
+        }
+        try {
+            if (FieldGuideCompat.loaded() && CompassFeature.BESTIARY.allowedFor(player)) bestiary(player, FieldGuideCompat.discovered(player), out);
+        } catch (RuntimeException | LinkageError e) {
+            GuidingWind.LOGGER.warn("Could not read Field Guide discoveries", e);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ bestiary (Field Guide)
+
+    /** Key prefix of the Bestiary rows: "bestiary:<entity id>". The grimoire shows them in their own tab. */
+    public static final String BESTIARY = "bestiary:";
+    /** Living mobs are looked for this far around the player (blocks), in loaded chunks only. */
+    private static final int ALIVE_RADIUS = 128, ALIVE_COST = 1;
+
+    /** One row per discovered mob: the nearest living one if loaded nearby, else where it spawns. */
+    static void bestiary(ServerPlayer player, List<EntityType<?>> mobs, List<Mission> out) {
+        if (mobs.isEmpty()) return;
+        ServerLevel level = player.serverLevel();
+        Map<EntityType<?>, net.minecraft.world.entity.Entity> nearest = nearestAlive(player, new HashSet<>(mobs));
+        Component source = Component.translatable("screen.guidingwind.mission.source.fieldguide");
+        for (EntityType<?> type : mobs) {
+            List<Route> routes = new ArrayList<>();
+            var alive = nearest.get(type);
+            if (alive != null) {
+                int dist = (int) Math.sqrt(player.distanceToSqr(alive));
+                Component name = type.getDescription();
+                routes.add(new Route(Component.translatable("screen.guidingwind.route.alive", dist), ALIVE_COST, refund -> {
+                    if (!alive.isAlive()) { // died between the list and the click
+                        if (refund != null) refund.run();
+                        player.displayClientMessage(Component.translatable("message.guidingwind.not_found", name), true);
+                        return;
+                    }
+                    player.displayClientMessage(Component.translatable("message.guidingwind.found", name, (int) Math.sqrt(player.distanceToSqr(alive))), true);
+                    com.repit.guidingwind.guide.GuideManager.startEntity(player, alive, GuidingWindApi.Source.BESTIARY);
+                }));
+            }
+            mobRoutes(player, level, type, type.getDescription(), routes, GuidingWindApi.Source.BESTIARY);
+            // Tracking a mob is paid in health, by the value of what it drops (same for every route);
+            // "it lives right here" stays free.
+            int hp = com.repit.guidingwind.value.RouteIndex.trackingCost(type);
+            routes.replaceAll(r -> isHereRoute(r) ? r : new Route(r.label(), hp, r.run(), true));
+            SpawnEggItem egg = SpawnEggItem.byId(type);
+            ItemStack icon = egg != null ? new ItemStack(egg) : new ItemStack(Items.SPYGLASS);
+            out.add(new Mission(BESTIARY + BuiltInRegistries.ENTITY_TYPE.getKey(type), type.getDescription(), icon, source, routes));
+        }
+    }
+
+    private static boolean isHereRoute(Route r) {
+        return r.cost() == 0 && r.label().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t
+                && t.getKey().equals("screen.guidingwind.route.here");
+    }
+
+    /** The clicked Bestiary row only (no need to rebuild every other mob). */
+    private static List<Mission> bestiaryOne(ServerPlayer player, String key) {
+        List<Mission> out = new ArrayList<>();
+        try {
+            ResourceLocation id = ResourceLocation.tryParse(key.substring(BESTIARY.length()));
+            if (id == null) return out;
+            List<EntityType<?>> mine = FieldGuideCompat.discovered(player); // must really be in the player's guide
+            BuiltInRegistries.ENTITY_TYPE.getOptional(id).filter(mine::contains).ifPresent(t -> bestiary(player, List.of(t), out));
+        } catch (RuntimeException | LinkageError e) {
+            GuidingWind.LOGGER.warn("Could not read Field Guide discoveries", e);
+        }
+        return out;
+    }
+
+    /** One pass over the loaded entities around the player: the nearest living one of each wanted type. */
+    private static Map<EntityType<?>, net.minecraft.world.entity.Entity> nearestAlive(ServerPlayer player, Set<EntityType<?>> wanted) {
+        Map<EntityType<?>, net.minecraft.world.entity.Entity> best = new HashMap<>();
+        Map<EntityType<?>, Double> bestD = new HashMap<>();
+        var box = player.getBoundingBox().inflate(ALIVE_RADIUS, ALIVE_RADIUS / 2.0, ALIVE_RADIUS);
+        for (var e : player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, box,
+                e -> e != player && e.isAlive() && wanted.contains(e.getType()))) {
+            double d = player.distanceToSqr(e);
+            Double old = bestD.get(e.getType());
+            if (old == null || d < old) { bestD.put(e.getType(), d); best.put(e.getType(), e); }
+        }
+        return best;
+    }
+
+    /**
+     * Bountiful: every bounty item in the inventory. Its objectives are read through the component's
+     * own codec as JSON (no dependency on Bountiful's classes): {content, logicName, amount}.
+     */
+    private static void bountiful(ServerPlayer player, List<Mission> out) {
+        Item bountyItem = BuiltInRegistries.ITEM.getOptional(BOUNTY_ITEM).orElse(null);
+        DataComponentType<?> objType = BuiltInRegistries.DATA_COMPONENT_TYPE.get(BOUNTY_OBJECTIVES);
+        if (bountyItem == null || objType == null || objType.codec() == null) return;
+        Component source = Component.translatable("screen.guidingwind.mission.source.bountiful");
+        var inv = player.getInventory();
+        for (int slot = 0; slot < inv.getContainerSize(); slot++) {
+            ItemStack stack = inv.getItem(slot);
+            if (!stack.is(bountyItem)) continue;
+            JsonElement json = encode(player.registryAccess().createSerializationContext(JsonOps.INSTANCE), objType, stack.get(objType));
+            if (json == null || !json.isJsonArray()) continue;
+            int idx = 0;
+            for (JsonElement el : json.getAsJsonArray()) {
+                if (!el.isJsonObject()) continue;
+                JsonObject o = el.getAsJsonObject();
+                String content = str(o, "content", "");
+                String logic = str(o, "logicName", "item");
+                logic = logic.substring(logic.indexOf(':') + 1);
+                int amount = o.has("amount") && o.get("amount").isJsonPrimitive() ? o.get("amount").getAsInt() : 0;
+                String key = "bountiful:" + slot + ":" + idx++ + ":" + content;
+                Mission m = bountyObjective(player, key, logic, content, amount, source);
+                if (m != null) out.add(m);
+            }
+        }
+    }
+
+    private static @Nullable Mission bountyObjective(ServerPlayer player, String key, String logic, String content, int amount, Component source) {
+        ServerLevel level = player.serverLevel();
+        String n = amount > 0 ? amount + " × " : "";
+        List<Route> routes = new ArrayList<>();
+        Component title;
+        ItemStack icon;
+        if (logic.equals("entity")) {
+            ResourceLocation id = ResourceLocation.tryParse(content);
+            EntityType<?> type = id == null ? null : BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
+            if (type == null) return null;
+            title = Component.translatable("screen.guidingwind.mission.kill", n, type.getDescription());
+            SpawnEggItem egg = SpawnEggItem.byId(type);
+            icon = egg != null ? new ItemStack(egg) : new ItemStack(Items.IRON_SWORD);
+            mobRoutes(player, level, type, type.getDescription(), routes, GuidingWindApi.Source.MISSION);
+        } else if (logic.equals("item") || logic.equals("item_tag")) {
+            List<Item> items = new ArrayList<>();
+            if (content.startsWith("#")) {
+                ResourceLocation tag = ResourceLocation.tryParse(content.substring(1));
+                if (tag != null) BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, tag)).forEach(h -> items.add(h.value()));
+            } else {
+                ResourceLocation id = ResourceLocation.tryParse(content);
+                if (id != null) BuiltInRegistries.ITEM.getOptional(id).ifPresent(items::add);
+            }
+            if (items.isEmpty()) return null;
+            Item main = items.get(0);
+            Component itemName = content.startsWith("#") ? Component.literal(content) : main.getDescription();
+            title = Component.translatable("screen.guidingwind.mission.fetch", n, itemName);
+            icon = new ItemStack(main);
+            itemRoutes(player, level, items, routes);
+        } else {
+            return null; // advancement criteria, commands: nothing to find in the world
+        }
+        boardRoute(player, routes);
+        return new Mission(key, title, icon, source, routes);
+    }
+
+    /** QuestLog: active quests with an unfinished "visit a structure / biome" objective. */
+    private static void questlog(ServerPlayer player, List<Mission> out) {
+        Component source = Component.translatable("screen.guidingwind.mission.source.questlog");
+        TargetCatalog catalog = TargetCatalog.get(player.serverLevel());
+        for (var q : com.repit.guidingwind.compat.questlog.QuestlogCompat.activeTargets(player)) {
+            List<Route> routes = new ArrayList<>();
+            if (catalog.contains(q.target())) { // reachable from this dimension
+                routes.add(new Route(Component.translatable("screen.guidingwind.route.quest", q.target().displayName()), 0,
+                        refund -> GuidingWindApi.searchAndGuide(player, q.target(), GuidingWindApi.Source.QUEST, q.id(), refund)));
+            }
+            out.add(new Mission("questlog:" + q.id() + ":" + q.target(), q.title(), new ItemStack(Items.WRITABLE_BOOK), source, routes));
+        }
+    }
+
+    // ------------------------------------------------------------------ deduced routes
+
+    private static void mobRoutes(ServerPlayer player, ServerLevel level, EntityType<?> type, Component mobName, List<Route> routes, GuidingWindApi.Source src) {
+        List<Holder<Structure>> structures = RouteIndex.structuresWithMob(level, type);
+        if (!structures.isEmpty()) routes.add(structureRoute(player, level, structures, src));
+        List<Holder<Biome>> biomes = RouteIndex.biomesWithMob(level, type);
+        if (!biomes.isEmpty()) routes.add(biomeRoute(player, level, biomes, mobName, src));
+    }
+
+    private static void itemRoutes(ServerPlayer player, ServerLevel level, List<Item> items, List<Route> routes) {
+        var reg = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
+        Set<ResourceLocation> ids = new HashSet<>();
+        Set<EntityType<?>> mobs = new LinkedHashSet<>();
+        for (Item item : items) {
+            ids.addAll(RouteIndex.structuresWithItem(item));
+            mobs.addAll(RouteIndex.mobsDropping(item));
+        }
+        TargetCatalog catalog = TargetCatalog.get(level);
+        List<Holder<Structure>> structures = new ArrayList<>();
+        for (ResourceLocation id : ids) {
+            if (!catalog.contains(new CompassTarget(CompassTarget.Kind.STRUCTURE, id))) continue; // not in this dimension
+            reg.getHolder(ResourceKey.create(Registries.STRUCTURE, id)).ifPresent(structures::add);
+        }
+        if (!structures.isEmpty()) routes.add(structureRoute(player, level, structures, GuidingWindApi.Source.MISSION));
+        for (EntityType<?> mob : mobs) { // the first mob that lives in this dimension
+            List<Holder<Biome>> biomes = RouteIndex.biomesWithMob(level, mob);
+            if (!biomes.isEmpty()) {
+                routes.add(biomeRoute(player, level, biomes, mob.getDescription(), GuidingWindApi.Source.MISSION));
+                break;
+            }
+        }
+    }
+
+    /** "Toward the nearest of these structures": one search over all of them, price of the cheapest. */
+    private static Route structureRoute(ServerPlayer player, ServerLevel level, List<Holder<Structure>> structures, GuidingWindApi.Source src) {
+        structures.sort(Comparator.comparing(h -> h.unwrapKey().map(k -> k.location().toString()).orElse("")));
+        int cost = Integer.MAX_VALUE;
+        List<Component> names = new ArrayList<>();
+        for (Holder<Structure> h : structures) {
+            ResourceLocation id = h.unwrapKey().map(ResourceKey::location).orElse(null);
+            if (id == null) continue;
+            CompassTarget t = new CompassTarget(CompassTarget.Kind.STRUCTURE, id);
+            cost = Math.min(cost, XpEconomy.cost(level, t));
+            names.add(t.displayName());
+        }
+        Component list = names(names, structures.size());
+        int price = cost == Integer.MAX_VALUE ? 0 : cost;
+        return new Route(Component.translatable("screen.guidingwind.route.structure", list), price, refund ->
+                GuidingWindApi.searchAndGuide(player, new StructureSearchJob(level, player.blockPosition(), structures, ServerConfig.STRUCTURE_MAX_RADIUS.get()),
+                        Optional.empty(), list, src, null, refund));
+    }
+
+    /** "Toward the nearest biome where it lives": free and instant if the player already stands in one. */
+    private static Route biomeRoute(ServerPlayer player, ServerLevel level, List<Holder<Biome>> biomes, Component mobName, GuidingWindApi.Source src) {
+        if (biomes.contains(level.getBiome(player.blockPosition()))) {
+            return new Route(Component.translatable("screen.guidingwind.route.here", mobName), 0,
+                    refund -> player.displayClientMessage(Component.translatable("message.guidingwind.mission_here", mobName), true));
+        }
+        int cost = Integer.MAX_VALUE;
+        List<Component> names = new ArrayList<>();
+        for (Holder<Biome> h : biomes) {
+            ResourceLocation id = h.unwrapKey().map(ResourceKey::location).orElse(null);
+            if (id == null) continue;
+            CompassTarget t = new CompassTarget(CompassTarget.Kind.BIOME, id);
+            cost = Math.min(cost, XpEconomy.cost(level, t));
+            names.add(t.displayName());
+        }
+        Set<Holder<Biome>> set = new HashSet<>(biomes);
+        Component label = Component.translatable("screen.guidingwind.route.biome", mobName, names(names, biomes.size()));
+        int price = cost == Integer.MAX_VALUE ? 0 : cost;
+        return new Route(label, price, refund ->
+                GuidingWindApi.searchAndGuide(player, new BiomeSearchJob(level, player.blockPosition(), set::contains,
+                                ServerConfig.BIOME_SAMPLE_STEP.get(), ServerConfig.BIOME_MAX_RADIUS.get()),
+                        Optional.empty(), Component.translatable("screen.guidingwind.route.biome_short", mobName), src, null, refund));
+    }
+
+    /** Back to the nearest bounty board this player used in this dimension: free, the way is known. */
+    private static void boardRoute(ServerPlayer player, List<Route> routes) {
+        ResourceKey<Level> dim = player.level().dimension();
+        GlobalPos best = null;
+        double bestD = Double.MAX_VALUE;
+        for (GlobalPos g : boards(player)) {
+            if (!g.dimension().equals(dim)) continue;
+            double d = player.distanceToSqr(g.pos().getX() + 0.5, g.pos().getY(), g.pos().getZ() + 0.5);
+            if (d < bestD) { bestD = d; best = g; }
+        }
+        if (best == null) return;
+        GlobalPos target = best;
+        routes.add(new Route(Component.translatable("screen.guidingwind.route.board", (int) Math.sqrt(bestD)), 0,
+                refund -> GuidingWindApi.guideTo(player, target, GuidingWindApi.Source.MISSION, null)));
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static List<GlobalPos> boards(ServerPlayer player) {
+        List<GlobalPos> out = new ArrayList<>();
+        for (Tag t : player.getPersistentData().getList(BOARDS_TAG, Tag.TAG_COMPOUND)) {
+            CompoundTag c = (CompoundTag) t;
+            ResourceLocation dim = ResourceLocation.tryParse(c.getString("dim"));
+            if (dim != null) out.add(GlobalPos.of(ResourceKey.create(Registries.DIMENSION, dim), BlockPos.of(c.getLong("pos"))));
+        }
+        return out;
+    }
+
+    /** "A, B +3" */
+    private static Component names(List<Component> names, int total) {
+        var c = Component.empty();
+        for (int i = 0; i < Math.min(MAX_NAMES, names.size()); i++) {
+            if (i > 0) c.append(", ");
+            c.append(names.get(i));
+        }
+        if (total > MAX_NAMES) c.append(" +" + (total - MAX_NAMES));
+        return c;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> @Nullable JsonElement encode(com.mojang.serialization.DynamicOps<JsonElement> ops, DataComponentType<T> type, @Nullable Object value) {
+        if (value == null) return null;
+        return type.codec().encodeStart(ops, (T) value).result().orElse(null);
+    }
+
+    private static String str(JsonObject o, String k, String def) {
+        return o.has(k) && o.get(k).isJsonPrimitive() ? o.get(k).getAsString() : def;
+    }
+
+    private Missions() {}
+}

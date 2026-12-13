@@ -1,0 +1,75 @@
+# Guiding Wind
+
+**A universal compass and its grimoire. Choose any structure, biome, creature or place, from any mod, and the wind shows you the way.**
+
+Minecraft 1.21.1 · NeoForge · Client and server
+
+---
+
+## Features
+
+- **The Guiding Compass.** Hold it and wind streaks drift through the landscape toward your target. They flow around hills, follow caves and cross water. Left-click (or press G) for a gust, right-click to open the grimoire.
+- **The Grimoire of Winds.** A book of medallions and pages to pick where to go:
+  - **Structures, biomes and groups.** Every structure and biome of the game and of all your mods is detected automatically and priced in XP levels.
+  - **3D previews.** Each structure is shown in real blocks, turning in the book. A structure you have never visited stays a locked black silhouette until you set foot in it, or until you pay emeralds to reveal it.
+  - **Bestiary** (with Field Guide). Track any creature you have scanned, by glowing footprints.
+  - **Missions** (with Bountiful or QuestLog). Bounties and quests, with routes worked out for you.
+  - **Atlas** (with Antique Atlas). Your hand-drawn map inside the book, your landmarks one click away.
+  - **Caves.** A 3D ink map of the cave around you, and a way out.
+  - **Divination, soul lanterns and astronomy.** Darker arts for finding players and treasure.
+  - **Aircraft** (with Create: Aeronautics). Put the compass in a Navigation Table: the table steers toward any destination of the book, even another aircraft in flight.
+- **Tiers and upgrades.** Chapters unlock with emeralds, and the compass gains Nether, Bestiary, Cave and Star upgrades.
+- **Automatic compatibility.** Nothing is hard-coded per mod. Modded structures, biomes and creatures work out of the box.
+
+## Dependencies
+
+**Required:**
+
+| Mod | Version |
+|---|---|
+| Minecraft | 1.21.1 |
+| NeoForge | 21.1.200 or newer |
+
+Guiding Wind must be installed on both the server and the client.
+
+**Optional:**
+
+None of these is required. Each one adds features when it is present.
+
+| Mod | Adds | Tested with |
+|---|---|---|
+| [QuestLog](https://modrinth.com/mod/questlog) | Quests in the Missions page, auto-guidance to quest objectives | 3.6.0 |
+| [Bountiful](https://modrinth.com/mod/bountiful) | Bounties in the Missions page | 8.0.0-beta.2 |
+| [Field Guide](https://modrinth.com/mod/field-guide) | The Bestiary: scanned creatures can be tracked | 1.27.2 |
+| [Antique Atlas 4](https://modrinth.com/mod/antique-atlas-4) + [Surveyor](https://modrinth.com/mod/surveyor) | The map in the book; found places written on your atlas. Fabric mods: they need [Sinytra Connector](https://modrinth.com/mod/connector) and Forgified Fabric API | AA4 3.1.2, Surveyor 1.2.4 |
+| [Create: Aeronautics](https://modrinth.com/mod/create-aeronautics) | The compass in the Navigation Table, remembered aircraft | 1.3.3 |
+| [Spyglass Astronomy](https://modrinth.com/mod/spyglass-astronomy) | Constellations you discover give echo fragments | 1.0.20 |
+| [Windy](https://modrinth.com/mod/windy) | The guiding wind drawn in Windy's style | 1.1.1 |
+
+Known issue: Create: Aeronautics bundles Veil 4.3.2, and Sodium 0.8.15 refuses any Veil older than 4.5.3. Use Sodium 0.8.13 with Aeronautics until Sable ships a newer Veil. This conflict is between Sodium and Veil, not with Guiding Wind.
+
+## Configuration
+
+Everything can be changed in game: **Mods → Guiding Wind → Config**. You can also edit the files in `config/` and `serverconfig/`.
+
+| File | Contents |
+|---|---|
+| `guidingwind-common.toml` | Turn each feature on or off: Nether, Bestiary, caves, missions, gusts, soul lantern, divination, astronomy, Atlas and Aeronautics bridges, required upgrades |
+| `guidingwind-server.toml` (per world) | Search radius, blacklist, XP prices and auto-pricing, tiers and their emerald costs, preview locking and reveal cost, soul lantern |
+| `guidingwind-client.toml` | Wind look and density, sounds |
+
+The defaults are made for normal survival play.
+
+## Building
+
+```bash
+./gradlew build
+```
+
+The jar is written to `build/libs/`. Java 21 is required.
+
+## License
+
+**All Rights Reserved.** Copyright (c) 2026 Repit.
+
+The source is public so you can read it and suggest changes. You can play the mod and put it in free modpacks. You may not copy it, modify it or republish it. See [LICENSE](LICENSE) for the exact terms.

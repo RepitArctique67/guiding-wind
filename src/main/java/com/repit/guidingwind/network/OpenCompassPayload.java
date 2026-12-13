@@ -1,0 +1,129 @@
+package com.repit.guidingwind.network;
+
+import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.guide.XpEconomy;
+import com.repit.guidingwind.mission.Missions;
+import com.repit.guidingwind.search.TargetCatalog;
+import com.repit.guidingwind.target.CompassTarget;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.List;
+
+/**
+ * Server → client: the hunting board, every target available in the dimension with its price in
+ * levels, and the player's active missions with their deduced routes.
+ */
+public record OpenCompassPayload(List<Entry> entries, List<MissionEntry> missions, Progress progress, DivinationInfo divination, List<AtlasMark> atlas) implements CustomPacketPayload {
+
+    /** A target with its price in levels and its tier in its chapter (1..3). */
+    public record Entry(CompassTarget target, int cost, int tier) {
+        public static final StreamCodec<ByteBuf, Entry> STREAM_CODEC = StreamCodec.composite(
+                CompassTarget.STREAM_CODEC, Entry::target, ByteBufCodecs.VAR_INT, Entry::cost, ByteBufCodecs.VAR_INT, Entry::tier, Entry::new);
+    }
+
+    /**
+     * What this player may do: allowed compass features (bit mask of CompassFeature), the tier opened
+     * in each chapter (structures, biomes, groups, bestiary), and how tiers are unlocked.
+     */
+    public record Progress(int features, List<Integer> tiers, int flags, int tier2Cost, int tier3Cost, int echoes) {
+        public static final StreamCodec<ByteBuf, Progress> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, Progress::features, ByteBufCodecs.VAR_INT.apply(ByteBufCodecs.list()), Progress::tiers,
+                ByteBufCodecs.VAR_INT, Progress::flags, ByteBufCodecs.VAR_INT, Progress::tier2Cost, ByteBufCodecs.VAR_INT, Progress::tier3Cost,
+                ByteBufCodecs.VAR_INT, Progress::echoes,
+                Progress::new);
+
+        /** flags: bit 0 tiers enabled, bit 1 missions enabled, bits 2-3 tier mode (ServerConfig.TierMode ordinal). */
+        public static Progress of(ServerPlayer player) {
+            int flags = (com.repit.guidingwind.guide.Tiers.enabled() ? 1 : 0)
+                    | (com.repit.guidingwind.config.CommonConfig.MISSIONS.get() ? 2 : 0)
+                    | (com.repit.guidingwind.config.ServerConfig.TIER_MODE.get().ordinal() << 2);
+            return new Progress(com.repit.guidingwind.item.CompassFeature.mask(player), com.repit.guidingwind.guide.Tiers.unlockedAll(player),
+                    flags, com.repit.guidingwind.config.ServerConfig.TIER2_COST.get(), com.repit.guidingwind.config.ServerConfig.TIER3_COST.get(),
+                    com.repit.guidingwind.guide.Astronomy.echoes(player));
+        }
+
+        public boolean tiersEnabled() { return (flags & 1) != 0; }
+
+        public boolean missionsEnabled() { return (flags & 2) != 0; }
+
+        /** 0 = emeralds, 1 = quests only, 2 = both. */
+        public int tierMode() { return (flags >> 2) & 3; }
+
+        public int tier(int chapter) { return chapter >= 0 && chapter < tiers.size() ? tiers.get(chapter) : 3; }
+
+        public int cost(int tier) { return tier <= 1 ? 0 : tier == 2 ? tier2Cost : tier3Cost; }
+    }
+
+
+    /** One way to a mission: label and price in levels (0 = free). */
+    /** {@code hearts}: the price is in health points (1 = half a heart) instead of XP levels (Bestiary). */
+    public record RouteEntry(Component label, int cost, boolean hearts) {
+        public static final StreamCodec<RegistryFriendlyByteBuf, RouteEntry> STREAM_CODEC = StreamCodec.composite(
+                ComponentSerialization.STREAM_CODEC, RouteEntry::label, ByteBufCodecs.VAR_INT, RouteEntry::cost,
+                ByteBufCodecs.BOOL, RouteEntry::hearts, RouteEntry::new);
+    }
+
+    /** An active mission (key = how the server finds it again), its source mod and its routes. */
+    /** An active mission (or Bestiary mob): key, title, icon, source, routes, and its tier (0 = not tiered). */
+    public record MissionEntry(String key, Component title, ItemStack icon, Component source, List<RouteEntry> routes, int tier) {
+        public static final StreamCodec<RegistryFriendlyByteBuf, MissionEntry> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, MissionEntry::key,
+                ComponentSerialization.STREAM_CODEC, MissionEntry::title,
+                ItemStack.OPTIONAL_STREAM_CODEC, MissionEntry::icon,
+                ComponentSerialization.STREAM_CODEC, MissionEntry::source,
+                RouteEntry.STREAM_CODEC.apply(ByteBufCodecs.list()), MissionEntry::routes,
+                ByteBufCodecs.VAR_INT, MissionEntry::tier,
+                MissionEntry::new);
+    }
+
+    /** Someone the book can sense (a player, or a pig in test mode). */
+    public record DivinationTarget(java.util.UUID uuid, String name) {
+        public static final StreamCodec<ByteBuf, DivinationTarget> STREAM_CODEC = StreamCodec.composite(
+                net.minecraft.core.UUIDUtil.STREAM_CODEC, DivinationTarget::uuid, ByteBufCodecs.STRING_UTF8, DivinationTarget::name, DivinationTarget::new);
+    }
+
+    /** Soul carried (all flasks), the circle radius it buys, and who can be sensed. */
+    public record DivinationInfo(int soul, int radius, List<DivinationTarget> targets) {
+        public static final StreamCodec<ByteBuf, DivinationInfo> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, DivinationInfo::soul, ByteBufCodecs.VAR_INT, DivinationInfo::radius,
+                DivinationTarget.STREAM_CODEC.apply(ByteBufCodecs.list()), DivinationInfo::targets, DivinationInfo::new);
+    }
+
+    /** A landmark of the player's map (Antique Atlas / Surveyor), offered as a known place to go to. */
+    public record AtlasMark(String id, String name, net.minecraft.core.BlockPos pos) {
+        public static final StreamCodec<ByteBuf, AtlasMark> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, AtlasMark::id, ByteBufCodecs.STRING_UTF8, AtlasMark::name, net.minecraft.core.BlockPos.STREAM_CODEC, AtlasMark::pos, AtlasMark::new);
+    }
+
+    public static final Type<OpenCompassPayload> TYPE = new Type<>(GuidingWind.id("open_compass"));
+    public static final StreamCodec<RegistryFriendlyByteBuf, OpenCompassPayload> STREAM_CODEC = StreamCodec.composite(
+            Entry.STREAM_CODEC.apply(ByteBufCodecs.list()), OpenCompassPayload::entries,
+            MissionEntry.STREAM_CODEC.apply(ByteBufCodecs.list()), OpenCompassPayload::missions,
+            Progress.STREAM_CODEC, OpenCompassPayload::progress,
+            DivinationInfo.STREAM_CODEC, OpenCompassPayload::divination,
+            AtlasMark.STREAM_CODEC.apply(ByteBufCodecs.list()), OpenCompassPayload::atlas,
+            OpenCompassPayload::new);
+
+    public static OpenCompassPayload create(ServerPlayer player, ServerLevel level, TargetCatalog catalog) {
+        var tiers = com.repit.guidingwind.guide.Tiers.targetTiers(level, catalog.all());
+        return new OpenCompassPayload(catalog.all().stream().map(t -> new Entry(t, XpEconomy.cost(level, t), tiers.getOrDefault(t, 1))).toList(),
+                Missions.entries(player), Progress.of(player), new DivinationInfo(com.repit.guidingwind.guide.Divination.carried(player),
+                        com.repit.guidingwind.guide.Divination.radius(com.repit.guidingwind.guide.Divination.carried(player)), com.repit.guidingwind.guide.Divination.targets(player)),
+                java.util.stream.Stream.concat(com.repit.guidingwind.compat.surveyor.SurveyorCompat.marks(player).stream().map(m -> new AtlasMark(m.id(), m.name(), m.pos())),
+                        com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.marks(player).stream()).toList()); // + remembered aircraft (M10)
+    }
+
+    @Override
+    public Type<? extends CustomPacketPayload> type() {
+        return TYPE;
+    }
+}

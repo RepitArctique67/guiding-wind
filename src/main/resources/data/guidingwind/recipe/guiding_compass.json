@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": ["BCB", "CWC", "BCB"],
+  "key": {
+    "B": { "item": "minecraft:blaze_rod" },
+    "C": { "item": "minecraft:compass" },
+    "W": { "item": "minecraft:wind_charge" }
+  },
+  "result": { "id": "guidingwind:guiding_compass", "count": 1 }
+}

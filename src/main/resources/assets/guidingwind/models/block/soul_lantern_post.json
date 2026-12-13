@@ -1,0 +1,26 @@
+{
+  "ambientocclusion": false,
+  "textures": {
+    "stone": "minecraft:block/polished_blackstone",
+    "pole": "minecraft:block/dark_oak_log",
+    "lantern": "minecraft:block/soul_lantern",
+    "particle": "minecraft:block/polished_blackstone"
+  },
+  "elements": [
+    { "from": [3, 0, 3], "to": [13, 4, 13], "faces": {
+      "north": {"texture": "#stone"}, "south": {"texture": "#stone"}, "east": {"texture": "#stone"},
+      "west": {"texture": "#stone"}, "up": {"texture": "#stone"}, "down": {"texture": "#stone"} } },
+    { "from": [7, 4, 7], "to": [9, 11, 9], "faces": {
+      "north": {"texture": "#pole"}, "south": {"texture": "#pole"}, "east": {"texture": "#pole"}, "west": {"texture": "#pole"} } },
+    { "from": [7, 10, 7], "to": [9, 19, 9], "rotation": {"angle": -22.5, "axis": "z", "origin": [8, 10, 8]}, "faces": {
+      "north": {"texture": "#pole"}, "south": {"texture": "#pole"}, "east": {"texture": "#pole"}, "west": {"texture": "#pole"}, "up": {"texture": "#pole"} } },
+    { "from": [9, 17, 7], "to": [14, 18.5, 9], "faces": {
+      "north": {"texture": "#pole"}, "south": {"texture": "#pole"}, "up": {"texture": "#pole"}, "down": {"texture": "#pole"}, "east": {"texture": "#pole"} } },
+    { "from": [12.5, 15, 7.5], "to": [13.5, 17, 8.5], "faces": {
+      "north": {"texture": "#pole"}, "south": {"texture": "#pole"}, "east": {"texture": "#pole"}, "west": {"texture": "#pole"} } },
+    { "from": [10, 8, 5], "to": [16, 15, 11], "faces": {
+      "north": {"uv": [0, 2, 6, 9], "texture": "#lantern"}, "south": {"uv": [0, 2, 6, 9], "texture": "#lantern"},
+      "east": {"uv": [0, 2, 6, 9], "texture": "#lantern"}, "west": {"uv": [0, 2, 6, 9], "texture": "#lantern"},
+      "up": {"uv": [0, 9, 6, 15], "texture": "#lantern"}, "down": {"uv": [0, 9, 6, 15], "texture": "#lantern"} } }
+  ]
+}

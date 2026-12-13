@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "decorations",
+  "pattern": [" L ", " P ", "BBB"],
+  "key": {
+    "L": { "item": "minecraft:soul_lantern" },
+    "P": { "item": "minecraft:dark_oak_log" },
+    "B": { "item": "minecraft:polished_blackstone" }
+  },
+  "result": { "id": "guidingwind:soul_lantern_post", "count": 1 }
+}

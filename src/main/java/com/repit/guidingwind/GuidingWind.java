@@ -1,0 +1,103 @@
+package com.repit.guidingwind;
+
+import com.repit.guidingwind.command.GuidingWindCommand;
+import com.repit.guidingwind.compat.questlog.QuestlogCompat;
+import com.repit.guidingwind.config.ServerConfig;
+import com.repit.guidingwind.guide.GuideManager;
+import com.repit.guidingwind.network.Network;
+import com.repit.guidingwind.registry.ModRegistry;
+import com.repit.guidingwind.search.SearchScheduler;
+import com.mojang.logging.LogUtils;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.slf4j.Logger;
+
+@Mod(GuidingWind.MODID)
+public final class GuidingWind {
+    public static final String MODID = "guidingwind";
+    public static final Logger LOGGER = LogUtils.getLogger();
+    private static boolean QUESTLOG;
+
+    public GuidingWind(IEventBus modBus, ModContainer container) {
+        com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.init(modBus); // M10: Navigation Table of Create Aeronautics, if installed
+        ModRegistry.register(modBus);
+        modBus.addListener(Network::register);
+        modBus.addListener(GuidingWind::creativeTab);
+        modBus.addListener(GuidingWind::commonSetup);
+        container.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
+        container.registerConfig(ModConfig.Type.COMMON, com.repit.guidingwind.config.CommonConfig.SPEC);
+        NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.item.CompassCrafting::onAnvil);
+        NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.guide.StructureVisits::onTick); // structures visited: their preview opens
+        NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.guide.StructureVisits::onClone); // every guidingwind key of the player data survives death
+
+        NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.mission.Missions::onRightClickBlock);
+        NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.guide.Divination::onDeath); // soul harvested by the ritual knife // remembers bounty boards for the Missions tab
+        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> GuidingWindCommand.register(e.getDispatcher()));
+        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
+            com.repit.guidingwind.guide.PresenceHistory.tick(e.getServer());
+            SearchScheduler.tick(e.getServer());
+            GuideManager.tick(e.getServer());
+            if (QUESTLOG) QuestlogCompat.tick(e.getServer());
+            com.repit.guidingwind.guide.XpEconomy.tick(e.getServer());
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
+            if (e.getEntity() instanceof ServerPlayer p) {
+                SearchScheduler.cancel(p.getUUID());
+                GuideManager.forget(p.getUUID());
+                com.repit.guidingwind.guide.GustCost.forget(p.getUUID());
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
+            if (e.getEntity() instanceof ServerPlayer p) GuideManager.resync(p);
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> {
+            if (e.getEntity() instanceof ServerPlayer p) SearchScheduler.cancel(p.getUUID());
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent e) -> com.repit.guidingwind.value.AutoPricing.start(e.getServer(), true));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.OnDatapackSyncEvent e) -> {
+            if (e.getPlayer() == null) com.repit.guidingwind.value.AutoPricing.start(e.getPlayerList().getServer(), false); // /reload: files may have changed, always recompute
+        });
+        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> {
+            SearchScheduler.shutdown();
+            com.repit.guidingwind.search.CaveExitPlanner.clearCache();
+            com.repit.guidingwind.search.StructureSearchJob.clearCache();
+            com.repit.guidingwind.search.TargetCatalog.clear();
+            GuideManager.clear();
+            com.repit.guidingwind.guide.PresenceHistory.clear();
+            com.repit.guidingwind.value.StructurePreview.clear();
+        });
+    }
+
+    private static void commonSetup(FMLCommonSetupEvent event) {
+        QUESTLOG = ModList.get().isLoaded("questlog");
+        if (QUESTLOG) {
+            event.enqueueWork(QuestlogCompat::init);
+        }
+    }
+
+    private static void creativeTab(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
+            event.accept(ModRegistry.GUIDING_COMPASS.get());
+            event.accept(ModRegistry.SOUL_LANTERN_ITEM.get());
+            event.accept(ModRegistry.RITUAL_KNIFE.get());
+            event.accept(ModRegistry.SOUL_FLASK.get());
+        }
+    }
+
+    public static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath(MODID, path);
+    }
+}

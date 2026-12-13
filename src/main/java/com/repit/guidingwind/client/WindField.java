@@ -1,0 +1,394 @@
+package com.repit.guidingwind.client;
+
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Where the wind may flow, client side only.
+ * <ul>
+ *   <li>Outdoors: {@link #passable} + the MOTION_BLOCKING heightmap (water counts as ground) let
+ *       streaks avoid blocks and climb over hills before reaching them.</li>
+ *   <li>Underground: a budgeted BFS flood-fill through air around the player (same idea as the
+ *       CaveFlow mod) picks the reachable cell that best approaches the target, preferring cells
+ *       open to the sky, and stores the path. Streaks spawn on it and follow it cell to cell.</li>
+ * </ul>
+ */
+public final class WindField {
+    private static final int RADIUS = 40, MAX_NODES = 24000;
+    /** Per tick: at least MIN_NODES cells, then more while under TICK_BUDGET_NS (fast PCs finish sooner, slow PCs never stall a frame). */
+    private static final int MIN_NODES = 1000, MAX_NODES_PER_TICK = 6000;
+    private static final long TICK_BUDGET_NS = 350_000L;
+    /** Standing still: keep the current path while it stays open, but re-plan fully at least this often (ticks). */
+    private static final int FULL_REPLAN = 40;
+    private static final Direction[] DIRS = Direction.values(); // values() clones its array at each call
+    private static final BlockPos.MutableBlockPos CUR = new BlockPos.MutableBlockPos();
+    private static int sinceFull;
+    private static boolean force;
+    private static @Nullable GlobalPos lastTarget;
+    /** One-chunk cache for the search, valid within a single tick (chunks only unload between ticks). */
+    private static @Nullable LevelChunk chunk;
+    private static int chunkX, chunkZ;
+    private static boolean chunkValid;
+    /** Seed-predicted exit route from the server, as buckets (8-block cubes) -> furthest waypoint index. */
+    private static final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap ROUTE = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
+    private static int sinceReplan;
+
+    private static final Long2LongOpenHashMap PARENT = new Long2LongOpenHashMap();
+    private static final LongArrayFIFOQueue QUEUE = new LongArrayFIFOQueue();
+    private static final Long2LongOpenHashMap FLOW = new Long2LongOpenHashMap(); // cell -> next cell on the path
+    private static final LongArrayList PATH = new LongArrayList();
+    private static final BlockPos.MutableBlockPos M = new BlockPos.MutableBlockPos();
+    private static BlockPos origin = BlockPos.ZERO;
+    private static boolean underground, searching;
+    /** Player's head under water: the search goes through water and the beam is made of bubbles. */
+    private static boolean water;
+
+    public static boolean water() {
+        return water && !PATH.isEmpty();
+    }
+    private static int cooldown;
+    private static long bestCell;
+    private static double bestScore;
+
+    static {
+        FLOW.defaultReturnValue(Long.MIN_VALUE);
+        PARENT.defaultReturnValue(Long.MIN_VALUE);
+    }
+
+    /** Raw "inside" state (no sky above, or under water), whether or not a path was found. Also true under trees or a roof. */
+    public static boolean inside() {
+        return underground;
+    }
+
+    /**
+     * A real cave or under water: what needs the Cave upgrade. Under leaves or a roof the sky light stays
+     * high (the guide works there as before); in a cave it drops to almost nothing.
+     */
+    public static boolean deepInside(ClientLevel level, BlockPos eye) {
+        return underground && (water || level.getBrightness(net.minecraft.world.level.LightLayer.SKY, eye) <= 7);
+    }
+
+    public static boolean underground() {
+        return underground && !PATH.isEmpty();
+    }
+
+    /** A path cell to spawn on, or null. */
+    public static @Nullable BlockPos randomPathCell(net.minecraft.util.RandomSource r) {
+        if (PATH.isEmpty()) return null;
+        return BlockPos.of(PATH.getLong(r.nextInt(PATH.size())));
+    }
+
+    /** Next cell along the cave path from this packed block position, or {@link Long#MIN_VALUE} (no allocation). */
+    public static long nextKey(long pos) {
+        return FLOW.get(pos);
+    }
+
+    /** Next cell along the cave path from this block, or null if it is not on the path. */
+    public static @Nullable BlockPos next(BlockPos pos) {
+        long n = FLOW.get(pos.asLong());
+        return n == Long.MIN_VALUE ? null : BlockPos.of(n);
+    }
+
+    public static boolean passable(ClientLevel level, BlockPos pos) {
+        return passable(level, pos, level.getBlockState(pos));
+    }
+
+    private static boolean passable(ClientLevel level, BlockPos pos, BlockState s) {
+        return s.getFluidState().isEmpty() && (s.isAir() || s.getCollisionShape(level, pos).isEmpty());
+    }
+
+    /** Water or air without collision: where bubbles may go. */
+    public static boolean swimmable(ClientLevel level, BlockPos pos) {
+        return swimmable(level, pos, level.getBlockState(pos));
+    }
+
+    private static boolean swimmable(ClientLevel level, BlockPos pos, BlockState s) {
+        return (s.getFluidState().isEmpty() || s.getFluidState().is(net.minecraft.tags.FluidTags.WATER))
+                && (s.isAir() || s.getCollisionShape(level, pos).isEmpty());
+    }
+
+    /** Height the wind should keep above here: terrain or water surface. */
+    public static int ground(ClientLevel level, double x, double z) {
+        return level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(x), (int) Math.floor(z));
+    }
+
+    /** Server answer: the coarse route predicted from the seed (empty if the world is not noise-based). */
+    static void setRoute(java.util.List<BlockPos> route) {
+        routeList = java.util.List.copyOf(route);
+        ROUTE.clear();
+        for (int i = 0; i < route.size(); i++) {
+            BlockPos p = route.get(i);
+            long k = BlockPos.asLong(p.getX() >> 3, p.getY() >> 3, p.getZ() >> 3);
+            ROUTE.put(k, Math.max(ROUTE.getOrDefault(k, -1), i));
+        }
+        force = true; // re-plan right away with the route
+    }
+
+    /** Furthest route waypoint within about 8-16 blocks of p, or -1. */
+    private static int routeProgress(BlockPos p) {
+        int best = -1, bx = p.getX() >> 3, by = p.getY() >> 3, bz = p.getZ() >> 3;
+        for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+            best = Math.max(best, ROUTE.getOrDefault(BlockPos.asLong(bx + dx, by + dy, bz + dz), -1));
+        }
+        return best;
+    }
+
+    private static volatile net.minecraft.world.phys.Vec3 @Nullable [] trail;
+
+    /** Smoothed path for the firefly beam (immutable snapshot, replaced at each re-plan), or null. */
+    public static net.minecraft.world.phys.Vec3 @Nullable [] trail() {
+        return underground() ? trail : null;
+    }
+
+    static void reset() {
+        trail = null;
+        ROUTE.clear();
+        PARENT.clear();
+        QUEUE.clear();
+        FLOW.clear();
+        PATH.clear();
+        underground = searching = force = false;
+        digMode = false;
+        routeList = java.util.List.of();
+        lastTarget = null;
+        chunk = null;
+        chunkValid = false;
+    }
+
+    /** Same result as level.getBlockState, or null where level.isLoaded would be false. */
+    private static @Nullable BlockState stateAt(ClientLevel level, BlockPos pos) {
+        if (level.isOutsideBuildHeight(pos)) return null;
+        int cx = pos.getX() >> 4, cz = pos.getZ() >> 4;
+        if (!chunkValid || cx != chunkX || cz != chunkZ) {
+            chunk = level.getChunkSource().getChunk(cx, cz, ChunkStatus.FULL, false);
+            chunkX = cx;
+            chunkZ = cz;
+            chunkValid = true;
+        }
+        return chunk == null ? null : chunk.getBlockState(pos);
+    }
+
+    /** Every cell of the current path is still open (the player has not blocked it). */
+    private static boolean pathStillOpen(ClientLevel level) {
+        chunkValid = false;
+        for (int i = 1; i < PATH.size(); i++) {
+            CUR.set(PATH.getLong(i));
+            BlockState s = stateAt(level, CUR);
+            if (s == null || !(water ? swimmable(level, CUR, s) : passable(level, CUR, s))) return false;
+        }
+        return true;
+    }
+
+    private static boolean exit;
+
+    static void tick(ClientLevel level, LocalPlayer player, @Nullable GlobalPos target, boolean exitMode) {
+        if (exit != exitMode) force = true;
+        exit = exitMode;
+        if (target == null) {
+            if (underground) reset();
+            lastTarget = null;
+            return;
+        }
+        if (!target.equals(lastTarget)) { // new or refined target: re-plan right away
+            lastTarget = target;
+            force = true;
+        }
+        if (searching) {
+            step(level, target);
+            return;
+        }
+        BlockPos eye = BlockPos.containing(player.getEyePosition());
+        sinceReplan++;
+        sinceFull++;
+        // Check every 10 ticks, or sooner (5 ticks min) as soon as the player has moved 2 blocks.
+        boolean moved = eye.distManhattan(origin) >= 2 && sinceReplan >= 5;
+        if (!force && --cooldown > 0 && !moved) return;
+        cooldown = 10;
+        sinceReplan = 0;
+        boolean wasWater = water, wasUnderground = underground;
+        water = player.isEyeInFluid(net.minecraft.tags.FluidTags.WATER);
+        // Under water counts as "inside" (bubbles lead the way). Under a ceiling (the Nether, any roofed
+        // dimension) the sky is never visible: that is not a cave, the wind flows as in the open.
+        underground = water || (!level.dimensionType().hasCeiling() && !level.canSeeSky(eye));
+        if (!underground) {
+            FLOW.clear();
+            PATH.clear();
+            force = false;
+            return;
+        }
+        // Standing still in an unchanged cave: the same search would give the same path, keep it
+        // while every cell stays open (a block placed on it triggers a re-plan), re-plan fully every 2 s.
+        if (!force && !moved && wasUnderground && wasWater == water && sinceFull < FULL_REPLAN
+                && !PATH.isEmpty() && pathStillOpen(level)) return;
+        force = false;
+        sinceFull = 0;
+        origin = eye;
+        PARENT.clear();
+        QUEUE.clear();
+        PARENT.put(eye.asLong(), eye.asLong());
+        QUEUE.enqueue(eye.asLong());
+        bestCell = eye.asLong();
+        bestScore = score(level, eye, target);
+        searching = true;
+    }
+
+    private static void step(ClientLevel level, GlobalPos target) {
+        chunkValid = false; // the chunk cache only lives within one tick
+        long deadline = System.nanoTime() + TICK_BUDGET_NS;
+        long originKey = origin.asLong();
+        int done = 0;
+        while (!QUEUE.isEmpty() && PARENT.size() < MAX_NODES && done < MAX_NODES_PER_TICK
+                && (done < MIN_NODES || (done & 63) != 0 || System.nanoTime() < deadline)) {
+            done++;
+            long cell = QUEUE.dequeueLong();
+            BlockPos p = CUR.set(cell);
+            double s = score(level, p, target);
+            if (s < bestScore) {
+                bestScore = s;
+                bestCell = cell;
+            }
+            if (exit && cell != originKey && level.canSeeSky(p)) { // BFS order: first opening = nearest exit on foot
+                bestCell = cell;
+                QUEUE.clear();
+                break;
+            }
+            for (Direction d : DIRS) {
+                M.setWithOffset(p, d);
+                if (Math.abs(M.getX() - origin.getX()) > RADIUS || Math.abs(M.getY() - origin.getY()) > RADIUS
+                        || Math.abs(M.getZ() - origin.getZ()) > RADIUS) continue;
+                long n = M.asLong();
+                if (PARENT.containsKey(n)) continue;
+                BlockState st = stateAt(level, M); // null = not loaded / outside the world, like level.isLoaded
+                if (st == null || !(water ? swimmable(level, M, st) : passable(level, M, st))) continue;
+                PARENT.put(n, cell);
+                QUEUE.enqueue(n);
+            }
+        }
+        if (!QUEUE.isEmpty() && PARENT.size() < MAX_NODES) return; // continue next tick
+        // Rebuild the path origin -> best cell, and the flow map along it.
+        searching = false;
+        // M5: stuck in a closed pocket (a tunnel dug by hand): all the air around was explored and none sees
+        // the sky. Then the guide points THROUGH the rock: toward the seed route, which runs through the
+        // nearest caves to the best exit, or straight up without a route. That is where to dig.
+        digMode = exit && QUEUE.isEmpty() && PARENT.size() < STUCK_NODES && !level.canSeeSky(BlockPos.of(bestCell));
+        if (digMode) { buildDigTrail(); PARENT.clear(); return; }
+        LongArrayList rev = new LongArrayList();
+        long c = bestCell;
+        while (c != origin.asLong() && rev.size() < 4 * RADIUS) {
+            rev.add(c);
+            c = PARENT.get(c);
+            if (c == Long.MIN_VALUE) break;
+        }
+        rev.add(origin.asLong());
+        PATH.clear();
+        FLOW.clear();
+        for (int i = rev.size() - 1; i >= 0; i--) PATH.add(rev.getLong(i));
+        for (int i = 0; i + 1 < PATH.size(); i++) FLOW.put(PATH.getLong(i), PATH.getLong(i + 1));
+        // Smoothed polyline for the firefly beam: cell centres, averaged with their neighbours.
+        net.minecraft.world.phys.Vec3[] t = new net.minecraft.world.phys.Vec3[PATH.size()];
+        double[] floorY = new double[t.length];
+        java.util.Arrays.fill(floorY, Double.NaN);
+        for (int i = 0; i < t.length; i++) {
+            BlockPos pa = BlockPos.of(PATH.getLong(Math.max(0, i - 1))), pb = BlockPos.of(PATH.getLong(i)), pc = BlockPos.of(PATH.getLong(Math.min(t.length - 1, i + 1)));
+            t[i] = new net.minecraft.world.phys.Vec3((pa.getX() + 2 * pb.getX() + pc.getX()) / 4.0 + 0.5, (pa.getY() + 2 * pb.getY() + pc.getY()) / 4.0 + 0.5, (pa.getZ() + 2 * pb.getZ() + pc.getZ()) / 4.0 + 0.5);
+            if (!water) { // fireflies hover just above the floor (not along the ceiling); shafts keep their height
+                M.set(t[i].x, t[i].y, t[i].z);
+                for (int d = 0; d < 4 && passable(level, M.below()); d++) M.move(0, -1, 0);
+                if (!passable(level, M.below())) { floorY[i] = M.getY(); t[i] = new net.minecraft.world.phys.Vec3(t[i].x, M.getY() + 1.3, t[i].z); }
+            }
+        }
+        // Float, never drop: smooth the heights (a sudden step becomes a gentle curve), then keep every
+        // point at least 0.7 above its own floor.
+        for (int pass = 0; pass < 3; pass++) {
+            double[] ys = new double[t.length];
+            for (int i = 0; i < t.length; i++) {
+                double s = 0; int n = 0;
+                for (int j = Math.max(0, i - 2); j <= Math.min(t.length - 1, i + 2); j++) { s += t[j].y; n++; }
+                ys[i] = s / n;
+            }
+            for (int i = 0; i < t.length; i++) {
+                double y = Double.isNaN(floorY[i]) ? ys[i] : Math.max(ys[i], floorY[i] + 0.7);
+                t[i] = new net.minecraft.world.phys.Vec3(t[i].x, y, t[i].z);
+            }
+        }
+        trail = t;
+        PARENT.clear();
+    }
+
+    /** Smaller than this (cells), a fully explored air pocket with no sky counts as "stuck". */
+    private static final int STUCK_NODES = 1500, DIG_REACH = 24;
+    private static boolean digMode;
+    private static java.util.List<BlockPos> routeList = java.util.List.of();
+
+    /** True while the exit guide shows where to dig (no way out through the air). */
+    public static boolean digging() {
+        return digMode && underground;
+    }
+
+    /** Straight line from the eyes toward the dig target, as path cells and a firefly trail (through the rock). */
+    private static void buildDigTrail() {
+        BlockPos goal = digTarget();
+        double dx = goal.getX() + 0.5 - (origin.getX() + 0.5), dy = goal.getY() + 0.5 - (origin.getY() + 0.5), dz = goal.getZ() + 0.5 - (origin.getZ() + 0.5);
+        double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        int n = (int) Math.max(4, Math.min(DIG_REACH, len));
+        PATH.clear();
+        FLOW.clear();
+        net.minecraft.world.phys.Vec3[] t = new net.minecraft.world.phys.Vec3[n + 1];
+        for (int i = 0; i <= n; i++) {
+            double f = len < 1e-3 ? 0 : i / len;
+            double x = origin.getX() + 0.5 + dx * f, y = origin.getY() + 0.5 + dy * f, z = origin.getZ() + 0.5 + dz * f;
+            t[i] = new net.minecraft.world.phys.Vec3(x, y, z);
+            long cell = BlockPos.asLong((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
+            if (PATH.isEmpty() || PATH.getLong(PATH.size() - 1) != cell) PATH.add(cell);
+        }
+        for (int i = 0; i + 1 < PATH.size(); i++) FLOW.put(PATH.getLong(i), PATH.getLong(i + 1));
+        trail = t;
+    }
+
+    /** A few waypoints ahead on the seed route (from the nearest route point), or 16 blocks straight up. */
+    private static BlockPos digTarget() {
+        if (routeList.isEmpty()) return origin.above(16);
+        int nearest = 0;
+        double best = Double.MAX_VALUE;
+        for (int i = 0; i < routeList.size(); i++) {
+            double d = routeList.get(i).distSqr(origin);
+            if (d < best) { best = d; nearest = i; }
+        }
+        return routeList.get(Math.min(routeList.size() - 1, nearest + 3));
+    }
+
+    /** Lower is better: closer to the target, and a strong bonus for reaching open sky. */
+    private static double score(ClientLevel level, BlockPos p, GlobalPos target) {
+        if (exit) {
+            // Mix: follow the seed route as far as real blocks allow (player tunnels that cut into it
+            // are taken naturally); without a route, simply climb. A real opening to the sky always wins (see step).
+            int prog = ROUTE.isEmpty() ? -1 : routeProgress(p);
+            return prog >= 0 ? -100.0 * (prog + 1) - p.getY() * 0.5 : -p.getY() * 0.5; // same progress: the higher, the better
+        }
+        if (!ROUTE.isEmpty()) { // entry route to a buried structure: progress along it, then closeness
+            int prog = routeProgress(p);
+            BlockPos t = target.pos();
+            double d = Math.sqrt(p.distSqr(t));
+            return prog >= 0 ? -100.0 * (prog + 1) + d * 0.1 : d;
+        }
+        BlockPos t = target.pos();
+        double dx = t.getX() - p.getX(), dz = t.getZ() - p.getZ();
+        double d = Math.sqrt(dx * dx + dz * dz);
+        if (t.getY() != 0) d += Math.abs(t.getY() - p.getY()) * 1.5; // biomes have a known height
+        if (level.canSeeSky(p)) d -= 60;
+        return d;
+    }
+
+    private WindField() {}
+}

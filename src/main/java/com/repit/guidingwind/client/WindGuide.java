@@ -1,0 +1,387 @@
+package com.repit.guidingwind.client;
+
+import com.repit.guidingwind.registry.ModRegistry;
+import com.repit.guidingwind.item.CompassFeature;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.ParticleStatus;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Client-side wind guide. Holds only the target position and spawns a few wind streaks that drift
+ * toward it: a gentle ambient breeze, a strong gust on demand, and a whirl on arrival.
+ * All streaks are ordinary particles, batched by the vanilla particle engine.
+ */
+public final class WindGuide {
+
+    private static @Nullable GlobalPos target;
+    private static @Nullable BlockPos arrivalPos;
+    private static int gustTicks, gustCooldown, arrivalTicks;
+    private static boolean visible;
+    /** "Get out of the cave": client-only guide toward the nearest opening to the sky. */
+    private static boolean exitMode;
+    /** Cave entrance of a buried structure (first point of the entry route): the wind leads here, fireflies take over inside. */
+    private static @Nullable BlockPos entrance;
+
+    static void setEntrance(@Nullable BlockPos pos) {
+        entrance = pos;
+    }
+
+    /** Bestiary guide: drawn as red footprints ({@link FootprintTrail}) instead of wind. */
+    private static boolean tracks;
+    /** Divination: the wind is black (and so is its arrival whirl). */
+    static boolean dark;
+
+    /** The server refined the target (real structure centre, with depth), or a tracked mob moved. No gust. */
+    static void update(GlobalPos pos, boolean footprints) {
+        target = pos;
+        entrance = null;
+        tracks = footprints;
+    }
+
+    /** Any guide running: server hunt or client cave exit. */
+    public static boolean active() {
+        return target != null;
+    }
+
+    public static boolean exitMode() {
+        return exitMode;
+    }
+
+    private static BlockPos routeFrom = BlockPos.ZERO;
+
+    /** Asks the server for the seed-predicted route (needs the mod on the server too). */
+    private static void requestRoute(BlockPos from) {
+        routeFrom = from;
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.repit.guidingwind.network.ExitRequestPayload());
+    }
+
+    /** Starts the cave-exit guide (free, no server search: the client explores the air around). */
+    public static void startExit() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        if (!CompassFeature.CAVES.allowedFor(mc.player)) {
+            mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.guidingwind.need_cave_guide"), true);
+            return;
+        }
+        if (mc.player.level().dimensionType().hasCeiling()) { // no sky to reach in the Nether
+            mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.guidingwind.exit_no_sky"), true);
+            return;
+        }
+        if (mc.player.level().canSeeSky(BlockPos.containing(mc.player.getEyePosition()))) {
+            mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.guidingwind.exit_outside"), true);
+            return;
+        }
+        target = GlobalPos.of(mc.player.level().dimension(), mc.player.blockPosition());
+        exitMode = true;
+        dark = false;
+        tracks = false;
+        requestRoute(mc.player.blockPosition());
+        playGust();
+        mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.guidingwind.exit_start"), true);
+    }
+    private static double ambientAcc, gustAcc;
+    private static final BlockPos.MutableBlockPos CHECK = new BlockPos.MutableBlockPos();
+
+    public static @Nullable GlobalPos target() {
+        return exitMode ? null : target;
+    }
+
+    static void start(GlobalPos pos, boolean footprints) {
+        entrance = null;
+        exitMode = false;
+        target = pos;
+        tracks = footprints;
+        FootprintTrail.reset();
+        if (!footprints) playGust(); // the wind rises when a target is found (free); a track starts silently
+    }
+
+    static void stop() {
+        entrance = null;
+        exitMode = false;
+        target = null;
+        gustTicks = 0;
+        tracks = false;
+    }
+
+    static void arrived(GlobalPos pos) {
+        entrance = null;
+        exitMode = false;
+        target = null;
+        gustTicks = 0;
+        arrivalPos = pos.pos();
+        arrivalTicks = tracks ? 0 : 80; // the whirl of wind only ends a wind guide
+        if (tracks && net.minecraft.client.Minecraft.getInstance().level != null) HuntReveal.start(net.minecraft.client.Minecraft.getInstance().level, pos.pos()); // M4: ring, crimson climb, glow
+        if (dark) HuntReveal.darkRing(pos.pos()); // divination: a black line circling the sensed area
+        tracks = false;
+    }
+
+    static void reset() {
+        dark = false;
+        if (net.neoforged.fml.ModList.get().isLoaded("spyglass_astronomy")) SpyglassBridge.reset();
+        com.repit.guidingwind.guide.HuntGlow.clear(); // entity ids are reused in the next world
+        entrance = null;
+        exitMode = false;
+        tracks = false;
+        FootprintTrail.reset();
+        WindField.reset();
+        target = null;
+        arrivalPos = null;
+        gustTicks = arrivalTicks = gustCooldown = 0;
+    }
+
+    /** Wind is only shown while the player holds a Guiding Compass (main or off hand). */
+    public static boolean visible() {
+        return visible;
+    }
+
+    private static boolean caveHintShown;
+    private static boolean digHint;
+
+    /** The compass in hand may guide here: the Nether needs the Nether feature, a track the Bestiary one, the cave exit the cave one. */
+    private static boolean featuresAllow(LocalPlayer p, ClientLevel level) {
+        if (CompassFeature.netherLike(level) && !CompassFeature.NETHER.allowedFor(p)) return false;
+        if (tracks && !CompassFeature.BESTIARY.allowedFor(p)) return false;
+        return !exitMode || CompassFeature.CAVES.allowedFor(p);
+    }
+
+    private static boolean holdsCompass(LocalPlayer p) {
+        return p.getMainHandItem().getItem() instanceof com.repit.guidingwind.item.GuidingCompassItem
+                || p.getOffhandItem().getItem() instanceof com.repit.guidingwind.item.GuidingCompassItem;
+    }
+
+    /** Asks the server for a gust: it costs XP, so the server decides (it answers with a GUST guide action). */
+    static void requestGust() {
+        Minecraft mc = Minecraft.getInstance();
+        if (!com.repit.guidingwind.config.CommonConfig.GUSTS.get()) return;
+        if (target == null || gustCooldown > 0 || mc.player == null || !holdsCompass(mc.player)) return;
+        if (exitMode) { gustCooldown = 30; playGust(); return; } // cave exit: local and free
+        if (tracks) { gustCooldown = 30; FootprintTrail.reset(); return; } // a track: a fresh walk from here, free
+        gustCooldown = 30;
+        net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.repit.guidingwind.network.GustPayload());
+    }
+
+    static void playGust() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        gustTicks = 60;
+        if (ClientConfig.GUST_SOUND.get()) {
+            mc.player.level().playLocalSound(mc.player.getX(), mc.player.getY(), mc.player.getZ(),
+                    SoundEvents.BREEZE_IDLE_AIR, SoundSource.PLAYERS, 0.7f, 0.8f, false);
+        }
+    }
+
+    static void tick() {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        ClientLevel level = mc.level;
+        if (player == null || level == null || mc.isPaused()) return;
+        if (Perf.ON) Perf.tick();
+        HuntReveal.tick(level);
+        if (level.getGameTime() % 100 == 0 && com.repit.guidingwind.config.CommonConfig.ASTRONOMY.get() && SpyglassBridge.available()) SpyglassBridge.checkDiscoveries();
+        while (GuidingWindClient.GUST_KEY.consumeClick()) requestGust();
+        if (gustCooldown > 0) gustCooldown--;
+
+        ParticleStatus ps = mc.options.particles().get();
+        double density = ClientConfig.DENSITY.get() * (ps == ParticleStatus.DECREASED ? 0.5 : 1.0);
+        RandomSource rand = level.random;
+        boolean room = WindStreakParticle.live() < ClientConfig.MAX_STREAKS.get();
+
+        if (arrivalTicks > 0 && arrivalPos != null) {
+            arrivalTicks--;
+            if (room && rand.nextFloat() < 0.6 * density) spawnWhirl(level, rand);
+        }
+
+        visible = holdsCompass(player) && featuresAllow(player, level);
+        if (!visible) { gustTicks = 0; return; } // compass put away (or not the right one): the guiding wind falls
+        if (exitMode && level.canSeeSky(BlockPos.containing(player.getEyePosition()))) { // out in the open: done
+            arrived(GlobalPos.of(level.dimension(), player.blockPosition()));
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.guidingwind.exit_done"), true);
+            return;
+        }
+        if (exitMode && player.blockPosition().distManhattan(routeFrom) > 48) requestRoute(player.blockPosition()); // far from the last prediction
+        if (exitMode && player.blockPosition().getY() - routeFrom.getY() >= 6) requestRoute(player.blockPosition()); // climbed: a higher start may lead to a better exit
+        if (exitMode && WindField.digging()) {
+            if (!digHint) { digHint = true; player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.guidingwind.exit_dig"), true); }
+        } else digHint = false;
+        long t0 = Perf.ON ? System.nanoTime() : 0;
+        WindField.tick(level, player, target != null && target.dimension().equals(level.dimension()) ? target : null, exitMode);
+        if (Perf.ON) Perf.field(System.nanoTime() - t0);
+        if (target == null || !target.dimension().equals(level.dimension())) return;
+
+        // Direction toward the target, mostly horizontal.
+        // Outdoors toward a buried structure: lead to its cave entrance first.
+        BlockPos aim = entrance != null && !WindField.underground() ? entrance : target.pos();
+        if (com.repit.guidingwind.config.CommonConfig.ASTRONOMY.get() && !exitMode) StarGuide.tick(level, player, aim, true); // M9: the guiding constellation
+        double dx = aim.getX() + 0.5 - player.getX();
+        double dz = aim.getZ() + 0.5 - player.getZ();
+        double h = Math.sqrt(dx * dx + dz * dz);
+        if (h < 1.0E-3 && !exitMode) return;
+        if (h >= 1.0E-3) { dx /= h; dz /= h; } else { dx = 1; dz = 0; }
+        double slope = aim.getY() == 0 ? 0 : Math.max(-0.25, Math.min(0.25, (aim.getY() - player.getY()) / Math.max(h, 32)));
+
+        // Underground / under water: only the Cave Guide leads there (fireflies, bubbles, cave wind).
+        // (A track is the Bestiary's: it follows its mob anywhere, the Cave upgrade is not needed for it.)
+        boolean inside = WindField.deepInside(level, BlockPos.containing(player.getEyePosition()));
+        if (inside && !exitMode && !tracks && !CompassFeature.CAVES.allowedFor(player)) {
+            if (!caveHintShown) {
+                caveHintShown = true;
+                player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                        CompassFeature.CAVES.enabled() ? "message.guidingwind.need_cave_guide" : "message.guidingwind.no_cave_guidance"), true);
+            }
+            gustTicks = 0;
+            return;
+        }
+        if (!inside) caveHintShown = false;
+        if (tracks) { // Bestiary: red footprints on the ground instead of wind
+            if (ps != ParticleStatus.MINIMAL) FootprintTrail.tick(level, player, aim, dx, dz);
+            return;
+        }
+
+        if (gustTicks > 0) {
+            gustTicks--;
+            gustAcc += 0.7 * density;
+            while (gustAcc >= 1 && WindStreakParticle.live() < ClientConfig.MAX_STREAKS.get()) {
+                gustAcc--;
+                if (WindField.underground()) { spawnCave(level, rand, 0.35); continue; }
+                if (exitMode) continue;
+                // Born on both sides of the player (never in the middle of the view), rushing toward the target.
+                double side = (2.5 + rand.nextDouble() * 7) * (rand.nextBoolean() ? 1 : -1);
+                double back = -3 + rand.nextDouble() * 8;
+                double x = player.getX() + dx * back - dz * side;
+                double z = player.getZ() + dz * back + dx * side;
+                double y = player.getEyeY() - 1.5 + rand.nextDouble() * 4.0;
+                double speed = 0.45 + rand.nextDouble() * 0.2;
+                spawn(level, x, y, z, dx * speed, slope * speed + 0.01, dz * speed);
+            }
+        } else {
+            gustAcc = 0;
+        }
+
+        if (ps != ParticleStatus.MINIMAL && ClientConfig.AMBIENT.get()) {
+            // Steady flow (accumulator, not dice): about 2 streaks/s standing still, 3.5/s while walking.
+            boolean moving = player.getDeltaMovement().horizontalDistanceSqr() > 0.004;
+            ambientAcc += (moving ? 0.175 : 0.1) * density;
+            int guard = 0;
+            while (ambientAcc >= 1 && guard++ < 4 && WindStreakParticle.live() < ClientConfig.MAX_STREAKS.get()) {
+                ambientAcc--;
+                spawnAmbient(level, player, rand, dx, dz, slope);
+            }
+            ambientAcc = Math.min(ambientAcc, 2);
+        }
+    }
+
+    /**
+     * Ambient breeze spread evenly over the player's view: a uniform horizontal angle across the
+     * field of view (85%) or anywhere around (15%, so turning around also shows wind), a uniform
+     * screen elevation, 12-40 blocks away, kept 1+ block above the ground and in open air.
+     */
+    private static void spawnAmbient(ClientLevel level, LocalPlayer player, RandomSource rand, double dx, double dz, double slope) {
+        if (WindField.underground()) { spawnCave(level, rand, 0.1); return; }
+        if (exitMode) return; // exit guide: only along the cave path
+        Minecraft mc = Minecraft.getInstance();
+        double vfov = Math.toRadians(mc.options.fov().get());
+        double aspect = mc.getWindow().getWidth() / (double) Math.max(1, mc.getWindow().getHeight());
+        double halfH = Math.atan(Math.tan(vfov / 2) * aspect), halfV = vfov / 2;
+        double yaw = Math.toRadians(player.getYRot()), pitch = Math.toRadians(player.getXRot());
+        double lookX = -Math.sin(yaw), lookZ = Math.cos(yaw);
+        for (int attempt = 0; attempt < 3; attempt++) {
+            double rel = rand.nextFloat() < 0.85
+                    ? (rand.nextDouble() * 2 - 1) * halfH * 0.95
+                    : rand.nextDouble() * Math.PI * 2;
+            double cos = Math.cos(rel), sin = Math.sin(rel);
+            double ox = lookX * cos - lookZ * sin, oz = lookX * sin + lookZ * cos;
+            double dist = 12 + rand.nextDouble() * 28;
+            double x = player.getX() + ox * dist, z = player.getZ() + oz * dist;
+            // Uniform elevation on screen around the view pitch (pitch > 0 = looking down).
+            double elev = -pitch + (rand.nextDouble() * 2 - 1) * halfV * 0.8;
+            double y = player.getEyeY() + Math.tan(Mth.clamp(elev, -1.2, 1.2)) * dist;
+            // Ground below: the heightmap outdoors; under a ceiling (Nether) it would be the bedrock roof,
+            // so the floor is read straight down from that spot instead.
+            int ground = level.dimensionType().hasCeiling() ? floorBelow(level, x, y, z)
+                    : level.getHeight(Heightmap.Types.MOTION_BLOCKING, Mth.floor(x), Mth.floor(z));
+            if (ground <= level.getMinBuildHeight()) continue; // chunk not loaded, or no floor / inside rock
+            if (y < ground + 1) y = ground + 1 + rand.nextDouble() * 3;
+            y = Math.min(y, ground + 24);
+            // Skip spots where we would look straight along the wind: the streak would be seen edge-on.
+            double rx = x - player.getX(), ry = y - player.getEyeY(), rz = z - player.getZ();
+            double along = (rx * dx + rz * dz) / Math.sqrt(rx * rx + ry * ry + rz * rz);
+            if (Math.abs(along) > 0.94) continue;
+            double speed = 0.07 + rand.nextDouble() * 0.07;
+            if (spawn(level, x, y, z, dx * speed, slope * speed, dz * speed)) return;
+        }
+    }
+
+    /** Underground: spawn on the cave path found by {@link WindField}, flowing to the next cell. */
+    private static void spawnCave(ClientLevel level, RandomSource rand, double speed) {
+        ClientConfig.WindStyle style = ClientConfig.WIND_STYLE.get();
+        net.minecraft.world.phys.Vec3[] trail = WindField.trail();
+        if (style != ClientConfig.WindStyle.WIND && !level.dimensionType().hasCeiling() && trail != null && trail.length >= 4) {
+            // Firefly beam: born near the start of the path, they flow along it (see WindStreakParticle).
+            double s0 = rand.nextDouble() * Math.min(3, trail.length - 2);
+            net.minecraft.world.phys.Vec3 p = trail[(int) s0];
+            WindStreakParticle.nextTrail(trail, s0, speed > 0.2 ? 0.28 : 0.15);
+            level.addParticle(WindField.water() ? ModRegistry.BUBBLE.get() : ModRegistry.FIREFLY.get(), p.x, p.y, p.z, 0, 0, 0);
+            WindStreakParticle.nextTrail(null, 0, 0);
+            return;
+        }
+        BlockPos cell = WindField.randomPathCell(rand);
+        if (cell == null) return;
+        BlockPos next = WindField.next(cell);
+        double vx = 0, vy = 0, vz = 0;
+        if (next != null) { vx = next.getX() - cell.getX(); vy = next.getY() - cell.getY(); vz = next.getZ() - cell.getZ(); }
+        spawn(level, cell.getX() + 0.5 + (rand.nextDouble() - 0.5) * 0.6, cell.getY() + 0.5, cell.getZ() + 0.5 + (rand.nextDouble() - 0.5) * 0.6,
+                vx * speed, vy * speed, vz * speed);
+    }
+
+    private static void spawnWhirl(ClientLevel level, RandomSource rand) {
+        double a = rand.nextDouble() * Math.PI * 2;
+        double r = 3 + rand.nextDouble() * 4;
+        Minecraft mc = Minecraft.getInstance();
+        double cy = mc.player != null ? mc.player.getEyeY() : arrivalPos.getY();
+        double x = arrivalPos.getX() + 0.5 + Math.cos(a) * r;
+        double z = arrivalPos.getZ() + 0.5 + Math.sin(a) * r;
+        double y = cy - 1 + rand.nextDouble() * 4;
+        // Tangential velocity with a slight rise: a whirl that climbs then fades.
+        spawn(level, x, y, z, -Math.sin(a) * 0.25, 0.04, Math.cos(a) * 0.25);
+    }
+
+    /** First solid floor within 24 blocks under (x, y, z), or the minimum build height if inside rock or none. */
+    private static int floorBelow(ClientLevel level, double x, double y, double z) {
+        CHECK.set(x, y, z);
+        if (!WindField.passable(level, CHECK)) return level.getMinBuildHeight();
+        for (int i = 0; i < 24; i++) {
+            CHECK.move(0, -1, 0);
+            if (!WindField.passable(level, CHECK)) return CHECK.getY() + 1;
+        }
+        return level.getMinBuildHeight();
+    }
+
+    private static boolean spawn(ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
+        CHECK.set(x, y, z);
+        if (!level.getBlockState(CHECK).isAir()) return false; // only in open air: the wind is part of the world
+        ClientConfig.WindStyle style = ClientConfig.WIND_STYLE.get();
+        // Never fireflies under a ceiling (the Nether): there the guide is always the wind.
+        boolean firefly = !level.dimensionType().hasCeiling()
+                && (style == ClientConfig.WindStyle.FIREFLY || (style == ClientConfig.WindStyle.AUTO && WindField.underground()));
+        boolean windy = ModRegistry.WINDY_STREAK != null && ClientConfig.USE_WINDY_SPRITES.get();
+        // Hot dimensions (ultrawarm: the Nether, and any modded one that sets it): the wind is ablaze.
+        var type = firefly ? ModRegistry.FIREFLY.get()
+                : level.dimensionType().ultraWarm()
+                ? (windy && FireRecolorPack.ready() ? ModRegistry.WINDY_STREAK_FIRE.get() : ModRegistry.WIND_STREAK_FIRE.get())
+                : windy ? ModRegistry.WINDY_STREAK.get() : ModRegistry.WIND_STREAK.get();
+        if (firefly) { vx *= 0.6; vy *= 0.6; vz *= 0.6; } // fireflies drift gently
+        level.addParticle(type, x, y, z, vx, vy, vz);
+        return true;
+    }
+
+    private WindGuide() {}
+}

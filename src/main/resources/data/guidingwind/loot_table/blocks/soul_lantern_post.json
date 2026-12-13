@@ -1,0 +1,2 @@
+{ "type": "minecraft:block", "pools": [ { "rolls": 1, "entries": [ { "type": "minecraft:item", "name": "guidingwind:soul_lantern_post" } ],
+  "conditions": [ { "condition": "minecraft:survives_explosion" } ] } ] }

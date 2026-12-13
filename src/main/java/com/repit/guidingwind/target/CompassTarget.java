@@ -1,0 +1,65 @@
+package com.repit.guidingwind.target;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.StringRepresentable;
+
+/** What the compass looks for: a structure, a structure tag, a biome or a biome tag. */
+public record CompassTarget(Kind kind, ResourceLocation id) {
+
+    public enum Kind implements StringRepresentable {
+        STRUCTURE, STRUCTURE_TAG, BIOME, BIOME_TAG;
+
+        public static final Codec<Kind> CODEC = StringRepresentable.fromEnum(Kind::values);
+        public static final StreamCodec<ByteBuf, Kind> STREAM_CODEC = ByteBufCodecs.VAR_INT.map(i -> values()[i], Kind::ordinal);
+
+        @Override
+        public String getSerializedName() {
+            return name().toLowerCase(java.util.Locale.ROOT);
+        }
+
+        public boolean isBiome() {
+            return this == BIOME || this == BIOME_TAG;
+        }
+
+        public boolean isTag() {
+            return this == STRUCTURE_TAG || this == BIOME_TAG;
+        }
+    }
+
+    public static final Codec<CompassTarget> CODEC = RecordCodecBuilder.create(i -> i.group(
+            Kind.CODEC.fieldOf("kind").forGetter(CompassTarget::kind),
+            ResourceLocation.CODEC.fieldOf("id").forGetter(CompassTarget::id)
+    ).apply(i, CompassTarget::new));
+
+    public static final StreamCodec<ByteBuf, CompassTarget> STREAM_CODEC = StreamCodec.composite(
+            Kind.STREAM_CODEC, CompassTarget::kind,
+            ResourceLocation.STREAM_CODEC, CompassTarget::id,
+            CompassTarget::new);
+
+    /** Human-readable name: translation key when it exists, else a prettified path. */
+    public Component displayName() {
+        String key = switch (kind) {
+            case BIOME -> "biome." + id.getNamespace() + "." + id.getPath();
+            default -> "structure." + id.getNamespace() + "." + id.getPath().replace('/', '.');
+        };
+        Component name = Component.translatableWithFallback(key, pretty(id.getPath()));
+        return kind.isTag() ? Component.literal("#").append(name) : name;
+    }
+
+    public static String pretty(String path) {
+        String last = path.substring(path.lastIndexOf('/') + 1);
+        StringBuilder sb = new StringBuilder();
+        for (String word : last.split("_")) {
+            if (word.isEmpty()) continue;
+            if (!sb.isEmpty()) sb.append(' ');
+            sb.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+        }
+        return sb.toString();
+    }
+}

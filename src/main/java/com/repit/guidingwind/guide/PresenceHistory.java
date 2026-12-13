@@ -1,0 +1,110 @@
+package com.repit.guidingwind.guide;
+
+import com.repit.guidingwind.config.ServerConfig;
+import com.repit.guidingwind.network.SoulTrailsPayload;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.*;
+
+/**
+ * Where players and notable mobs went over the last minutes (server memory only), for the soul lantern.
+ * Five samples per second each (position and facing); notable = bosses (any mod, c:bosses tag) and named
+ * mobs. Test option: pigs count as players ({@link ServerConfig#DEBUG_PIGS_AS_PLAYERS}).
+ */
+public final class PresenceHistory {
+    private record Sample(long time, ResourceKey<Level> dim, double x, double y, double z, float yaw) {}
+
+    private record Track(String type, UUID uuid, String name, ArrayDeque<Sample> samples) {}
+
+    private static final Map<UUID, Track> HISTORY = new HashMap<>();
+    /** Ghost frames drawn for one passage, at most. */
+    private static final int MAX_FRAMES = 32;
+    /** A sample every 4 ticks (5 per second): a running player leaves a ghost every block or so. */
+    private static final int SAMPLE_TICKS = 4;
+
+    public static void tick(MinecraftServer server) {
+        if (server.getTickCount() % SAMPLE_TICKS != 0) return;
+        long keep = ServerConfig.LANTERN_HISTORY_MINUTES.get() * 1200L;
+        for (ServerLevel level : server.getAllLevels()) {
+            long now = level.getGameTime();
+            for (Entity e : level.getAllEntities()) {
+                if (!tracked(e)) continue;
+                Track t = HISTORY.computeIfAbsent(e.getUUID(), k -> new Track(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(),
+                        e.getUUID(), e.getName().getString(), new ArrayDeque<>()));
+                ArrayDeque<Sample> h = t.samples();
+                Sample last = h.peekLast();
+                if (last == null || !last.dim.equals(level.dimension()) || Math.abs(last.x - e.getX()) + Math.abs(last.y - e.getY()) + Math.abs(last.z - e.getZ()) > 0.3) {
+                    h.addLast(new Sample(now, level.dimension(), e.getX(), e.getY(), e.getZ(), e.getYRot()));
+                }
+                while (!h.isEmpty() && now - h.peekFirst().time > keep) h.removeFirst();
+            }
+        }
+        HISTORY.values().removeIf(t -> t.samples().isEmpty());
+    }
+
+    private static boolean tracked(Entity e) {
+        if (e instanceof Player p) return !p.isSpectator();
+        if (!(e instanceof LivingEntity) || !e.isAlive()) return false;
+        if (ServerConfig.DEBUG_PIGS_AS_PLAYERS.get() && e.getType() == EntityType.PIG) return true;
+        return e.getType().is(net.neoforged.neoforge.common.Tags.EntityTypes.BOSSES) || e.hasCustomName();
+    }
+
+    /**
+     * The most recent passage through the lantern's zone: of all tracked entities, the last run of
+     * consecutive samples inside the zone (entry to exit, or to now if still inside), as up to
+     * {@link #MAX_FRAMES} ghost frames from entry to exit. A new entry replaces the previous capture.
+     */
+    public static @Nullable SoulTrailsPayload.Passage latestPassage(ServerLevel level, BlockPos pos, int radius) {
+        double cx = pos.getX() + 0.5, cz = pos.getZ() + 0.5, r2 = (double) radius * radius;
+        Track bestTrack = null;
+        List<Sample> bestRun = null;
+        long bestEnd = Long.MIN_VALUE;
+        for (Track t : HISTORY.values()) {
+            List<Sample> run = null, current = null;
+            for (Sample s : t.samples()) {
+                boolean in = s.dim.equals(level.dimension()) && Math.abs(s.y - pos.getY()) < 8
+                        && (s.x - cx) * (s.x - cx) + (s.z - cz) * (s.z - cz) <= r2;
+                if (in) {
+                    if (current == null) current = new ArrayList<>();
+                    current.add(s);
+                } else if (current != null) {
+                    run = current;
+                    current = null;
+                }
+            }
+            if (current != null) run = current; // still inside
+            if (run == null || run.isEmpty()) continue;
+            long end = run.get(run.size() - 1).time;
+            if (end > bestEnd) { bestEnd = end; bestRun = run; bestTrack = t; }
+        }
+        if (bestRun == null) return null;
+        List<SoulTrailsPayload.Frame> frames = new ArrayList<>();
+        int n = bestRun.size(), k = Math.min(MAX_FRAMES, n);
+        for (int i = 0; i < k; i++) {
+            Sample s = bestRun.get(k == 1 ? 0 : Math.round(i * (n - 1) / (float) (k - 1))); // entry ... exit, evenly
+            frames.add(new SoulTrailsPayload.Frame((float) s.x, (float) s.y, (float) s.z, s.yaw));
+        }
+        return new SoulTrailsPayload.Passage(bestTrack.type(), bestTrack.uuid(), bestTrack.name(), frames);
+    }
+
+    /** Number of entities with a recorded passage (tests). */
+    public static int size() {
+        return HISTORY.size();
+    }
+
+    public static void clear() {
+        HISTORY.clear();
+    }
+
+    private PresenceHistory() {}
+}
