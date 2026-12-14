@@ -8,6 +8,8 @@ Minecraft 1.21.1 · NeoForge · Client and server
 
 **Download:** [Modrinth](https://modrinth.com/mod/guiding-wind) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/guiding-wind)
 
+**Wiki:** [moddedmc.wiki/en/project/guidingwind](https://moddedmc.wiki/en/project/guidingwind/docs)
+
 ---
 
 ## Features
