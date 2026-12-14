@@ -23,6 +23,10 @@ repositories {
         forRepository { maven { name = "Modrinth"; url = "https://api.modrinth.com/maven" } }
         filter { includeGroup "maven.modrinth" }
     }
+    exclusiveContent { // JEI (optional compat: recipes of the compass upgrades)
+        forRepository { maven { name = "BlameJared"; url = "https://maven.blamejared.com" } }
+        filter { includeGroup "mezz.jei"; includeGroup "net.mezzdev.config" }
+    }
 }
 
 base {
@@ -118,6 +122,7 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
     // Mods de test (QuestLog, Cloth Config) copies avec le jar par deployModrinth
     testMods { canBeConsumed = false; canBeResolved = true; transitive = false; extendsFrom localRuntime }
+    testMods.exclude group: 'mezz.jei' // JEI needs its own libraries: install it in the profile from Modrinth App
     // Mods only for the Modrinth test profile, never on the dev runtime (Fabric mods through Connector).
     profileMods { canBeConsumed = false; canBeResolved = true; transitive = false }
 }
@@ -145,6 +150,10 @@ dependencies {
     localRuntime "maven.modrinth:immersive-overlays:RHNCVivh" // Immersive Overlays 1.8.9, required by Field Guide
     localRuntime "maven.modrinth:asphodel-api:4LBSnhrb"       // Asphodel API 1.4.3, required by Immersive Overlays (uses YACL)
     localRuntime "maven.modrinth:item-descriptions:OrkSfQ0u"  // Item Descriptions 2.8.0, required by Field Guide
+    // JEI 19.76.1.484: optional compat (item/JeiCompat). API to compile; the full mod only in the dev client, never published as a dependency.
+    compileOnly "mezz.jei:jei-1.21.1-common-api:19.76.1.484"
+    compileOnly "mezz.jei:jei-1.21.1-neoforge-api:19.76.1.484"
+    localRuntime "mezz.jei:jei-1.21.1-neoforge:19.76.1.484"
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"

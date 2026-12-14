@@ -51,6 +51,7 @@ None of these is required. Each one adds features when it is present.
 | [Create: Aeronautics](https://modrinth.com/mod/create-aeronautics) | The compass in the Navigation Table, remembered aircraft | 1.3.3 |
 | [Spyglass Astronomy](https://modrinth.com/mod/spyglass-astronomy) | Constellations you discover give echo fragments | 1.0.20 |
 | [Windy](https://modrinth.com/mod/windy) | The guiding wind drawn in Windy's style | 1.1.1 |
+| [JEI](https://modrinth.com/mod/jei) | The compass upgrades (crafting rings and anvil) shown in the recipe viewer | 19.76.1 |
 
 Known issue: Create: Aeronautics bundles Veil 4.3.2, and Sodium 0.8.15 refuses any Veil older than 4.5.3. Use Sodium 0.8.13 with Aeronautics until Sable ships a newer Veil. This conflict is between Sodium and Veil, not with Guiding Wind.
 

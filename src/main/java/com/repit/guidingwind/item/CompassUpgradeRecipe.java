@@ -34,6 +34,10 @@ public class CompassUpgradeRecipe extends CustomRecipe {
         this.ring = ring;
     }
 
+    public CompassFeature feature() { return feature; }
+
+    public Ingredient ring() { return ring; }
+
     @Override
     public boolean matches(CraftingInput input, Level level) {
         if (input.width() != 3 || input.height() != 3) return false;
