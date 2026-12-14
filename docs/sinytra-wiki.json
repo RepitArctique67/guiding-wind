@@ -3,9 +3,11 @@
   "id": "guidingwind",
   "modid": "guidingwind",
   "platforms": {
-    "modrinth": "guiding-wind"
+    "curseforge": "1873245"
   },
-  "owners": ["repitarctique67"],
+  "owners": [
+    "repitarctique67"
+  ],
   "licenses": {
     "project": {
       "name": "All Rights Reserved",
