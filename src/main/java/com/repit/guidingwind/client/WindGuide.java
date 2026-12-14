@@ -176,7 +176,7 @@ public final class WindGuide {
         gustTicks = 60;
         if (ClientConfig.GUST_SOUND.get()) {
             mc.player.level().playLocalSound(mc.player.getX(), mc.player.getY(), mc.player.getZ(),
-                    ModRegistry.GUST_SOUND.get(), SoundSource.PLAYERS, 0.6f, 1.0f, false); // a calm, long breath of wind
+                    ModRegistry.GUST_SOUND.get(), SoundSource.PLAYERS, 0.6f, 1.15f, false); // a light, airy breath of wind
         }
     }
 
