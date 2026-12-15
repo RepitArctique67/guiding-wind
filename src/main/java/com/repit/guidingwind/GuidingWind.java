@@ -54,6 +54,7 @@ public final class GuidingWind {
             com.repit.guidingwind.guide.XpEconomy.tick(e.getServer());
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
+            com.repit.guidingwind.value.StructurePreview.forget(e.getEntity().getUUID());
             if (e.getEntity() instanceof ServerPlayer p) {
                 SearchScheduler.cancel(p.getUUID());
                 GuideManager.forget(p.getUUID());

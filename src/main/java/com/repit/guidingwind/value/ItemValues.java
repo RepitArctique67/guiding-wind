@@ -69,6 +69,7 @@ public final class ItemValues {
             case UNCOMMON -> 6;
             case RARE -> 30;
             case EPIC -> 150;
+            default -> 150 * (1 << Math.min(4, stack.getRarity().ordinal() - 3)); // a modded rarity (NeoForge lets mods add some): above epic
         };
     }
 

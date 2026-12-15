@@ -578,7 +578,12 @@ public class CompassScreen extends Screen {
     }
 
     private boolean previewMode() {
-        return previewRow != null && tabs.get(lastCategory).key().equals("structures");
+        return previewRow != null && previewTab(tabs.get(lastCategory).key());
+    }
+
+    /** Chapters whose entries open a 3D preview first: structures, and biomes (a floating island). */
+    private static boolean previewTab(String key) {
+        return key.equals("structures") || key.equals("biomes");
     }
 
     /** The search filters lists only: hidden on sub-pages and on chapters that are not lists. */
@@ -753,57 +758,78 @@ public class CompassScreen extends Screen {
     /** The structure's start piece as coloured ink dots turning slowly, its name, and a red button to hunt it. */
     private void drawStructurePreview(GuiGraphics g, int mouseX, int mouseY) {
         Row r = previewRow;
-        int top = pageHeader(g, Component.translatable("screen.guidingwind.profile.back.structures").getString(),
+        boolean biome = previewFor != null && previewFor.startsWith(com.repit.guidingwind.value.BiomePreview.PREFIX);
+        int top = pageHeader(g, Component.translatable(biome ? "screen.guidingwind.profile.back.biomes" : "screen.guidingwind.profile.back.structures").getString(),
                 () -> { previewRow = null; previewFor = null; }, r.title, mouseX, mouseY);
         int cx = listX + listW / 2, cy = (top + footerTop()) / 2;
         var v = previewVoxels;
         if (v == null || v.isEmpty()) {
-            Component t = Component.translatable(v == null ? "screen.guidingwind.preview.loading" : "screen.guidingwind.preview.none");
+            Component t = Component.translatable(v == null ? "screen.guidingwind.preview.loading" : biome ? "screen.guidingwind.preview.none_biome" : "screen.guidingwind.preview.none");
             var lines = font.split(t, listW - 8);
             for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), listX + 4, cy - 10 + i * 10, INK_SOFT, false);
         } else {
             int minX = 255, minY = 255, minZ = 255, maxX = 0, maxY = 0, maxZ = 0;
-            int k = !v.isEmpty() && v.get(0) < 0 ? (int) -v.get(0) : 1; // cell size of a low-resolution model
+            int k = !v.isEmpty() && v.get(0) < 0 && v.get(0) > -100 ? (int) -v.get(0) : 1; // cell size of a low-resolution model
             for (long p : v) { if (p < 0) continue; int x = (int) (p & 255), y = (int) (p >> 8 & 255), z = (int) (p >> 16 & 255); minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
             double ox = (minX + maxX) / 2.0, oy = (minY + maxY) / 2.0, oz = (minZ + maxZ) / 2.0;
             double size = k * Math.max(1, Math.max(maxX - minX, Math.max(maxY - minY, maxZ - minZ)));
-            double scale = 80 / size * previewZoom, yaw = (System.currentTimeMillis() % 16000L) / 16000.0 * Math.PI * 2 + previewTurn, pitch = previewPitch;
-            double cyaw = Math.cos(yaw), syaw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+            long last = v.get(v.size() - 1);
+            boolean fixed = last == com.repit.guidingwind.value.BiomePreview.FIXED_VIEW; // a cave: seen through its window, from the left, a little upward
+            boolean side = last == com.repit.guidingwind.value.BiomePreview.SIDE_VIEW;   // a slice of sea: flat, from the side, filling the frame
+            int frameH = footerTop() - top;
+            // A sea slice shows its whole width (no zooming out past that), its sandy floor resting on the frame's bottom.
+            double scale = side ? (listW - 2 * PORTHOLE) / (double) (k * (maxX - minX + 1)) * 1.25 * Math.max(1, previewZoom) : 80 / size * previewZoom; // a little closer than the whole window
+            double yaw = side ? 0 : fixed ? 0.55 + previewTurn : (System.currentTimeMillis() % 16000L) / 16000.0 * Math.PI * 2 + previewTurn,
+                    pitch = side ? 0 : fixed ? previewPitch - 0.8 : previewPitch;
             g.enableScissor(listX, top, listX + listW, footerTop());
-            // Real blocks with their textures: each block-state model drawn in the page, the whole turning slowly.
+            if (side) g.fillGradient(listX, top, listX + listW, footerTop(), previewLocked ? 0xFF2A2420 : 0xFF4A9AD8, previewLocked ? 0xFF15110F : 0xFF0B2A55); // the sea behind
+            // Real blocks with their textures, built once into a mesh (cheap to draw every frame), the whole turning slowly.
             var pose = g.pose();
             pose.pushPose();
-            pose.translate(cx, cy, 150);
+            pose.translate(cx, side ? footerTop() - PORTHOLE : cy, 150); // a sea slice rests on the porthole window's bottom
             pose.scale((float) scale, (float) -scale, (float) scale);
             pose.mulPose(com.mojang.math.Axis.XP.rotation((float) pitch));
             pose.mulPose(com.mojang.math.Axis.YP.rotation((float) yaw));
-            pose.translate(-(ox + 0.5) * k, -(oy + 0.5) * k, -(oz + 0.5) * k);
+            pose.translate(-(ox + 0.5) * k, side ? -minY * k : -(oy + 0.5) * k, -(oz + 0.5) * k);
             pose.scale(k, k, k);
             g.flush(); // the page's text first: the silhouette colour must touch only the blocks
+            boolean sketchy = last == com.repit.guidingwind.value.StructurePreview.SILHOUETTE; // only the volumes could be drawn
+            if (previewLocked || sketchy) com.mojang.blaze3d.systems.RenderSystem.setShaderColor(0.08f, 0.06f, 0.05f, 1); // an ink silhouette
+            PreviewMesh.draw(v, pose);
+            // Liquids, blocks drawn by a block-entity renderer, and creatures: few, drawn each frame.
             com.mojang.blaze3d.platform.Lighting.setupFor3DItems();
             var dispatcher = minecraft.getBlockRenderer();
             var buffers = minecraft.renderBuffers().bufferSource();
             for (long p : v) {
                 if (p < 0) continue;
                 var state = net.minecraft.world.level.block.Block.stateById((int) (p >>> 24));
-                if (state.isAir()) continue;
+                boolean liquid = state.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock;
+                if (!liquid && state.getRenderShape() != net.minecraft.world.level.block.RenderShape.ENTITYBLOCK_ANIMATED) continue;
                 pose.pushPose();
                 pose.translate(p & 255, p >> 8 & 255, p >> 16 & 255);
-                dispatcher.renderSingleBlock(state, pose, buffers, 0xF000F0, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+                if (liquid) waterTop(pose, buffers, state); // liquids have no block model
+                else dispatcher.renderSingleBlock(state, pose, buffers, 0xF000F0, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
                 pose.popPose();
             }
-            if (previewLocked) com.mojang.blaze3d.systems.RenderSystem.setShaderColor(0.08f, 0.06f, 0.05f, 1); // an ink silhouette
+            PreviewMesh.drawCreatures(v, pose, buffers, minX, maxX);
             buffers.endBatch();
             com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1, 1, 1, 1);
             pose.popPose();
+            // Forget the preview's depth: what the page draws next (lock, reveal button) must stay in front of it.
+            com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, net.minecraft.client.Minecraft.ON_OSX);
             g.disableScissor();
+            if (side) drawPorthole(g, listX, top, listX + listW, footerTop()); // the sea is seen through a ship's porthole
+            if (sketchy) { // a silhouette only: say so, in soft ink at the bottom of the view
+                var lines = font.split(Component.translatable("screen.guidingwind.preview.silhouette"), listW - 8);
+                for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), listX + 4, footerTop() - 4 - (lines.size() - i) * 10, INK_SOFT, false);
+            }
             if (previewLocked) {
                 drawLock(g, cx, cy);
                 String reveal = fit(Component.translatable("screen.guidingwind.preview.reveal", previewCost).getString(), listW - 2 * BTN_PAD);
                 var pl = minecraft.player;
                 boolean rich = pl != null && pl.getInventory().countItem(Items.EMERALD) >= previewCost;
                 String sid = previewFor;
-                button(g, listX + (listW - buttonW(reveal, Style.WAX)) / 2, footerTop() - BTN_H - 2 * GAP, reveal, rich ? Style.WAX : Style.LOCKED, mouseX, mouseY,
+                button(g, listX + (listW - buttonW(reveal, Style.WAX)) / 2, footerTop() - BTN_H - 2 * GAP - (side ? PORTHOLE : 0), reveal, rich ? Style.WAX : Style.LOCKED, mouseX, mouseY,
                         rich ? () -> { previewVoxels = null; PacketDistributor.sendToServer(new com.repit.guidingwind.network.RevealPreviewPayload(sid)); } : null);
             }
         }
@@ -816,6 +842,85 @@ public class CompassScreen extends Screen {
             PacketDistributor.sendToServer(new SelectTargetPayload(r.target));
             onClose();
         } : null, mouseX, mouseY);
+    }
+
+    /** The top of a water (or lava) block in a preview: its still texture, tinted and see-through, a little below the rim. */
+    private static void waterTop(com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buffers, net.minecraft.world.level.block.state.BlockState state) {
+        boolean lava = state.getFluidState().is(net.minecraft.tags.FluidTags.LAVA);
+        var sprite = net.minecraft.client.Minecraft.getInstance().getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS)
+                .apply(net.minecraft.resources.ResourceLocation.withDefaultNamespace(lava ? "block/lava_still" : "block/water_still"));
+        int color = lava ? 0xFFFFFFFF : 0xB03F76E4;
+        var vc = buffers.getBuffer(net.minecraft.client.renderer.RenderType.translucent());
+        var last = pose.last();
+        float y = 0.875f;
+        float[][] corners = {{0, 0}, {0, 1}, {1, 1}, {1, 0}};
+        for (float[] c : corners)
+            vc.addVertex(last.pose(), c[0], y, c[1]).setColor(color).setUv(sprite.getU(c[0]), sprite.getV(c[1]))
+                    .setOverlay(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(last, 0, 1, 0);
+    }
+
+    /**
+     * A square ship's porthole around the sea view, in pixel art: a riveted iron band (lit from the top left), a few rust
+     * spots, rounded window corners, a dark rim and a faint glint on the glass. Drawn pixel by pixel in the GUI's own
+     * pixels; about two thousand small quads, nothing to load.
+     */
+    /** Width of the porthole's iron band around a sea view, in GUI pixels. */
+    static final int PORTHOLE = 7;
+
+    static void drawPorthole(GuiGraphics g, int x0, int y0, int x1, int y1) {
+        final int T = PORTHOLE, R = 6; // band width, window corner radius
+        int ix0 = x0 + T, iy0 = y0 + T, ix1 = x1 - T, iy1 = y1 - T;
+        var pose = g.pose();
+        pose.pushPose();
+        pose.translate(0, 0, 300);
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) {
+            int w = window(x, y, ix0, iy0, ix1, iy1, R);
+            if (w == 2) continue; // glass: the sea shows
+            int col;
+            int dOut = Math.min(Math.min(x - x0, x1 - 1 - x), Math.min(y - y0, y1 - 1 - y));
+            if (dOut == 0) col = 0xFF1B1D22;                                     // outer outline
+            else if (w == 1) col = 0xFF14161A;                                   // the window's dark rim
+            else if (dOut == 1 && (x - x0 == 1 || y - y0 == 1)) col = 0xFFC4CAD3; // highlight, top and left
+            else if (dOut == 1) col = 0xFF3A3E46;                                // shadow, bottom and right
+            else {
+                boolean lit = (x - x0) + (y - y0) < (x1 - x) + (y1 - y);
+                col = lit ? 0xFF7F8691 : 0xFF5E646E;
+                int h = (x * 73856093) ^ (y * 19349663);
+                if ((h >>> 8 & 63) == 0) col = 0xFF8A5530;                        // rust
+                else if ((h >>> 8 & 63) == 1) col = 0xFF6B3D22;
+            }
+            g.fill(x, y, x + 1, y + 1, col);
+        }
+        // Copper rivets in the middle of the band, evenly spaced, and one in each corner.
+        int[][] rivet = {{0xFFF0B27A, 0xFFE09858, 0xFFB46A34}, {0xFFE09858, 0xFFB46A34, 0xFF7A4020}, {0xFFB46A34, 0xFF7A4020, 0xFF4E2812}};
+        int m = T / 2;
+        java.util.List<int[]> spots = new java.util.ArrayList<>();
+        int nx = Math.max(2, (x1 - x0) / 26), ny = Math.max(2, (y1 - y0) / 26);
+        for (int i = 0; i <= nx; i++) { int x = x0 + m + (x1 - x0 - 2 * m - 1) * i / nx; spots.add(new int[]{x, y0 + m}); spots.add(new int[]{x, y1 - 1 - m}); }
+        for (int i = 1; i < ny; i++) { int y = y0 + m + (y1 - y0 - 2 * m - 1) * i / ny; spots.add(new int[]{x0 + m, y}); spots.add(new int[]{x1 - 1 - m, y}); }
+        for (int[] s : spots) for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) g.fill(s[0] - 1 + c, s[1] - 1 + r, s[0] + c, s[1] + r, rivet[r][c]);
+        // A faint glint across the glass, top left.
+        for (int i = 0; i < 10; i++) {
+            g.fill(ix0 + 4 + i, iy0 + 13 - i, ix0 + 6 + i, iy0 + 14 - i, 0x30FFFFFF);
+            g.fill(ix0 + 9 + i, iy0 + 13 - i, ix0 + 10 + i, iy0 + 14 - i, 0x20FFFFFF);
+        }
+        pose.popPose();
+    }
+
+    /** 2: inside the porthole's window; 1: the window's rim pixel; 0: the iron band. Rounded window corners. */
+    private static int window(int x, int y, int ix0, int iy0, int ix1, int iy1, int r) {
+        if (x < ix0 - 1 || x > ix1 || y < iy0 - 1 || y > iy1) return 0;
+        int dx = Math.max(Math.max(ix0 + r - x, x - (ix1 - 1 - r)), 0), dy = Math.max(Math.max(iy0 + r - y, y - (iy1 - 1 - r)), 0);
+        double d = Math.sqrt(dx * dx + dy * dy);
+        boolean inner = x >= ix0 && x < ix1 && y >= iy0 && y < iy1 && d <= r;
+        if (inner) return 2;
+        return d <= r + 1 ? 1 : 0;
+    }
+
+    @Override
+    public void removed() {
+        super.removed();
+        PreviewMesh.release(); // the preview's GPU memory goes with the book
     }
 
     /** Padlock pixel art (steel, dark outline, brass keyhole), one letter per pixel: k outline, w/l/m/d light to dark steel, g/G brass. */
@@ -1206,7 +1311,7 @@ public class CompassScreen extends Screen {
             }
         }
         if (button == 0 && mx >= listX && mx < listX + listW && my >= listY && my < listY + listH) {
-            if (previewRow != null && tabs.get(lastCategory).key().equals("structures")) return true; // its buttons are hits
+            if (previewRow != null && previewTab(tabs.get(lastCategory).key())) return true; // its buttons are hits
             if (tabs.get(lastCategory).key().equals("cave_map")) return true; // the way-out button is a hit
             if (atlasMode()) return true; // the map: its marks are hits, the rest is for dragging
             Row r = rowAt(my);
@@ -1229,10 +1334,11 @@ public class CompassScreen extends Screen {
                         onClose();
                     }
                     case ENTRY -> {
-                        if (r.target.kind() == CompassTarget.Kind.STRUCTURE && previewRow == null) { // open its 3D preview first
+                        boolean biome = r.target.kind() == CompassTarget.Kind.BIOME;
+                        if ((biome || r.target.kind() == CompassTarget.Kind.STRUCTURE) && previewRow == null) { // open its 3D preview first
                             previewRow = r;
                             previewVoxels = null;
-                            previewFor = r.target.id().toString();
+                            previewFor = (biome ? com.repit.guidingwind.value.BiomePreview.PREFIX : "") + r.target.id().toString();
                             PacketDistributor.sendToServer(new com.repit.guidingwind.network.StructurePreviewPayload(previewFor, List.of(), false, 0));
                             return true;
                         }

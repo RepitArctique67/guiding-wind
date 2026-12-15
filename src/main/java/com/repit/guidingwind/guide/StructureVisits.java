@@ -46,7 +46,7 @@ public final class StructureVisits {
         player.getPersistentData().put(TAG, l);
     }
 
-    /** Once a second: a structure whose piece the player stands in becomes known. */
+    /** Once a second, silently: a structure whose piece the player stands in becomes known (no message: it interrupted play). */
     public static void onTick(PlayerTickEvent.Post e) {
         if (!(e.getEntity() instanceof ServerPlayer player) || player.tickCount % 20 != 0) return;
         var level = player.serverLevel();
@@ -58,8 +58,13 @@ public final class StructureVisits {
             if (id == null || visited(player, id.toString())) continue;
             if (!manager.getStructureWithPieceAt(pos, s).isValid()) continue;
             add(player, id.toString());
-            player.displayClientMessage(Component.translatable("message.guidingwind.structure_seen"), true);
         }
+        // The biome the player stands in: its floating-island preview opens (same lock as the structures).
+        level.getBiome(pos).unwrapKey().ifPresent(k -> {
+            String id = com.repit.guidingwind.value.BiomePreview.PREFIX + k.location();
+            if (visited(player, id)) return;
+            add(player, id);
+        });
     }
 
     /**

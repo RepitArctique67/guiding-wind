@@ -9,6 +9,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 public final class CommonConfig {
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.BooleanValue NETHER, BESTIARY, CAVES, MISSIONS, GUSTS, REQUIRE_UPGRADES, SOUL_LANTERN, DIVINATION, ASTRONOMY, ATLAS, AERONAUTICS;
+    public static final ModConfigSpec.BooleanValue PREVIEW_CACHE;
+    public static final ModConfigSpec.IntValue PREVIEW_CACHE_KB;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -31,6 +33,12 @@ public final class CommonConfig {
         REQUIRE_UPGRADES = b.comment("If true, the Nether, Bestiary and cave features must each be added to the compass as an upgrade",
                         "(8 blaze rods around it, 8 rotten flesh around it, a lantern in the anvil). If false, every compass has every enabled feature.")
                 .define("requireUpgrades", true);
+        b.pop();
+        b.push("previews");
+        PREVIEW_CACHE = b.comment("Keep the 3D previews of the book on disk (guidingwind/previews in the game folder), shared by all worlds:",
+                "each is built once, ever. Rebuilt when a mod changes.").define("diskCache", true);
+        PREVIEW_CACHE_KB = b.comment("Largest size of that cache, in KB (the oldest previews are dropped beyond it). A preview takes about 2 to 6 KB.")
+                .defineInRange("diskCacheMaxKB", 2048, 64, 65536);
         b.pop();
         SPEC = b.build();
     }

@@ -18,6 +18,7 @@ Minecraft 1.21.1 · NeoForge · Client and server
 - **The Grimoire of Winds.** A book of medallions and pages to pick where to go:
   - **Structures, biomes and groups.** Every structure and biome of the game and of all your mods is detected automatically and priced in XP levels.
   - **3D previews.** Each structure is shown in real blocks, turning in the book. A structure you have never visited stays a locked black silhouette until you set foot in it, or until you pay emeralds to reveal it.
+  - **Biome previews.** Each biome is shown as a floating island grown by its own generation; caves as an open rock bubble, seas as a slice seen through a porthole, with their fish.
   - **Bestiary** (with Field Guide). Track any creature you have scanned, by glowing footprints.
   - **Missions** (with Bountiful or QuestLog). Bounties and quests, with routes worked out for you.
   - **Atlas** (with Antique Atlas). Your hand-drawn map inside the book, your landmarks one click away.

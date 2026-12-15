@@ -27,6 +27,13 @@ The defaults are made for normal survival play.
 | `previews.lockPreviews` | true | Locks previews of structures not visited yet |
 | `previews.revealEmeralds` | 10 | Emeralds to reveal a locked preview |
 
+In `config/guidingwind-common.toml`, the previews are kept on disk so each one is built only once, for all your worlds:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `previews.diskCache` | true | Keep the previews on disk (folder `guidingwind/previews`), shared by all worlds and rebuilt when a mod changes |
+| `previews.diskCacheMaxKB` | 2048 | Largest size of that cache, in KB (a preview takes about 4 KB) |
+
 ## Client settings
 
 In `config/guidingwind-client.toml`, each player can change these for themselves.

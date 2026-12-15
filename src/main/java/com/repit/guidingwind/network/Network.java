@@ -32,7 +32,7 @@ public final class Network {
         r.playToServer(RevealPreviewPayload.TYPE, RevealPreviewPayload.STREAM_CODEC, (p, ctx) -> { // pay to see a structure not visited yet
             if (!(ctx.player() instanceof ServerPlayer player)) return;
             boolean paid = com.repit.guidingwind.guide.StructureVisits.buyReveal(player, p.structure()); // answered either way: the book never waits
-            com.repit.guidingwind.value.StructurePreview.request(player.server, p.structure(), v -> {
+            com.repit.guidingwind.value.StructurePreview.request(player.server, p.structure(), player.getUUID(), v -> {
                 if (!player.hasDisconnected()) net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, new StructurePreviewPayload(p.structure(), v, !paid, com.repit.guidingwind.guide.StructureVisits.revealCost()));
             });
         });
@@ -85,7 +85,7 @@ public final class Network {
         });
         r.playBidirectional(StructurePreviewPayload.TYPE, StructurePreviewPayload.STREAM_CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer player) { // request from a client: answer with the voxels
-                com.repit.guidingwind.value.StructurePreview.request(player.server, p.structure(), v -> { // built off the server thread
+                com.repit.guidingwind.value.StructurePreview.request(player.server, p.structure(), player.getUUID(), v -> { // built off the server thread
                     if (!player.hasDisconnected()) net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, new StructurePreviewPayload(p.structure(), v,
                             com.repit.guidingwind.guide.StructureVisits.locked(player, p.structure()), com.repit.guidingwind.guide.StructureVisits.revealCost()));
                 });

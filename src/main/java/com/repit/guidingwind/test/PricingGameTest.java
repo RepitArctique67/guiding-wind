@@ -13,6 +13,30 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public class PricingGameTest {
 
+    /** Biome previews: a floating island of the biome's real ground, with its trees, water or cave. */
+    @GameTest(template = "empty", timeoutTicks = 6000)
+    public static void biomeIslandsUseTheBiome(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        String[][] cases = {{"plains", "grass_block"}, {"desert", "sand"}, {"forest", "oak_log|birch_log"}, {"ocean", "kelp|seagrass|tall_seagrass"}, {"warm_ocean", "sand"}, {"river", "sand|gravel|clay|dirt"},
+                {"lush_caves", ""}, {"dripstone_caves", "dripstone_block|pointed_dripstone"}, {"deep_dark", "sculk|sculk_vein"}, {"crimson_forest", "crimson_nylium"}, {"snowy_taiga", "spruce_log"}};
+        for (String[] c : cases) {
+            com.repit.guidingwind.value.StructurePreview.clear();
+            long t0 = System.nanoTime();
+            var v = com.repit.guidingwind.value.StructurePreview.of(server, "biome:minecraft:" + c[0]);
+            if (v.isEmpty()) throw new GameTestAssertException("empty island for " + c[0]);
+            java.util.Map<String, Integer> count = new java.util.TreeMap<>();
+            long creatures = v.stream().filter(p -> p <= -com.repit.guidingwind.value.BiomePreview.ENTITY).count();
+            if (c[0].contains("ocean") && creatures == 0) throw new GameTestAssertException("no creature in the " + c[0] + " slice");
+            count.put("~creatures", (int) creatures);
+            for (long p : v) if (p >= 0) count.merge(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(net.minecraft.world.level.block.Block.stateById((int) (p >>> 24)).getBlock()).getPath(), 1, Integer::sum);
+            GuidingWind.LOGGER.info("Biome island {} ({} ms): {}", c[0], (System.nanoTime() - t0) / 1_000_000, count);
+            if (Boolean.getBoolean("guidingwind.dumpIslands")) try { java.nio.file.Files.writeString(java.nio.file.Path.of("island_" + c[0] + ".txt"), v.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining("\n"))); } catch (java.io.IOException ignored) { }
+            if (!c[1].isEmpty() && java.util.Arrays.stream(c[1].split("\\|")).noneMatch(count::containsKey))
+                throw new GameTestAssertException("island of " + c[0] + " has no " + c[1] + ": " + count.keySet());
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 6000)
     public static void autoPricingComputes(GameTestHelper helper) {
         // Dev only: block the test thread until the background computation is done (max 60 s).
