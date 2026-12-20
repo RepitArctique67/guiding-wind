@@ -374,7 +374,6 @@
   "screen.guidingwind.narrate.off": "not available",
   "screen.guidingwind.narrate.open": "open",
   "screen.guidingwind.narrate.closed": "closed",
-  "screen.guidingwind.about.cave_map": "The cave around you, and the way back to daylight.",
   "screen.guidingwind.about.astronomy": "Each constellation found gives an echo fragment. Spend one to reach a precious place.",
   "guidingwind.configuration.bookMotion": "Book animations",
   "screen.guidingwind.common": "Shared by mods",
@@ -544,5 +543,14 @@
   "tag.worldgen.biome.c.is_dense_vegetation.end": "Dense vegetation: End",
   "tag.worldgen.biome.c.is_sparse_vegetation.overworld": "Sparse vegetation: Overworld",
   "tag.worldgen.biome.c.is_sparse_vegetation.nether": "Sparse vegetation: Nether",
-  "tag.worldgen.biome.c.is_sparse_vegetation.end": "Sparse vegetation: End"
+  "tag.worldgen.biome.c.is_sparse_vegetation.end": "Sparse vegetation: End",
+  "screen.guidingwind.cave.depth": "%s blocks under the surface",
+  "screen.guidingwind.cave.surface": "At the surface",
+  "screen.guidingwind.cave.light": "Light: %s, %s",
+  "screen.guidingwind.cave.danger": "monsters can appear",
+  "screen.guidingwind.cave.safe": "no monster appears here",
+  "screen.guidingwind.cave.out": "Way out: %s blocks to walk",
+  "screen.guidingwind.cave.no_out": "Way out: ask the wind, on the right",
+  "screen.guidingwind.cave.cut": "A cut through the rock, the way you look",
+  "screen.guidingwind.cave.cut.hint": "Hollows you have not reached look like rock"
 }

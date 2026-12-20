@@ -374,7 +374,6 @@
   "screen.guidingwind.narrate.off": "indisponible",
   "screen.guidingwind.narrate.open": "ouvert",
   "screen.guidingwind.narrate.closed": "fermé",
-  "screen.guidingwind.about.cave_map": "La grotte autour de toi, et le chemin vers le jour.",
   "screen.guidingwind.about.astronomy": "Chaque constellation trouvée donne un fragment d'écho. Dépenses-en un pour rejoindre un lieu précieux.",
   "guidingwind.configuration.bookMotion": "Animations du livre",
   "screen.guidingwind.common": "Communs aux mods",
@@ -577,5 +576,14 @@
   "structure.minecraft.nether_fortress": "Forteresse du Nether",
   "structure.minecraft.ocean_monument": "Monument océanique",
   "structure.minecraft.woodland_mansion": "Manoir",
-  "structure.minecraft.ruined_portal_standard": "Portail en ruine"
+  "structure.minecraft.ruined_portal_standard": "Portail en ruine",
+  "screen.guidingwind.cave.depth": "%s blocs sous la surface",
+  "screen.guidingwind.cave.surface": "À la surface",
+  "screen.guidingwind.cave.light": "Lumière : %s, %s",
+  "screen.guidingwind.cave.danger": "des monstres peuvent apparaître",
+  "screen.guidingwind.cave.safe": "aucun monstre n'apparaît ici",
+  "screen.guidingwind.cave.out": "Sortie : %s blocs à marcher",
+  "screen.guidingwind.cave.no_out": "Sortie : demande au vent, à droite",
+  "screen.guidingwind.cave.cut": "Coupe de la roche, dans la direction de ton regard",
+  "screen.guidingwind.cave.cut.hint": "Les creux que tu n'as pas atteints ressemblent à de la roche"
 }

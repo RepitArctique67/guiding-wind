@@ -15,8 +15,8 @@ import net.minecraft.world.item.*;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** The cave around the player as a paper drawing, and the way out. */
-final class CavePage extends BookPage {
+/** The cave around the player: where one is and a cut through the rock on the left, the cave itself on the right, and the way out. */
+final class CavePage extends SplitPage {
     CavePage(CompassScreen book, Category chapter) {
         super(book, chapter);
     }
@@ -64,22 +64,74 @@ final class CavePage extends BookPage {
         caveDotCount = Math.min(count, CAVE_MAX);
     }
 
-    /**
-     * The cave as a paper drawing: every wall cell an ink dot, darker when near the viewer, lighter far
-     * away (aerial perspective on parchment); the fireflies' path in red ink; the player a red cross.
-     * Drag to turn, scroll to zoom.
-     */
-    void drawCaveMap(GuiGraphics g, int mouseX, int mouseY) {
+    @Override
+    boolean searchable() {
+        return false;
+    }
+
+    @Override
+    void opened() {
+        caveDots = null; // surveyed again: the player has moved
+        cut = null;
+    }
+
+    @Override
+    void layout() {}
+
+    @Override
+    void draw(GuiGraphics g, int mouseX, int mouseY) {
         if (caveDots == null) surveyCave();
-        // Survival and the cave map share one page: the way out first, the drawing of the cave under it.
-        String out = fit(Component.translatable("screen.guidingwind.special.exit_cave").getString(), listW - 2 * BTN_PAD);
-        button(g, listX + (listW - buttonW(out, Style.WAX)) / 2, listY, out, Style.WAX, mouseX, mouseY, () -> {
-            com.repit.guidingwind.client.WindGuide.startExit();
-            book.onClose();
-        });
-        int top = listY + BTN_H + 2 * GAP;
-        g.enableScissor(listX, top, listX + listW, footerTop());
-        int cx = listX + listW / 2, cy = (top + footerTop()) / 2;
+        if (cut == null) cut = cut();
+        drawWhere(g, mouseX, mouseY);
+        // The right page: the cave, and the way out.
+        text(g, Component.translatable(caveDotCount == 0 ? "screen.guidingwind.cave_map.empty" : "screen.guidingwind.cave_map.hint"), rx, ry + 1, RW, 2, INK_SOFT);
+        g.fill(rx, top, rx + RW, bottom, 0x12482A12);
+        g.enableScissor(rx + 1, top + 1, rx + RW - 1, bottom - 1);
+        figure(g, figureOf(), rx, top - 5, caveDotCount == 0 ? 0.95f : 0.35f);
+        drawCave(g, rx + RW / 2, (top + bottom) / 2);
+        g.disableScissor();
+        frame(g, rx, top);
+        String out = Component.translatable("screen.guidingwind.special.exit_cave").getString();
+        book.button(g, rx, foot, RW - 20, fit(out, RW - 24), Style.WAX, mouseX, mouseY, this::leaveCave);
+        book.gearButton(g, rx + RW - 16, foot, mouseX, mouseY);
+    }
+
+    private void leaveCave() {
+        com.repit.guidingwind.client.WindGuide.startExit();
+        book.onClose();
+    }
+
+    @Override
+    boolean key(int key) {
+        if (key != org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER && key != org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER) return false;
+        leaveCave();
+        return true;
+    }
+
+    @Override
+    boolean clicked(double mx, double my, int button) {
+        return false;
+    }
+
+    @Override
+    void drawView(GuiGraphics g, int mouseX, int mouseY) {}
+
+    @Override
+    void leave() {}
+
+    @Override
+    void dragView(double dx, double dy) {
+        caveYaw += dx * 0.02;
+        cavePitch = Mth.clamp(cavePitch + dy * 0.01, 0.15, 1.4);
+    }
+
+    @Override
+    void scrolled(double mx, double my, double sy) {
+        if (inView(mx, my)) caveZoom = Mth.clamp(caveZoom * (sy > 0 ? 1.15 : 1 / 1.15), 1.5, 9);
+    }
+
+    /** Every wall cell an ink dot, darker when near the viewer; the fireflies' path in red ink; the player a red cross. */
+    private void drawCave(GuiGraphics g, int cx, int cy) {
         double cyaw = Math.cos(caveYaw), syaw = Math.sin(caveYaw), cp = Math.cos(cavePitch), sp = Math.sin(cavePitch);
         for (int i = 0; i < caveDotCount; i++) {
             double x = caveDots[i * 3], y = caveDots[i * 3 + 1], z = caveDots[i * 3 + 2];
@@ -105,32 +157,120 @@ final class CavePage extends BookPage {
         }
         g.fill(cx - 3, cy, cx + 4, cy + 1, INK_RED); // you are here
         g.fill(cx, cy - 3, cx + 1, cy + 4, INK_RED);
-        g.disableScissor();
-        Component hint = Component.translatable(caveDotCount == 0 ? "screen.guidingwind.cave_map.empty" : "screen.guidingwind.cave_map.hint");
-        pageFooter(g, hint.getString(), null, Style.LINK, null, mouseX, mouseY);
     }
 
-    @Override
-    void draw(GuiGraphics g, int mouseX, int mouseY) {
-        drawAbout(g, mouseX, mouseY);
-        drawCaveMap(g, mouseX, mouseY);
+    // ------------------------------------------------------------------ the cut, like a geologist's engraving
+
+    private static final ResourceLocation CUT = com.repit.guidingwind.GuidingWind.id("cave_cut");
+    private static final int CUT_W = 110, CUT_H = 102;
+
+    /** A slice of the ground through the player: what was read once, as a picture. {@code high}: world height of its top line. */
+    private record Cut(int high, int px, int surface, int light, String way) {}
+
+    private Cut cut;
+
+    /**
+     * Read once from the chunks the client already has, along the way the player looks. Only rock, deep rock, water, lava and the
+     * air that is joined to the player are told apart: no ore, no chest, no cave one has not reached.
+     */
+    private Cut cut() {
+        var level = minecraft.level;
+        var p = minecraft.player;
+        var img = new com.mojang.blaze3d.platform.NativeImage(CUT_W, CUT_H, true);
+        if (level == null || p == null) return new Cut(0, 1, 0, 0, "");
+        BlockPos at = BlockPos.containing(p.getEyePosition());
+        var look = p.getDirection();
+        int here = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ());
+        int px = here - at.getY() > 30 ? 1 : 2, w = CUT_W / px, h = CUT_H / px; // deep: the whole way up, in smaller blocks
+        int high = Math.min(at.getY() + h * 2 / 3, Math.max(here + 8, at.getY() + h / 3));
+        if (here + 8 - at.getY() > h * 2 / 3) high = at.getY() + h * 2 / 3;
+        boolean[][] open = new boolean[w][h];
+        int[][] what = new int[w][h]; // 0 air, 1 rock, 2 deep rock, 3 water, 4 lava, 5 unknown
+        var m = new BlockPos.MutableBlockPos();
+        for (int i = 0; i < w; i++) {
+            int d = i - w / 2, x = at.getX() + look.getStepX() * d, z = at.getZ() + look.getStepZ() * d;
+            boolean known = level.getChunkSource().hasChunk(x >> 4, z >> 4);
+            int ground = known ? level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x, z) : 0;
+            for (int j = 0; j < h; j++) {
+                int y = high - j;
+                if (!known || y < level.getMinBuildHeight()) { what[i][j] = 5; continue; }
+                var s = level.getBlockState(m.set(x, y, z));
+                var f = s.getFluidState();
+                what[i][j] = f.is(net.minecraft.tags.FluidTags.WATER) ? 3 : f.is(net.minecraft.tags.FluidTags.LAVA) ? 4 : s.getCollisionShape(level, m).isEmpty() ? 0 : y < 0 ? 2 : 1;
+                if (y >= ground && what[i][j] == 0) open[i][j] = true; // the sky
+            }
+        }
+        ArrayDeque<int[]> next = new ArrayDeque<>();
+        int mj = high - at.getY();
+        if (mj >= 0 && mj < h) { next.add(new int[]{w / 2, mj}); open[w / 2][mj] = true; }
+        while (!next.isEmpty()) {
+            int[] c = next.poll();
+            for (int[] o : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                int i = c[0] + o[0], j = c[1] + o[1];
+                if (i < 0 || j < 0 || i >= w || j >= h || open[i][j] || what[i][j] == 1 || what[i][j] == 2 || what[i][j] == 5) continue;
+                open[i][j] = true;
+                next.add(new int[]{i, j});
+            }
+        }
+        for (int i = 0; i < CUT_W; i++) for (int j = 0; j < CUT_H; j++) {
+            int a = i / px, b = j / px;
+            if (a >= w || b >= h) continue;
+            int k = what[a][b], y = high - b;
+            boolean seen = open[a][b];
+            if (!seen && (k == 0 || k == 3 || k == 4)) k = y < 0 ? 2 : 1; // a hollow nobody reached looks like rock
+            boolean edge = k == 1 || k == 2;
+            if (edge) { // the outline of the rock, where it meets the open
+                edge = false;
+                for (int[] o : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                    int c = (i + o[0] + px) / px - 1, e = (j + o[1] + px) / px - 1;
+                    if (c >= 0 && e >= 0 && c < w && e < h && open[c][e]) edge = true;
+                }
+            }
+            int rgba = k == 0 ? 0 : k == 5 ? ((i + j) % 6 == 0 ? 0x30482A12 : 0) : k == 3 ? (j % 3 == 0 ? 0xC02F5E78 : 0x80497F98) : k == 4 ? (((i * 7 + j * 3) % 5) == 0 ? 0xE0E08A2C : 0xC0B5441C)
+                    : edge ? 0xFF2A180C : k == 2 ? ((i + j) % 3 == 0 || (i - j + 300) % 4 == 0 ? 0xB03A2A22 : 0x70584232) : (i + j) % 4 == 0 ? 0x90604428 : 0x48745636;
+            img.setPixelRGBA(i, j, rgba & 0xFF00FF00 | (rgba & 0xFF) << 16 | rgba >> 16 & 0xFF);
+        }
+        minecraft.getTextureManager().register(CUT, new net.minecraft.client.renderer.texture.DynamicTexture(img));
+        return new Cut(high, px, here - at.getY(), level.getMaxLocalRawBrightness(at), look.getSerializedName());
     }
 
-    @Override
-    boolean searchable() {
-        return false;
-    }
-
-    @Override
-    boolean dragged(double mx, double my, double dx, double dy) {
-        if (!inList(mx, my)) return false;
-        caveYaw += dx * 0.02;
-        cavePitch = Mth.clamp(cavePitch + dy * 0.01, 0.15, 1.4);
-        return true;
-    }
-
-    @Override
-    void scrolled(double mx, double my, double sy) {
-        caveZoom = Mth.clamp(caveZoom * (sy > 0 ? 1.15 : 1 / 1.15), 1.5, 9);
+    /** The left page: depth, light, the way out, and the cut with its heights every 16 blocks. */
+    private void drawWhere(GuiGraphics g, int mouseX, int mouseY) {
+        var p = minecraft.player;
+        if (p == null) return;
+        int x = listX, y = listY - 15, feet = p.getBlockY();
+        var trail = com.repit.guidingwind.client.WindField.trail();
+        double out = 0;
+        if (trail != null) for (int i = 1; i < trail.length; i++) out += trail[i].distanceTo(trail[i - 1]);
+        Component[] lines = {cut.surface() > 1 ? Component.translatable("screen.guidingwind.cave.depth", cut.surface()) : Component.translatable("screen.guidingwind.cave.surface"),
+                Component.translatable("screen.guidingwind.cave.light", cut.light(), Component.translatable(cut.light() == 0 ? "screen.guidingwind.cave.danger" : "screen.guidingwind.cave.safe")),
+                out > 0 ? Component.translatable("screen.guidingwind.cave.out", (int) out) : Component.translatable("screen.guidingwind.cave.no_out")};
+        for (int i = 0; i < lines.length; i++) slide(g, lines[i].getString(), x, y + i * 10, 128, i == 0 ? INK : INK_SOFT, true);
+        int cx = x + 18, cy = y + 33, px = cut.px();
+        g.fill(cx - 1, cy - 1, cx + CUT_W + 1, cy + CUT_H + 1, 0x12482A12);
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        g.blit(CUT, cx, cy, 0, 0, CUT_W, CUT_H, CUT_W, CUT_H);
+        outline(g, cx - 1, cy - 1, cx + CUT_W + 1, cy + CUT_H + 1, INK_SOFT);
+        for (int at = Math.floorDiv(cut.high(), 16) * 16; at > cut.high() - CUT_H / px; at -= 16) { // the scale of heights
+            int ly = cy + (cut.high() - at) * px + px - 1;
+            if (ly > cy + CUT_H - 4) continue;
+            g.fill(cx - 4, ly, cx - 1, ly + 1, INK);
+            String n = String.valueOf(at);
+            g.pose().pushPose();
+            g.pose().translate(cx - 5 - font.width(n) * 0.75f, ly - 3, 0);
+            g.pose().scale(0.75f, 0.75f, 1);
+            g.drawString(font, n, 0, 0, at == 0 ? INK_RED : INK_SOFT, false);
+            g.pose().popPose();
+        }
+        int mx = cx + CUT_W / px / 2 * px, my = cy + (cut.high() - feet + 1) * px; // the player, in red, on their feet
+        if (my > cy + 6 && my <= cy + CUT_H) {
+            g.fill(mx - 1, my - 7, mx + 2, my - 4, INK_RED);
+            g.fill(mx - 2, my - 4, mx + 3, my - 3, INK_RED);
+            g.fill(mx, my - 4, mx + 1, my - 2, INK_RED);
+            g.fill(mx - 1, my - 2, mx, my, INK_RED);
+            g.fill(mx + 1, my - 2, mx + 2, my, INK_RED);
+        }
+        if (over(mouseX, mouseY, cx, cy, CUT_W, CUT_H)) book.tooltip(List.of(Component.translatable("screen.guidingwind.cave.cut"),
+                Component.translatable("screen.guidingwind.cave.cut.hint").withStyle(net.minecraft.ChatFormatting.GRAY)));
     }
 }
