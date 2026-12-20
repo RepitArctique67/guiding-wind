@@ -17,7 +17,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.IntValue GUIDE_LIGHT;
     public static final ModConfigSpec.ConfigValue<String> GUIDE_HOLDS;
     public static final ModConfigSpec.ConfigValue<String> GUIDE_MOVES;
-    public static final ModConfigSpec.BooleanValue GUIDE_GHOST, GUIDE_ACROSS;
+    public static final ModConfigSpec.BooleanValue GUIDE_GHOST, GUIDE_ACROSS, BOOK_MOTION;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -29,6 +29,7 @@ public final class ClientConfig {
         GUST_SOUND = b.define("gustSound", true);
         FIREFLY_LIGHT = b.comment("Fireflies light up the cave around them (a few invisible client-side light blocks, very cheap).")
                 .define("fireflyLight", true);
+        BOOK_MOTION = b.comment("The book moves: bookmarks slide, pages turn, previews spin. Off: everything stays still.").define("bookMotion", true);
         STEER_WINDY = b.comment("If the Windy mod is installed, its ambient wind blows toward the target you are tracking, so it never contradicts the guide.",
                 "Read live: no restart needed.").define("steerWindyWind", true);
         USE_WINDY_SPRITES = b.comment("If the Windy mod is installed, draw the guiding wind with Windy's own sprites.")

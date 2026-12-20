@@ -101,8 +101,13 @@ public final class Network {
                             com.repit.guidingwind.guide.StructureVisits.locked(player, p.structure()), com.repit.guidingwind.guide.StructureVisits.revealCost()));
                 });
             } else {
-                com.repit.guidingwind.client.screen.CompassScreen.onPreview(p.structure(), p.voxels(), p.locked(), p.revealCost());
+                com.repit.guidingwind.client.screen.PreviewView.onPreview(p.structure(), p.voxels(), p.locked(), p.revealCost());
             }
+        });
+        r.playBidirectional(GroupMembersPayload.TYPE, GroupMembersPayload.STREAM_CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer player) net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+                    new GroupMembersPayload(p.group(), TargetCatalog.members(player.serverLevel(), p.group())));
+            else com.repit.guidingwind.client.screen.PreviewView.onMembers(p.group(), p.members());
         });
         r.playToServer(DivinePayload.TYPE, DivinePayload.STREAM_CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.guide.Divination.divine(player, p.target());

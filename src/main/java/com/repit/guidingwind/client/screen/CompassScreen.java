@@ -1,5 +1,7 @@
 package com.repit.guidingwind.client.screen;
 
+import static com.repit.guidingwind.client.screen.Ink.*;
+
 import com.repit.guidingwind.GuidingWind;
 import com.repit.guidingwind.item.CompassFeature;
 import com.repit.guidingwind.network.OpenCompassPayload;
@@ -51,16 +53,12 @@ public class CompassScreen extends Screen {
     /** A client-side action row that is not a server target (e.g. "get out of the cave"). */
     public record Special(String key, ItemStack icon, Runnable action) {}
 
-    private static final String MISSIONS = "missions", BESTIARY = "bestiary";
+    static final String MISSIONS = "missions", BESTIARY = "bestiary";
     private static final int PROFILE_H = 104;
-    private static final int UNLOCK_H = 31;
-    /** Bestiary mob whose profile is open (null = the list). */
-    private static String profileKey;
-    private final Map<String, net.minecraft.world.entity.LivingEntity> models = new HashMap<>();
     /** Fold key of the favourites section (cannot clash with a mod namespace). */
-    private static final String FAV_KEY = "\u2605favorites";
+    static final String FAV_KEY = "\u2605favorites";
     /** Mission keys of the Bestiary rows (see Missions.BESTIARY on the server). */
-    private static final String BEAST_KEY = "bestiary:";
+    static final String BEAST_KEY = "bestiary:";
 
     public static final List<Category> CATEGORIES = new ArrayList<>(List.of(
             new Category("structures", new ItemStack(Items.FILLED_MAP), t -> t.kind() == CompassTarget.Kind.STRUCTURE),
@@ -69,130 +67,119 @@ public class CompassScreen extends Screen {
             new Category(MISSIONS, new ItemStack(Items.WRITABLE_BOOK), t -> false),
             new Category(BESTIARY, new ItemStack(Items.SPYGLASS), t -> false),
             // Coming chapters (Grand plan v2): a page that says what is coming, until each one is built.
-            new Category("atlas", new ItemStack(Items.MAP), t -> false),
+            new Category("atlas", new ItemStack(Items.COMPASS), t -> false),
             new Category("divination", new ItemStack(Items.SOUL_LANTERN), t -> false),
             new Category("cave_map", new ItemStack(Items.LANTERN), t -> false),
             new Category("astronomy", new ItemStack(Items.AMETHYST_SHARD), t -> false),
             new Category("aircraft", new ItemStack(Items.ELYTRA), t -> false))); // M10: the remembered aircraft (Create Aeronautics)
 
     /** Chapters announced but not built yet: their page shows "coming soon" (screen.guidingwind.soon.<key>). */
-    private static final Set<String> SOON = net.neoforged.fml.ModList.get().isLoaded("simulated") ? Set.of() : Set.of("aircraft"); // the Aircraft page needs Create Aeronautics
-    /** Medallions of the table of contents: diameter, grid step, columns. */
-    private static final int MED = 24, MED_STEP = 30, MED_COLS = 4, MED_Y = 58;
+    static final Set<String> SOON = net.neoforged.fml.ModList.get().isLoaded("simulated") ? Set.of() : Set.of("aircraft"); // the Aircraft page needs Create Aeronautics
     /** Book offset following the mouse (a few pixels: the book feels held, not pinned). */
     private double tiltX, tiltY;
     private int baseX, baseY;
+    private static final int SEARCH_Y = 36;
+    /** How far each bookmark has risen, in pixels, and when it was last moved. */
+    private final Map<String, Float> risen = new HashMap<>();
+    private long movedAt;
+    /** The little menu of the gear: the winds, or who shows the way. */
+    private boolean menuOpen;
+    private int menuX, menuY;
+    /** The button reached with the keyboard (its label), null: the search line or the list. */
+    private String focused;
+    /** Said by the narrator: the row reached with the arrows. */
+    private String spoken = "";
+    /** The text to show beside the mouse this frame. */
+    private List<Component> tip;
 
     private static final ResourceLocation BOOK = GuidingWind.id("textures/gui/grimoire.png");
-    private static final int BW = 320, BH = 200, ROW_H = 24, HEAD_H = 14, TOC_Y = 64, TOC_H = 16, SUGGEST_H = 11, MAX_SUGGEST = 6;
-    /** Ink colours on parchment. */
-    private static final int INK = 0xFF3B2414, INK_SOFT = 0xFF7A5A3A, INK_RED = 0xFF8B1A1A, INK_GREEN = 0xFF2F5A1E, INK_HEART = 0xFFB0203A, RULE = 0x55603C1E;
-    /** Layout tokens shared by every page (UI rework, see the vault's "Refonte UI - plan"). */
-    private static final int GAP = 2, HEADER_H = 14, FOOTER_H = 22, ICON = 16, BTN_H = 16, BTN_PAD = 6;
-    private static final int WAX = 0xFF8B1A1A, WAX_HOVER = 0xFFB02222, WAX_RIM = 0xFF5E0E0E, GREY = 0xFF8A7A6A, GREY_RIM = 0xFF4E4236, CREAM = 0xFFF3D9C0;
+    static final int BW = 320, BH = 200;
+    private static final int SUGGEST_H = 11, MAX_SUGGEST = 6;
+
+    private BookPage newPage(Category c) {
+        return switch (c.key()) {
+            case MISSIONS -> new MissionsPage(this, c);
+            case BESTIARY -> new BestiaryPage(this, c);
+            case "atlas" -> new AtlasPage(this, c);
+            case "divination" -> new DivinationPage(this, c);
+            case "cave_map" -> new CavePage(this, c);
+            case "astronomy" -> new AstronomyPage(this, c);
+            case "aircraft" -> new AircraftPage(this, c);
+            default -> new TargetPage(this, c); // also for a chapter added to CATEGORIES
+        };
+    }
+
+    private BookPage page() {
+        Category c = tabs.get(lastCategory);
+        return pages.computeIfAbsent(c.key(), k -> {
+            BookPage p = newPage(c);
+            p.place(bx, by);
+            return p;
+        });
+    }
 
     /** Button styles: main action in red wax, locked/unaffordable in grey, plain ink link. */
-    private enum Style { WAX, LOCKED, LINK }
+    enum Style { WAX, LOCKED, LINK }
 
     /** A clickable area registered while drawing, so clicks always match what is on screen. */
-    private record Hit(int x0, int y0, int x1, int y1, Runnable action) {
+    record Hit(int x0, int y0, int x1, int y1, Runnable action, String label) {
         boolean in(double x, double y) { return x >= x0 && x < x1 && y >= y0 && y < y1; }
     }
 
-    private final List<Hit> hits = new ArrayList<>();
+    final List<Hit> hits = new ArrayList<>();
 
     /** Text cut to a width with an ellipsis instead of a hard cut. */
-    private String fit(String s, int w) {
+    String fit(String s, int w) {
         if (font.width(s) <= w) return s;
         return font.plainSubstrByWidth(s, Math.max(0, w - font.width("…"))) + "…";
     }
 
-    private String fit(Component c, int w) {
+    String fit(Component c, int w) {
         return fit(c.getString(), w);
     }
 
     /** A price as shown everywhere: text and ink colour (negative cost = hearts, 0 = free). */
-    private record Price(String text, int color) {}
+    record Price(String text, int color) {}
 
-    private Price price(int cost) {
+    Price price(int cost) {
         if (cost < 0) return new Price(Component.translatable("screen.guidingwind.hearts", com.repit.guidingwind.mission.Missions.hearts(-cost)).getString(), canPay(cost) ? INK_HEART : INK_SOFT);
         if (cost == 0) return new Price(Component.translatable("screen.guidingwind.free").getString(), INK_GREEN);
-        return new Price(Component.translatable("screen.guidingwind.cost", cost).getString(), canPay(cost) ? INK_GREEN : INK_RED);
+        return new Price((canPay(cost) ? "" : CROSS) + Component.translatable("screen.guidingwind.cost", cost).getString(), canPay(cost) ? INK_GREEN : INK_RED);
     }
 
-    /** Plain text of a laid-out line. */
-    private static String toText(FormattedCharSequence seq) {
-        StringBuilder sb = new StringBuilder();
-        seq.accept((i, st, cp) -> { sb.appendCodePoint(cp); return true; });
-        return sb.toString();
-    }
-
-    private int buttonW(String label, Style s) {
+    int buttonW(String label, Style s) {
         return font.width(label) + (s == Style.LINK ? 0 : 2 * BTN_PAD);
     }
 
     /** Draws a button sized to its label (never cut) and registers its click; returns its width. */
-    private int button(GuiGraphics g, int x, int y, String label, Style s, int mouseX, int mouseY, Runnable action) {
-        int w = buttonW(label, s), h = s == Style.LINK ? 10 : BTN_H;
-        boolean hover = action != null && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+    int button(GuiGraphics g, int x, int y, String label, Style s, int mouseX, int mouseY, Runnable action) {
+        return button(g, x, y, buttonW(label, s), label, s, mouseX, mouseY, action);
+    }
+
+    /** The same, as wide as asked. */
+    int button(GuiGraphics g, int x, int y, int w, String label, Style s, int mouseX, int mouseY, Runnable action) {
+        int h = s == Style.LINK ? 10 : BTN_H;
+        boolean hover = !menuOpen && action != null && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
         if (s == Style.LINK) {
             g.drawString(font, label, x, y + 1, hover ? INK_RED : INK_SOFT, false);
         } else {
             boolean wax = s == Style.WAX;
             g.fill(x, y, x + w, y + h, wax ? WAX_RIM : GREY_RIM);
             g.fill(x + 1, y + 1, x + w - 1, y + h - 1, wax ? (hover ? WAX_HOVER : WAX) : GREY);
-            g.drawString(font, label, x + BTN_PAD, y + (h - 8) / 2, CREAM, false);
+            g.drawString(font, label, x + (w - font.width(label)) / 2, y + (h - 8) / 2, CREAM, false);
         }
-        if (action != null) hits.add(new Hit(x, y, x + w, y + h, action));
+        hits.add(new Hit(x, s == Style.LINK ? y - 3 : y, x + w, s == Style.LINK ? y + h + 3 : y + h, action, label));
         return w;
     }
 
-    /** Top of a right-hand sub-page: optional back link, the title, a rule; returns where the body starts. */
-    private int pageHeader(GuiGraphics g, String back, Runnable onBack, Component title, int mouseX, int mouseY) {
-        int y = listY;
-        if (back != null) {
-            button(g, listX, y + 1, back, Style.LINK, mouseX, mouseY, onBack);
-            y += 12;
-        }
-        g.drawString(font, fit(title, listW), listX, y + 1, INK, false);
-        rule(g, listX, y + 11, listW);
-        return y + HEADER_H;
-    }
-
-    /** Bottom of a right-hand page: a soft hint on the left, the action button on the right (centred when alone); both always fit. */
-    private int footerTop() {
-        return listY + listH - FOOTER_H;
-    }
-
-    private void pageFooter(GuiGraphics g, String hint, String label, Style st, Runnable action, int mouseX, int mouseY) {
-        int y = footerTop() + (FOOTER_H - BTN_H) / 2, bw = 0;
-        if (label != null) {
-            String l = fit(label, listW - 2 * BTN_PAD);
-            bw = buttonW(l, st);
-            button(g, hint == null ? listX + (listW - bw) / 2 : listX + listW - bw, y, l, st, mouseX, mouseY, action);
-        }
-        if (hint == null) return;
-        if (bw > 0) { g.drawString(font, fit(hint, listW - bw - 2 * GAP), listX, y + 4, INK_SOFT, false); return; }
-        var lines = font.split(Component.literal(hint), listW);
-        for (int i = 0; i < Math.min(2, lines.size()); i++) g.drawString(font, lines.get(i), listX, footerTop() + 2 + i * 10, INK_SOFT, false);
-    }
     private static int lastCategory;
     /** Folded mod sections and missions, kept while the game runs. */
-    private static final Set<String> FOLDED_MODS = new HashSet<>(), FOLDED_MISSIONS = new HashSet<>();
+    static final Set<String> FOLDED_MODS = new HashSet<>(), FOLDED_MISSIONS = new HashSet<>();
     /** Bestiary mobs are folded by default (there can be dozens): these ones were unfolded. */
-    private static final Set<String> OPEN_BEASTS = new HashSet<>();
-
-    private enum Kind { HEADER, ENTRY, ACTION, MISSION, ROUTE, UNLOCK, PROFILE }
-
-    private record Row(Kind kind, CompassTarget target, int cost, Component title, String subtitle, ItemStack icon,
-                       String haystack, Runnable action, String ns, String missionKey, int route) {
-        int height() {
-            return kind == Kind.HEADER ? HEAD_H : kind == Kind.PROFILE ? PROFILE_H : kind == Kind.UNLOCK ? UNLOCK_H : ROW_H;
-        }
-    }
+    static final Set<String> OPEN_BEASTS = new HashSet<>();
 
     /** A mod present in the list: namespace, display name, lower-case words of the name (for #search). */
-    private record Mod(String ns, String name, List<String> words) {
+    record Mod(String ns, String name, List<String> words) {
         boolean matches(String token) {
             if (ns.startsWith(token)) return true;
             for (String w : words) if (w.startsWith(token)) return true;
@@ -200,34 +187,32 @@ public class CompassScreen extends Screen {
         }
     }
 
-    private final List<Row> all = new ArrayList<>();
-    private final Map<String, Mod> mods = new HashMap<>();
-    private final List<OpenCompassPayload.MissionEntry> missions = new ArrayList<>(), beasts = new ArrayList<>();
+    final Map<String, Mod> mods = new HashMap<>();
+    final List<OpenCompassPayload.MissionEntry> missions = new ArrayList<>(), beasts = new ArrayList<>();
     /** The tabs shown: the Bestiary only when Field Guide is installed. */
     private final List<Category> tabs = new ArrayList<>();
-    private final List<Row> shown = new ArrayList<>();
-    private int[] tops = new int[0];
-    private int contentH;
     private final List<Mod> suggestions = new ArrayList<>();
     private EditBox search;
-    private int bx, by, listX, listY, listW, listH;
-    private double scroll;
-    private boolean draggingBar;
+    private int bx, by;
+    final List<OpenCompassPayload.Entry> entries;
+    /** The page of each chapter. */
+    private final Map<String, BookPage> pages = new HashMap<>();
 
     /** What the player may do (compass features, opened tiers), as the server sent it. */
-    private final OpenCompassPayload.Progress progress;
-    private final Map<CompassTarget, Integer> tierOf = new HashMap<>();
-    private final Map<String, Integer> beastTier = new HashMap<>();
+    final OpenCompassPayload.Progress progress;
+    final Map<CompassTarget, Integer> tierOf = new HashMap<>();
+    final Map<String, Integer> beastTier = new HashMap<>();
 
     /** Divination (M6): soul carried, the circle it buys, who can be sensed. */
-    private final OpenCompassPayload.DivinationInfo divination;
+    final OpenCompassPayload.DivinationInfo divination;
     /** M1: the player's map landmarks (Antique Atlas / Surveyor). */
-    private final List<OpenCompassPayload.AtlasMark> atlas;
+    final List<OpenCompassPayload.AtlasMark> atlas;
 
     public CompassScreen(List<OpenCompassPayload.Entry> entries, List<OpenCompassPayload.MissionEntry> missions, OpenCompassPayload.Progress progress,
                          OpenCompassPayload.DivinationInfo divination, List<OpenCompassPayload.AtlasMark> atlas) {
         super(Component.translatable("screen.guidingwind.title"));
         this.atlas = atlas;
+        this.entries = entries;
         this.progress = progress;
         this.divination = divination;
         for (var m : missions) {
@@ -248,20 +233,11 @@ public class CompassScreen extends Screen {
         }
         lastCategory = Mth.clamp(lastCategory, 0, tabs.size() - 1);
         for (var b : beasts) mod(beastNs(b));
-        for (var entry : entries) {
-            CompassTarget t = entry.target();
-            tierOf.put(t, entry.tier());
-            Component title = t.displayName();
-            String ns = t.id().getNamespace();
-            Mod mod = mod(ns);
-            all.add(new Row(Kind.ENTRY, t, entry.cost(), title, mod.name(), TargetIcons.icon(t),
-                    (title.getString() + " " + t.id() + " " + mod.name()).toLowerCase(Locale.ROOT), null, ns, null, -1));
-        }
-        // Within a mod's section: cheapest hunts first, then by name.
-        all.sort(Comparator.comparingInt((Row r) -> r.cost).thenComparing(r -> r.title.getString()));
+        for (var e : entries) tierOf.put(e.target(), e.tier());
+        for (var e : entries) mod(e.target().id().getNamespace());
     }
 
-    private Mod mod(String ns) {
+    Mod mod(String ns) {
         return mods.computeIfAbsent(ns, n -> {
             String name = ModList.get().getModContainerById(n).map(c -> c.getModInfo().getDisplayName()).orElse(n);
             return new Mod(n, name, Arrays.stream(name.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")).filter(w -> !w.isEmpty()).toList());
@@ -269,14 +245,14 @@ public class CompassScreen extends Screen {
     }
 
     /** "bestiary:alexsmobs:grizzly_bear" → "alexsmobs". */
-    private static String beastNs(OpenCompassPayload.MissionEntry m) {
+    static String beastNs(OpenCompassPayload.MissionEntry m) {
         String id = m.key().substring(BEAST_KEY.length());
         int c = id.indexOf(':');
         return c > 0 ? id.substring(0, c) : "minecraft";
     }
 
     /** The order of mod sections: Minecraft first, then the others by name. */
-    private Comparator<String> modOrder() {
+    Comparator<String> modOrder() {
         return Comparator.comparing((String ns) -> !ns.equals("minecraft"))
                 .thenComparing(ns -> mods.get(ns).name().toLowerCase(Locale.ROOT)).thenComparing(ns -> ns);
     }
@@ -285,19 +261,16 @@ public class CompassScreen extends Screen {
     protected void init() {
         org.lwjgl.glfw.GLFW.glfwSetInputMode(minecraft.getWindow().getWindow(), org.lwjgl.glfw.GLFW.GLFW_CURSOR, org.lwjgl.glfw.GLFW.GLFW_CURSOR_HIDDEN); // the quill is the cursor
         bx = (width - BW) / 2;
-        by = (height - BH) / 2;
+        by = (height - BH) / 2 + 6; // the bookmarks stick out above it
         baseX = bx;
         baseY = by;
         tiltX = tiltY = 0;
-        listX = bx + 170;
-        listY = by + 22;
-        listW = 126;
-        listH = BH - 44;
+        pages.values().forEach(p -> p.place(bx, by));
         String previous = search == null ? "" : search.getValue();
-        search = new EditBox(font, bx + 34, by + 43, 110, 10, Component.translatable("screen.guidingwind.search"));
+        search = new EditBox(font, bx + 32, by + SEARCH_Y, 112, 10, Component.translatable("screen.guidingwind.search"));
         search.setBordered(false);
         search.setTextColor(0x3B2414);
-        search.setHint(Component.translatable("screen.guidingwind.search").withColor(0x8A6A4A));
+        search.setTextShadow(false);
         search.setValue(previous);
         search.setResponder(s -> refresh());
         addRenderableWidget(search);
@@ -307,7 +280,7 @@ public class CompassScreen extends Screen {
 
     // ------------------------------------------------------------------ filtering
 
-    private void refresh() {
+    void refresh() {
         String raw = search == null ? "" : search.getValue().toLowerCase(Locale.ROOT);
         List<String> modTokens = new ArrayList<>();
         StringBuilder text = new StringBuilder();
@@ -319,181 +292,9 @@ public class CompassScreen extends Screen {
         String q = text.toString();
         updateSuggestions(raw);
 
-        Category cat = tabs.get(lastCategory);
-        shown.clear();
-        int chapter = chapterOf(cat.key());
-        if (chapter >= 0 && progress.tiersEnabled() && progress.tier(chapter) < 3) { // "unlock the next tier" at the top
-            int next = progress.tier(chapter) + 1;
-            String how = progress.tierMode() == 1 ? Component.translatable("screen.guidingwind.tier.by_quests").getString()
-                    : Component.translatable(progress.tierMode() == 2 ? "screen.guidingwind.tier.cost_or_quest" : "screen.guidingwind.tier.cost", progress.cost(next)).getString();
-            shown.add(new Row(Kind.UNLOCK, null, progress.cost(next), Component.translatable("screen.guidingwind.tier.unlock", next),
-                    how + " · " + Component.translatable("screen.guidingwind.tier.open", progress.tier(chapter)).getString(),
-                    new ItemStack(Items.EMERALD), "", null, "", null, chapter));
-        }
-        if (cat.key().equals("atlas")) {
-            var me = minecraft.player;
-            for (var m : atlas) {
-                if (!q.isEmpty() && !m.name().toLowerCase(Locale.ROOT).contains(q)) continue;
-                int dist = me == null ? 0 : (int) Math.sqrt(me.distanceToSqr(m.pos().getX() + 0.5, me.getY(), m.pos().getZ() + 0.5));
-                String id = m.id();
-                shown.add(new Row(Kind.ACTION, null, 0, Component.literal(m.name()), Component.translatable("screen.guidingwind.atlas.row", dist).getString(),
-                        new ItemStack(Items.MAP), "", () -> PacketDistributor.sendToServer(new com.repit.guidingwind.network.AtlasRoutePayload(id)), "", null, -1));
-            }
-        } else if (cat.key().equals("aircraft") && !SOON.contains("aircraft")) { // M10: each remembered aircraft, nearest first
-            var me = minecraft.player;
-            String prefix = com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.AIRCRAFT_MARK + "/";
-            atlas.stream().filter(m -> m.id().startsWith(prefix))
-                    .sorted(Comparator.comparingDouble(m -> me == null ? 0 : me.distanceToSqr(m.pos().getX() + 0.5, me.getY(), m.pos().getZ() + 0.5)))
-                    .forEach(m -> {
-                        int dist = me == null ? 0 : (int) Math.sqrt(me.distanceToSqr(m.pos().getX() + 0.5, me.getY(), m.pos().getZ() + 0.5));
-                        String id = m.id();
-                        shown.add(new Row(Kind.ACTION, null, 0, Component.literal(m.name()), Component.translatable("screen.guidingwind.atlas.row", dist).getString(),
-                                new ItemStack(Items.ELYTRA), "", () -> PacketDistributor.sendToServer(new com.repit.guidingwind.network.AtlasRoutePayload(id)), "", null, -1));
-                    });
-        } else         if (cat.key().equals("astronomy")) {
-            if (progress.echoes() > 0) shown.add(new Row(Kind.ACTION, null, 0, Component.translatable("screen.guidingwind.astronomy.use"),
-                    Component.translatable("screen.guidingwind.astronomy.count", progress.echoes()).getString(), new ItemStack(Items.ECHO_SHARD), "",
-                    () -> PacketDistributor.sendToServer(new com.repit.guidingwind.network.UseEchoPayload()), "", null, -1));
-        } else         if (cat.key().equals("divination")) {
-            if (divination.soul() > 0) for (var t : divination.targets()) {
-                if (!q.isEmpty() && !t.name().toLowerCase(Locale.ROOT).contains(q)) continue;
-                var uuid = t.uuid();
-                shown.add(new Row(Kind.ACTION, null, 0, Component.literal(t.name()),
-                        Component.translatable("screen.guidingwind.divination.row", divination.soul(), divination.radius()).getString(),
-                        new ItemStack(Items.SOUL_LANTERN), "", () -> PacketDistributor.sendToServer(new com.repit.guidingwind.network.DivinePayload(uuid)), "", null, -1));
-            }
-        } else         if (cat.key().equals(MISSIONS)) {
-            buildMissions(q);
-        } else if (cat.key().equals(BESTIARY)) {
-            buildBestiary(q, modTokens);
-        } else {
-            if (!SOON.contains(cat.key())) for (Special s : cat.specials()) {
-                Component t = Component.translatable("screen.guidingwind.special." + s.key());
-                if (q.isEmpty() || t.getString().toLowerCase(Locale.ROOT).contains(q)) {
-                    shown.add(new Row(Kind.ACTION, null, 0, t, Component.translatable("screen.guidingwind.special." + s.key() + ".desc").getString(),
-                            s.icon(), "", s.action(), "", null, -1));
-                }
-            }
-            // One section per mod: Minecraft first, then the others by name.
-            Map<String, List<Row>> sections = new TreeMap<>(modOrder());
-            for (Row r : all) {
-                if (!cat.filter().test(r.target)) continue;
-                if (!q.isEmpty() && !r.haystack.contains(q)) continue;
-                if (!modTokens.isEmpty() && modTokens.stream().noneMatch(mods.get(r.ns)::matches)) continue;
-                sections.computeIfAbsent(r.ns, k -> new ArrayList<>()).add(r);
-            }
-            boolean searching = !q.isEmpty() || !modTokens.isEmpty(); // a search shows every match, folded or not
-            // Favourites first (right-click a row to add or remove it); they also stay in their mod's section.
-            List<Row> favs = new ArrayList<>();
-            sections.values().forEach(rows -> rows.forEach(r -> { if (com.repit.guidingwind.client.Favorites.has(r.target)) favs.add(r); }));
-            if (!favs.isEmpty()) {
-                boolean folded = !searching && FOLDED_MODS.contains(FAV_KEY);
-                shown.add(new Row(Kind.HEADER, null, 0, Component.translatable("screen.guidingwind.favorites"), String.valueOf(favs.size()),
-                        ItemStack.EMPTY, "", null, FAV_KEY, null, folded ? 1 : 0));
-                if (!folded) shown.addAll(favs);
-            }
-            sections.forEach((ns, rows) -> {
-                boolean folded = !searching && FOLDED_MODS.contains(ns);
-                shown.add(new Row(Kind.HEADER, null, 0, Component.literal(mods.get(ns).name()), String.valueOf(rows.size()),
-                        ItemStack.EMPTY, "", null, ns, null, folded ? 1 : 0));
-                if (!folded) shown.addAll(rows);
-            });
-        }
-        tops = new int[shown.size()];
-        int y = 0;
-        for (int i = 0; i < shown.size(); i++) {
-            tops[i] = y;
-            y += shown.get(i).height();
-        }
-        contentH = y;
-        scroll = Mth.clamp(scroll, 0, maxScroll());
-    }
-
-    private void buildMissions(String q) {
-        for (var m : missions) {
-            if (!q.isEmpty() && !m.title().getString().toLowerCase(Locale.ROOT).contains(q)) continue;
-            boolean folded = FOLDED_MISSIONS.contains(m.key());
-            String sub = m.source().getString() + " · " + (m.routes().isEmpty()
-                    ? Component.translatable("screen.guidingwind.missions.noroute").getString()
-                    : Component.translatable("screen.guidingwind.missions.routes", m.routes().size()).getString());
-            shown.add(new Row(Kind.MISSION, null, 0, m.title(), sub, m.icon(), "", null, "", m.key(), folded ? 1 : 0));
-            if (folded) continue;
-            for (int i = 0; i < m.routes().size(); i++) {
-                var r = m.routes().get(i);
-                shown.add(new Row(Kind.ROUTE, null, rowCost(r), r.label(), "", ItemStack.EMPTY, "", null, "", m.key(), i));
-            }
-        }
-    }
-
-    /** Route price as stored in a Row: XP levels as is, health points (hearts) as a negative number. */
-    private static int rowCost(OpenCompassPayload.RouteEntry r) {
-        return r.hearts() ? -r.cost() : r.cost();
-    }
-
-    /** Bestiary chapters, in this order. Bosses come from the common c:bosses tag (any mod's). */
-    private enum BeastGroup { ANIMALS, AQUATIC, AMBIENT, MONSTERS, BOSSES, OTHERS }
-
-    private static BeastGroup group(OpenCompassPayload.MissionEntry m) {
-        var type = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE
-                .getOptional(ResourceLocation.tryParse(m.key().substring(BEAST_KEY.length()))).orElse(null);
-        if (type == null) return BeastGroup.OTHERS;
-        if (type.is(net.neoforged.neoforge.common.Tags.EntityTypes.BOSSES)) return BeastGroup.BOSSES;
-        return switch (type.getCategory()) {
-            case CREATURE -> BeastGroup.ANIMALS;
-            case WATER_CREATURE, WATER_AMBIENT, UNDERGROUND_WATER_CREATURE, AXOLOTLS -> BeastGroup.AQUATIC;
-            case AMBIENT -> BeastGroup.AMBIENT;
-            case MONSTER -> BeastGroup.MONSTERS;
-            default -> BeastGroup.OTHERS;
-        };
-    }
-
-    /**
-     * Bestiary: one chapter per kind of creature (animals, aquatic, ambient, monsters, bosses), mobs
-     * folded by default, each with its mod and its tracking price in hearts. {@code #mod} still filters.
-     */
-    private void buildBestiary(String q, List<String> modTokens) {
-        if (profileKey != null) { // M2: one mob's profile (3D model, wax seal), then its routes
-            for (var b : beasts) {
-                if (!b.key().equals(profileKey)) continue;
-                shown.add(new Row(Kind.PROFILE, null, 0, b.title(), "", b.icon(), "", null, "", b.key(), 0));
-                for (int i = 0; i < b.routes().size(); i++) {
-                    var r = b.routes().get(i);
-                    shown.add(new Row(Kind.ROUTE, null, rowCost(r), r.label(), "", ItemStack.EMPTY, "", null, "", b.key(), i));
-                }
-                return;
-            }
-            profileKey = null; // the mob is gone from the list
-        }
-        Map<BeastGroup, List<OpenCompassPayload.MissionEntry>> sections = new EnumMap<>(BeastGroup.class);
-        for (var b : beasts) {
-            String ns = beastNs(b);
-            Mod mod = mods.get(ns);
-            if (!q.isEmpty() && !(b.title().getString() + " " + b.key() + " " + (mod == null ? "" : mod.name())).toLowerCase(Locale.ROOT).contains(q)) continue;
-            if (!modTokens.isEmpty() && (mod == null || modTokens.stream().noneMatch(mod::matches))) continue;
-            sections.computeIfAbsent(group(b), k -> new ArrayList<>()).add(b);
-        }
-        boolean searching = !q.isEmpty() || !modTokens.isEmpty();
-        sections.forEach((grp, list) -> {
-            list.sort(Comparator.comparing(b -> b.title().getString()));
-            String head = BESTIARY + "/group/" + grp.name();
-            boolean foldedGroup = !searching && FOLDED_MODS.contains(head);
-            shown.add(new Row(Kind.HEADER, null, 0, Component.translatable("screen.guidingwind.bestiary.group." + grp.name().toLowerCase(Locale.ROOT)),
-                    String.valueOf(list.size()), ItemStack.EMPTY, "", null, head, null, foldedGroup ? 1 : 0));
-            if (foldedGroup) return;
-            for (var b : list) {
-                boolean folded = !OPEN_BEASTS.contains(b.key()) || (progress.tiersEnabled() && beastTier.getOrDefault(b.key(), 0) > progress.tier(3));
-                Mod mod = mods.get(beastNs(b));
-                String sub = (mod == null ? beastNs(b) : mod.name()) + " · " + (b.routes().stream().filter(OpenCompassPayload.RouteEntry::hearts).findFirst()
-                        .map(r -> Component.translatable("screen.guidingwind.hearts", com.repit.guidingwind.mission.Missions.hearts(r.cost())).getString())
-                        .orElse(b.routes().isEmpty() ? Component.translatable("screen.guidingwind.missions.noroute").getString() : ""));
-                shown.add(new Row(Kind.MISSION, null, 0, b.title(), sub, b.icon(), "", null, "", b.key(), folded ? 1 : 0));
-                if (folded) continue;
-                for (int i = 0; i < b.routes().size(); i++) {
-                    var r = b.routes().get(i);
-                    shown.add(new Row(Kind.ROUTE, null, rowCost(r), r.label(), "", ItemStack.EMPTY, "", null, "", b.key(), i));
-                }
-            }
-        });
+        if (page() instanceof ListPage l) l.start(!q.isEmpty() || !modTokens.isEmpty());
+        page().build(q, modTokens);
+        page().layout();
     }
 
     /** Suggestions while the word being typed starts with '#'. */
@@ -517,10 +318,6 @@ public class CompassScreen extends Screen {
         search.moveCursorToEnd(false);
     }
 
-    private int maxScroll() {
-        return Math.max(0, contentH - listH);
-    }
-
     // ------------------------------------------------------------------ drawing
 
     @Override
@@ -529,65 +326,184 @@ public class CompassScreen extends Screen {
         hits.clear();
         followMouse(mouseX, mouseY);
         drawVolume(g);
-        g.blit(BOOK, bx, by, 0, 0, BW, BH, 512, 256);
 
-        // ---- Left page: title, search line, medallions (one per chapter), levels.
-        int lx = bx + 26, lw = 120;
-        g.drawString(font, title, lx + (lw - font.width(title)) / 2, by + 22, INK, false);
-        rule(g, lx + 10, by + 33, lw - 20);
-        search.visible = searchUseful();
-        if (search.visible) {
-            g.drawString(font, "✦", lx + 2, by + 43, INK_SOFT, false); // little star before the search
-            g.fill(lx + 8, by + 54, lx + lw, by + 55, 0x99603C1E);
-        } else suggestions.clear();
-        Component hovered = null;
+        boolean still = !com.repit.guidingwind.client.ClientConfig.BOOK_MOTION.get();
+        long now = System.currentTimeMillis();
+        float step = still ? Bookmark.RISE : Math.min(100, now - movedAt) * Bookmark.RISE / 120f;
+        movedAt = now;
+        tip = null;
+        int over = menuOpen || !suggestions.isEmpty() ? -1 : bookmarkAt(mouseX, mouseY);
         for (int i = 0; i < tabs.size(); i++) {
             Category c = tabs.get(i);
-            int cx = medX(i), cy = medY(i);
-            boolean sel = i == lastCategory;
-            boolean hover = suggestions.isEmpty() && inMedallion(i, mouseX, mouseY);
-            drawMedallion(g, cx, cy - (hover && !sel ? 1 : 0), sel, SOON.contains(c.key()));
-            g.renderItem(c.icon(), cx - 8, cy - 8 - (hover && !sel ? 1 : 0));
-            if (hover) hovered = tabName(c);
+            Component name = tabName(c);
+            boolean chosen = i == lastCategory, up = chosen || i == over || name.getString().equals(focused);
+            float at = risen.getOrDefault(c.key(), chosen ? (float) Bookmark.RISE : 0f);
+            at = up ? Math.min(Bookmark.RISE, at + step) : Math.max(0, at - step);
+            risen.put(c.key(), at);
+            Bookmark.draw(g, c.key(), c.icon(), markX(i), by - Bookmark.REST - Math.round(at), by + 4, SOON.contains(c.key()));
+            if (i == over) tip = List.of(name);
+            int k = i;
+            hits.add(new Hit(markX(i) - 1, by - Bookmark.REST - Math.round(at), markX(i) - 1 + markStep(), by, () -> openChapter(k), name.getString()));
         }
-        Component chapter = tabName(tabs.get(lastCategory)); // the open chapter, under the medallions
-        int rows = (tabs.size() + MED_COLS - 1) / MED_COLS;
-        int ty = by + MED_Y + rows * MED_STEP + 2;
-        String ct = "~ " + chapter.getString() + " ~";
-        g.drawString(font, fit(ct, lw), lx + (lw - Math.min(lw, font.width(ct))) / 2, ty, INK_RED, false);
-        var p = minecraft.player;
-        if (p != null) {
-            Component lv = Component.translatable("screen.guidingwind.levels", p.experienceLevel);
-            g.drawString(font, lv, lx + (lw - font.width(lv)) / 2, by + BH - 38, INK_GREEN, false);
-        }
-        int ch = chapterOf(tabs.get(lastCategory).key());
-        if (ch >= 0 && ch < 3) { // a hint where favourites exist (structures, biomes, groups)
-            Component hint = Component.translatable("screen.guidingwind.favorites.hint");
-            String h = fit(hint, lw);
-            g.drawString(font, h, lx + (lw - font.width(h)) / 2, by + BH - 28, INK_SOFT, false);
-        }
-        // The wind workshop (tune and test the winds), also reachable from the mod's config screen.
-        String ws = fit(Component.translatable("screen.guidingwind.workshop.short").getString(), lw);
-        // Beside it, who shows the way: the wind or a creature.
-        String name = com.repit.guidingwind.client.GuideDef.name(com.repit.guidingwind.client.ClientConfig.GUIDE.get().trim()).getString(), who = Component.translatable("screen.guidingwind.guide", name).getString();
-        int room = lw - buttonW(ws, Style.LINK) - 8 - (buttonW("", Style.LINK));
-        if (font.width(who) > room) who = fit(name, room); // a long name: without "Guide:"
-        int both = buttonW(ws, Style.LINK) + buttonW(who, Style.LINK) + 8, bx0 = lx + Math.max(0, (lw - both) / 2);
-        button(g, bx0, by + BH - 18, ws, Style.LINK, mouseX, mouseY,
-                () -> minecraft.setScreen(new com.repit.guidingwind.client.wind.MyWindsScreen(this)));
-        button(g, bx0 + buttonW(ws, Style.LINK) + 8, by + BH - 18, who, Style.LINK, mouseX, mouseY,
-                () -> minecraft.setScreen(new com.repit.guidingwind.client.GuideScreen(this)));
+        // The cover comes over the ribbons: they are slipped into the book. Then the paper, in its own tone.
+        g.flush();
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(COVER[0], COVER[1], COVER[2], 1f);
+        g.blit(BOOK, bx, by, 0, 0, BW, BH, 512, 256);
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(PAPER[0], PAPER[1], PAPER[2], 1f);
+        g.blit(BOOK, bx + 12, by + 11, 12, 11, 296, 183, 512, 256);
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
 
-        // ---- Right page: a sub-page (3D preview, cave map) or the list; then the layer common to every page.
-        if (previewMode()) drawStructurePreview(g, mouseX, mouseY);
-        else if (tabs.get(lastCategory).key().equals("cave_map")) drawCaveMap(g, mouseX, mouseY);
-        else if (atlasMode()) drawAtlas(g, mouseX, mouseY);
-        else drawList(g, mouseX, mouseY);
+        // ---- Left page: the chapter's name, the player's levels, the search line.
+        int lx = bx + 20, lw = 130;
+        drawTitle(g, lx, lw);
+        search.visible = page().searchable();
+        if (search.visible) {
+            g.drawString(font, "\u2726", lx + 1, by + SEARCH_Y, INK_SOFT, false); // little star before the search
+            if (search.getValue().isEmpty()) g.drawString(font, fit(Component.translatable("screen.guidingwind.search"), 108), lx + 16, by + SEARCH_Y, tone(0xFF7A5A3A, PAPER), false); // after the blinking line
+            g.fill(lx + 10, by + SEARCH_Y + 10, lx + lw, by + SEARCH_Y + 11, 0x99603C1E);
+        } else suggestions.clear();
+
+        page().draw(g, mouseX, mouseY);
         drawFlip(g);
-        super.render(g, mouseX, mouseY, partialTick); // search box on top
-        if (search.visible) drawSuggestions(g, mouseX, mouseY);
-        if (hovered != null && suggestions.isEmpty()) g.renderTooltip(font, hovered, mouseX, mouseY);
+        if (search.visible) {
+            search.render(g, mouseX, mouseY, partialTick);
+            drawSuggestions(g, mouseX, mouseY);
+        }
+        if (menuOpen) drawMenu(g, mouseX, mouseY);
+        Hit f = focusedHit();
+        if (f == null) focused = null;
+        else { // what the keyboard is on: two frames, dark and light, seen on any background
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 600);
+            outline(g, f.x0() - 1, f.y0() - 1, f.x1() + 1, f.y1() + 1, INK);
+            outline(g, f.x0() - 2, f.y0() - 2, f.x1() + 2, f.y1() + 2, CREAM);
+            g.pose().popPose();
+        }
+        if (tip != null && suggestions.isEmpty()) g.renderComponentTooltip(font, tip, mouseX, mouseY);
         drawQuill(g);
+    }
+
+    /** The chapter's name after its ribbon, and the player's levels on the right. */
+    private void drawTitle(GuiGraphics g, int x, int w) {
+        int from = x, end = x + w, ribbon = markX(lastCategory);
+        var p = minecraft.player;
+        Component name = tabName(tabs.get(lastCategory));
+        String levels = p == null ? "" : Component.translatable("screen.guidingwind.levels", p.experienceLevel).getString();
+        if (font.width(name) + font.width(levels) + 8 > w) levels = p == null ? "" : String.valueOf(p.experienceLevel);
+        g.drawString(font, fit(name, w - font.width(levels) - 6), from, by + 25, INK, false);
+        g.drawString(font, levels, end - font.width(levels), by + 25, INK_GREEN, false);
+    }
+
+    /** The space between two bookmarks: they always fit on the left page, even with chapters added by other mods. */
+    private int markStep() {
+        return Math.min(Bookmark.W + 2, 284 / Math.max(1, tabs.size()));
+    }
+
+    private int markX(int i) {
+        return bx + 16 + i * markStep();
+    }
+
+    private int bookmarkAt(double mx, double my) {
+        for (int i = tabs.size() - 1; i >= 0; i--) {
+            int x = markX(i) - 1;
+            if (mx >= x && mx < x + markStep() && my >= by - Bookmark.REST - risen.getOrDefault(tabs.get(i).key(), 0f) && my < by) return i;
+        }
+        return -1;
+    }
+
+    private void openChapter(int i) {
+        if (i != lastCategory) flipStart = System.currentTimeMillis(); // the page turns
+        lastCategory = i;
+        spoken = "";
+        page().opened();
+        refresh();
+    }
+
+    // ------------------------------------------------------------------ the gear: winds, or who shows the way
+
+    /** The square with a gear; its menu opens above it. */
+    void gearButton(GuiGraphics g, int x, int y, int mouseX, int mouseY) {
+        boolean hover = !menuOpen && mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16;
+        g.fill(x, y, x + 16, y + 16, INK);
+        g.fill(x + 1, y + 1, x + 15, y + 15, hover || menuOpen ? tone(0xFFF6E7C2, PAPER) : tone(0xFFDCC79D, PAPER));
+        gear(g, x + 3, y + 3, hover || menuOpen ? INK_RED : INK);
+        Component label = Component.translatable("screen.guidingwind.gear");
+        hits.add(new Hit(x, y, x + 16, y + 16, () -> menuOpen = true, label.getString()));
+        if (hover) tip = List.of(label);
+        menuX = x + 16;
+        menuY = y - 2;
+    }
+
+    private void drawMenu(GuiGraphics g, int mouseX, int mouseY) {
+        String guide = com.repit.guidingwind.client.GuideDef.name(com.repit.guidingwind.client.ClientConfig.GUIDE.get().trim()).getString();
+        String[] lines = {Component.translatable("screen.guidingwind.gear.winds").getString(), Component.translatable("screen.guidingwind.guide", guide).getString()};
+        Runnable[] opens = {() -> minecraft.setScreen(new com.repit.guidingwind.client.wind.MyWindsScreen(this)), () -> minecraft.setScreen(new com.repit.guidingwind.client.GuideScreen(this))};
+        int w = 60;
+        for (int i = 0; i < 2; i++) { lines[i] = fit(lines[i], 120); w = Math.max(w, font.width(lines[i]) + 12); }
+        int x = menuX - w, y = menuY - 36;
+        hits.clear(); // only the menu can be clicked while it is open
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 500); // above a 3D preview
+        g.fill(x + 2, y + 2, x + w + 2, y + 38, 0x55000000);
+        g.fill(x, y, x + w, y + 36, INK);
+        g.fill(x + 1, y + 1, x + w - 1, y + 35, tone(0xFFEADBB8, PAPER));
+        for (int i = 0; i < 2; i++) {
+            int ly = y + 2 + i * 16;
+            boolean hover = mouseX >= x && mouseX < x + w && mouseY >= ly && mouseY < ly + 16;
+            if (hover) g.fill(x + 1, ly, x + w - 1, ly + 16, 0x33603C1E);
+            g.drawString(font, lines[i], x + 6, ly + 4, hover ? INK_RED : INK, false);
+            Runnable open = opens[i];
+            hits.add(new Hit(x, ly, x + w, ly + 16, () -> { menuOpen = false; open.run(); }, lines[i]));
+        }
+        g.pose().popPose();
+    }
+
+    void tooltip(List<Component> lines) {
+        if (!menuOpen) tip = lines;
+    }
+
+    boolean menuOpen() {
+        return menuOpen;
+    }
+
+    // ------------------------------------------------------------------ keyboard and narrator
+
+    private Hit focusedHit() {
+        if (focused != null) for (Hit h : hits) if (focused.equals(h.label())) return h;
+        return null;
+    }
+
+    /** The next thing the keyboard can reach: the search line, then every button of the page, bookmarks first. */
+    private void moveFocus(int way) {
+        List<String> stops = new ArrayList<>();
+        if (!menuOpen && search.visible) stops.add(null);
+        for (Hit h : hits) if (h.label() != null && !stops.contains(h.label())) stops.add(h.label());
+        if (stops.isEmpty()) return;
+        int at = stops.indexOf(focused);
+        focus(stops.get(Math.floorMod(at < 0 && way < 0 ? way : at + way, stops.size())));
+    }
+
+    private void focus(String label) {
+        focused = label;
+        search.setFocused(label == null);
+        setFocused(label == null ? search : null);
+        spoken = "";
+        triggerImmediateNarration(true);
+    }
+
+    /** A row was reached with the arrows. */
+    void speak(String text) {
+        focused = null;
+        spoken = text;
+        triggerImmediateNarration(true);
+    }
+
+    @Override
+    protected void updateNarratedWidget(net.minecraft.client.gui.narration.NarrationElementOutput out) {
+        Hit h = focusedHit();
+        String text = h != null ? h.label() + (h.action() == null ? ", " + Component.translatable("screen.guidingwind.narrate.off").getString() : "") : spoken;
+        if (text.isEmpty()) super.updateNarratedWidget(out);
+        else out.add(net.minecraft.client.gui.narration.NarratedElementType.TITLE, text);
     }
 
     /**
@@ -609,344 +525,21 @@ public class CompassScreen extends Screen {
         pose.popPose();
     }
 
-    private boolean previewMode() {
-        return previewRow != null && previewTab(tabs.get(lastCategory).key());
-    }
-
-    /** Chapters whose entries open a 3D preview first: structures, and biomes (a floating island). */
-    private static boolean previewTab(String key) {
-        return key.equals("structures") || key.equals("biomes");
-    }
-
-    /** The search filters lists only: hidden on sub-pages and on chapters that are not lists. */
-    private boolean searchUseful() {
-        String k = tabs.get(lastCategory).key();
-        return !previewMode() && !atlasMode() && !k.equals("cave_map") && !k.equals("astronomy") && profileKey == null;
-    }
-
-    private void drawList(GuiGraphics g, int mouseX, int mouseY) {
-        g.enableScissor(listX, listY, listX + listW, listY + listH);
-        for (int i = 0; i < shown.size(); i++) {
-            int ry = listY + tops[i] - (int) scroll;
-            Row r = shown.get(i);
-            if (ry + r.height() < listY) continue;
-            if (ry > listY + listH) break;
-            boolean hover = mouseX >= listX && mouseX < listX + listW && mouseY >= Math.max(ry, listY) && mouseY < Math.min(ry + r.height(), listY + listH);
-            switch (r.kind) {
-                case HEADER -> drawHeader(g, r, ry, hover);
-                case ROUTE -> drawRoute(g, r, ry, hover);
-                case PROFILE -> drawProfile(g, r, ry, mouseX, mouseY);
-                case UNLOCK -> drawUnlock(g, r, ry, mouseX, mouseY);
-                default -> drawEntry(g, r, ry, hover);
-            }
-        }
-        if (shown.isEmpty()) {
-            String tab = tabs.get(lastCategory).key();
-            String key = SOON.contains(tab) ? "screen.guidingwind.soon." + tab
-                    : tab.equals("atlas") ? (ModList.get().isLoaded("surveyor") ? "screen.guidingwind.atlas.empty" : "screen.guidingwind.atlas.missing")
-                    : tab.equals("astronomy") ? "screen.guidingwind.astronomy.empty"
-                    : tab.equals("aircraft") ? "screen.guidingwind.aircraft.empty"
-                    : tab.equals("divination") ? (divination.soul() <= 0 ? "screen.guidingwind.divination.nosoul" : "screen.guidingwind.divination.nobody")
-                    : tab.equals(MISSIONS) && missions.isEmpty() ? "screen.guidingwind.missions.empty"
-                    : tab.equals(BESTIARY) && beasts.isEmpty() ? "screen.guidingwind.bestiary.empty" : "screen.guidingwind.empty";
-            var lines = font.split(Component.translatable(key), listW - 8);
-            for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), listX + 4, listY + 20 + i * 10, INK_SOFT, false);
-        }
-        g.disableScissor();
-        if (maxScroll() > 0) { // a thin ink thread with a knob
-            int sx = listX + listW + 3;
-            g.fill(sx, listY, sx + 1, listY + listH, 0x88603C1E);
-            int kh = Math.max(10, (int) (listH * (listH / (float) contentH)));
-            int ky = listY + (int) ((listH - kh) * (scroll / maxScroll()));
-            g.fill(sx - 1, ky, sx + 2, ky + kh, INK);
-        }
-    }
-
-    private void drawEntry(GuiGraphics g, Row r, int ry, boolean hover) {
-        int lockedTier = lockedTier(r);
-        if (hover && lockedTier == 0) g.fill(listX, ry, listX + listW, ry + ROW_H - 1, 0x22603C1E);
-        g.renderItem(r.icon, listX + 1, ry + 3);
-        if (r.kind == Kind.ENTRY && r.target != null && com.repit.guidingwind.client.Favorites.has(r.target)) {
-            g.pose().pushPose();
-            g.pose().translate(0, 0, 200); // above the item icon
-            g.drawString(font, "\u2605", listX + 11, ry + 12, 0xFFE0B020, true);
-            g.pose().popPose();
-        }
-        String price = lockedTier > 0 ? Component.translatable("screen.guidingwind.tier.short", lockedTier).getString()
-                : r.cost > 0 ? price(r.cost).text() : "";
-        String fold = r.kind == Kind.MISSION && lockedTier == 0 ? (r.route == 1 ? "▸ " : "▾ ") : "";
-        int titleW = listW - 22 - font.width(fold) - (price.isEmpty() ? 0 : font.width(price) + 4);
-        g.drawString(font, fold + fit(r.title, titleW), listX + 20, ry + 3, lockedTier > 0 ? INK_SOFT : INK, false);
-        g.drawString(font, fit(r.subtitle, listW - 22), listX + 20, ry + 13, INK_SOFT, false);
-        if (!price.isEmpty()) g.drawString(font, price, listX + listW - font.width(price), ry + 3,
-                lockedTier > 0 ? INK_SOFT : canPay(r.cost) ? INK_GREEN : INK_RED, false);
-        if (lockedTier > 0) g.fill(listX, ry, listX + listW, ry + ROW_H - 1, 0x33E9D9B5); // faded ink: not yet in the grimoire
-        rule(g, listX + 4, ry + ROW_H - 1, listW - 8);
-    }
-
-    /** "Unlock tier N": emerald icon, the price (green if affordable) or "by quests". */
-    private void drawUnlock(GuiGraphics g, Row r, int ry, int mouseX, int mouseY) {
-        boolean can = canUnlock(r);
-        int x = listX + 20, y = ry + 2;
-        g.renderItem(r.icon, listX + 1, y);
-        button(g, x, y, fit(r.title, listW - 20 - 2 * BTN_PAD), can ? Style.WAX : Style.LOCKED, mouseX, mouseY,
-                can && y >= listY && y + BTN_H <= listY + listH ? () -> PacketDistributor.sendToServer(new com.repit.guidingwind.network.UnlockTierPayload(r.route)) : null);
-        g.drawString(font, fit(r.subtitle, listW - 20), x, ry + 20, can ? INK_SOFT : INK_RED, false);
-        g.fill(listX, ry + UNLOCK_H - 2, listX + listW, ry + UNLOCK_H - 1, 0x99603C1E);
-    }
-
-    // ------------------------------------------------------------------ M2: mob profile
-
-    /** The tracked mob turning slowly on a paper plinth, its name, mod and price, and the red wax seal that starts the hunt. */
-    private void drawProfile(GuiGraphics g, Row r, int ry, int mouseX, int mouseY) {
-        button(g, listX, ry + 1, Component.translatable("screen.guidingwind.profile.back").getString(), Style.LINK, mouseX, mouseY,
-                ry + 1 >= listY ? () -> { profileKey = null; scroll = 0; refresh(); } : null); // clickable only while visible
-        var b = beasts.stream().filter(x -> x.key().equals(r.missionKey)).findFirst().orElse(null);
-        g.drawString(font, fit(r.title, listW), listX, ry + 13, INK, false);
-        if (b != null) {
-            Mod mod = mods.get(beastNs(b));
-            String sub = (mod == null ? beastNs(b) : mod.name()) + " · " + Component.translatable("screen.guidingwind.bestiary.group." + group(b).name().toLowerCase(Locale.ROOT)).getString();
-            g.drawString(font, fit(sub, listW), listX, ry + 23, INK_SOFT, false);
-        }
-        rule(g, listX, ry + 33, listW);
-        int cx = listX + listW / 2, base = ry + 80;
-        g.fill(cx - 26, base, cx + 26, base + 3, 0x66603C1E); // plinth shadow
-        g.fill(cx - 22, base - 1, cx + 22, base, 0xAA603C1E);
-        var e = model(r.missionKey);
-        if (e != null) {
-            float size = Math.max(e.getBbHeight(), e.getBbWidth());
-            float scale = Math.min(30, 40 / Math.max(0.4f, size));
-            float angle = (float) ((System.currentTimeMillis() % 12000L) / 12000.0 * Math.PI * 2);
-            var rot = new org.joml.Quaternionf().rotateZ((float) Math.PI).rotateX(-0.25f).rotateY(angle);
-            g.enableScissor(listX, Math.max(listY, ry + 35), listX + listW, base + 2);
-            net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventory(g, cx, base, scale,
-                    new org.joml.Vector3f(0, 0, 0), rot, null, e);
-            g.disableScissor(); // pops back to the list's clip (scissors stack)
-        } else {
-            g.renderItem(r.icon, cx - 8, base - 24);
-        }
-        int locked = progress.tiersEnabled() && beastTier.getOrDefault(r.missionKey, 0) > progress.tier(3) ? beastTier.get(r.missionKey) : 0;
-        var first = b == null || b.routes().isEmpty() ? null : b.routes().get(0);
-        boolean can = locked == 0 && first != null && canPay(rowCost(first));
-        int btnY = ry + PROFILE_H - 20;
-        Runnable hunt = can && btnY >= listY && btnY + BTN_H <= listY + listH ? () -> {
-            PacketDistributor.sendToServer(new SelectMissionRoutePayload(r.missionKey, 0));
-            onClose();
-        } : null;
-        String label = locked > 0 ? Component.translatable("screen.guidingwind.tier.short", locked).getString()
-                : Component.translatable("screen.guidingwind.profile.hunt").getString() + (first == null ? "" : " " + price(rowCost(first)).text());
-        label = fit(label, listW - 2 * BTN_PAD);
-        Style st = can ? Style.WAX : Style.LOCKED;
-        button(g, listX + (listW - buttonW(label, st)) / 2, btnY, label, st, mouseX, mouseY, hunt);
-        rule(g, listX + 4, ry + PROFILE_H - 1, listW - 8);
-    }
-
-    /** A client-side copy of the mob for the 3D view (cached; none if it cannot be built or is not alive). */
-    private net.minecraft.world.entity.LivingEntity model(String key) {
-        if (models.containsKey(key)) return models.get(key);
-        net.minecraft.world.entity.LivingEntity e = null;
-        try {
-            var type = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.tryParse(key.substring(BEAST_KEY.length()))).orElse(null);
-            if (type != null && minecraft.level != null && type.create(minecraft.level) instanceof net.minecraft.world.entity.LivingEntity le) e = le;
-        } catch (RuntimeException ignored) {
-        }
-        models.put(key, e);
-        return e;
-    }
-
-    /** When a medallion is clicked, the right page turns: a parchment leaf sweeps from the edge to the spine. */
+    /** When a bookmark is clicked, the right page turns: a parchment leaf sweeps from the edge to the spine. */
     private static long flipStart;
     private static final float FLIP_MS = 260;
 
     private void drawFlip(GuiGraphics g) {
+        if (!com.repit.guidingwind.client.ClientConfig.BOOK_MOTION.get()) return;
         float t = (System.currentTimeMillis() - flipStart) / FLIP_MS;
         if (t >= 1 || t < 0) return;
         int x0 = bx + BW / 2 + 2, x1 = bx + BW - 12, top = by + 12, bottom = by + BH - 12;
         float ease = 1 - (1 - t) * (1 - t);
         int edge = (int) (x1 - (x1 - x0) * ease);
         int a = (int) (230 * (1 - t * 0.6f));
-        g.fill(edge, top, x1, bottom, (a << 24) | 0xE6D5AE); // the leaf
+        g.fill(edge, top, x1, bottom, (a << 24) | tone(0xE6D5AE, PAPER)); // the leaf
         g.fill(edge - 2, top, edge, bottom, (Math.min(255, a) << 24) | 0x7A5A3A); // its edge
         g.fill(edge - 6, top, edge - 2, bottom, ((a / 3) << 24)); // its shadow on the next page
-    }
-
-    // ------------------------------------------------------------------ structure preview (3D)
-
-    private static Row previewRow;
-    private static String previewFor;
-    private static java.util.List<Long> previewVoxels;
-    /** Not visited yet: drawn as a black silhouette with a lock (no spoilers), until paid for. */
-    private static boolean previewLocked;
-    /** Emeralds to reveal it (server config). */
-    private static int previewCost;
-    /** Viewer's turn (added to the slow spin), tilt and zoom: drag to turn, scroll to zoom. */
-    private static double previewTurn, previewPitch = 0.55, previewZoom = 1;
-
-    /** Network: the server sent the blocks of the structure asked for. */
-    public static void onPreview(String id, java.util.List<Long> voxels, boolean locked, int revealCost) {
-        if (id.equals(previewFor)) { previewVoxels = voxels; previewLocked = locked; previewCost = revealCost; previewTurn = 0; previewPitch = 0.55; previewZoom = 1; }
-    }
-
-    /** The structure's start piece as coloured ink dots turning slowly, its name, and a red button to hunt it. */
-    private void drawStructurePreview(GuiGraphics g, int mouseX, int mouseY) {
-        Row r = previewRow;
-        boolean biome = previewFor != null && previewFor.startsWith(com.repit.guidingwind.value.BiomePreview.PREFIX);
-        int top = pageHeader(g, Component.translatable(biome ? "screen.guidingwind.profile.back.biomes" : "screen.guidingwind.profile.back.structures").getString(),
-                () -> { previewRow = null; previewFor = null; }, r.title, mouseX, mouseY);
-        int cx = listX + listW / 2, cy = (top + footerTop()) / 2;
-        var v = previewVoxels;
-        if (v == null || v.isEmpty()) {
-            Component t = Component.translatable(v == null ? "screen.guidingwind.preview.loading" : biome ? "screen.guidingwind.preview.none_biome" : "screen.guidingwind.preview.none");
-            var lines = font.split(t, listW - 8);
-            for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), listX + 4, cy - 10 + i * 10, INK_SOFT, false);
-        } else {
-            int minX = 255, minY = 255, minZ = 255, maxX = 0, maxY = 0, maxZ = 0;
-            int k = !v.isEmpty() && v.get(0) < 0 && v.get(0) > -100 ? (int) -v.get(0) : 1; // cell size of a low-resolution model
-            for (long p : v) { if (p < 0) continue; int x = (int) (p & 255), y = (int) (p >> 8 & 255), z = (int) (p >> 16 & 255); minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
-            double ox = (minX + maxX) / 2.0, oy = (minY + maxY) / 2.0, oz = (minZ + maxZ) / 2.0;
-            double size = k * Math.max(1, Math.max(maxX - minX, Math.max(maxY - minY, maxZ - minZ)));
-            long last = v.get(v.size() - 1);
-            boolean fixed = last == com.repit.guidingwind.value.BiomePreview.FIXED_VIEW; // a cave: seen through its window, from the left, a little upward
-            boolean side = last == com.repit.guidingwind.value.BiomePreview.SIDE_VIEW;   // a slice of sea: flat, from the side, filling the frame
-            int frameH = footerTop() - top;
-            // A sea slice shows its whole width (no zooming out past that), its sandy floor resting on the frame's bottom.
-            double scale = side ? (listW - 2 * PORTHOLE) / (double) (k * (maxX - minX + 1)) * 1.25 * Math.max(1, previewZoom) : 80 / size * previewZoom; // a little closer than the whole window
-            double yaw = side ? 0 : fixed ? 0.55 + previewTurn : (System.currentTimeMillis() % 16000L) / 16000.0 * Math.PI * 2 + previewTurn,
-                    pitch = side ? 0 : fixed ? previewPitch - 0.8 : previewPitch;
-            g.enableScissor(listX, top, listX + listW, footerTop());
-            if (side) g.fillGradient(listX, top, listX + listW, footerTop(), previewLocked ? 0xFF2A2420 : 0xFF4A9AD8, previewLocked ? 0xFF15110F : 0xFF0B2A55); // the sea behind
-            // Real blocks with their textures, built once into a mesh (cheap to draw every frame), the whole turning slowly.
-            var pose = g.pose();
-            pose.pushPose();
-            pose.translate(cx, side ? footerTop() - PORTHOLE : cy, 150); // a sea slice rests on the porthole window's bottom
-            pose.scale((float) scale, (float) -scale, (float) scale);
-            pose.mulPose(com.mojang.math.Axis.XP.rotation((float) pitch));
-            pose.mulPose(com.mojang.math.Axis.YP.rotation((float) yaw));
-            pose.translate(-(ox + 0.5) * k, side ? -minY * k : -(oy + 0.5) * k, -(oz + 0.5) * k);
-            pose.scale(k, k, k);
-            g.flush(); // the page's text first: the silhouette colour must touch only the blocks
-            boolean sketchy = last == com.repit.guidingwind.value.StructurePreview.SILHOUETTE; // only the volumes could be drawn
-            if (previewLocked || sketchy) com.mojang.blaze3d.systems.RenderSystem.setShaderColor(0.08f, 0.06f, 0.05f, 1); // an ink silhouette
-            PreviewMesh.draw(v, pose);
-            // Liquids, blocks drawn by a block-entity renderer, and creatures: few, drawn each frame.
-            com.mojang.blaze3d.platform.Lighting.setupFor3DItems();
-            var dispatcher = minecraft.getBlockRenderer();
-            var buffers = minecraft.renderBuffers().bufferSource();
-            for (long p : v) {
-                if (p < 0) continue;
-                var state = net.minecraft.world.level.block.Block.stateById((int) (p >>> 24));
-                boolean liquid = state.getBlock() instanceof net.minecraft.world.level.block.LiquidBlock;
-                if (!liquid && state.getRenderShape() != net.minecraft.world.level.block.RenderShape.ENTITYBLOCK_ANIMATED) continue;
-                pose.pushPose();
-                pose.translate(p & 255, p >> 8 & 255, p >> 16 & 255);
-                if (liquid) waterTop(pose, buffers, state); // liquids have no block model
-                else dispatcher.renderSingleBlock(state, pose, buffers, 0xF000F0, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
-                pose.popPose();
-            }
-            PreviewMesh.drawCreatures(v, pose, buffers, minX, maxX);
-            buffers.endBatch();
-            com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1, 1, 1, 1);
-            pose.popPose();
-            // Forget the preview's depth: what the page draws next (lock, reveal button) must stay in front of it.
-            com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, net.minecraft.client.Minecraft.ON_OSX);
-            g.disableScissor();
-            if (side) drawPorthole(g, listX, top, listX + listW, footerTop()); // the sea is seen through a ship's porthole
-            if (sketchy) { // a silhouette only: say so, in soft ink at the bottom of the view
-                var lines = font.split(Component.translatable("screen.guidingwind.preview.silhouette"), listW - 8);
-                for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), listX + 4, footerTop() - 4 - (lines.size() - i) * 10, INK_SOFT, false);
-            }
-            if (previewLocked) {
-                drawLock(g, cx, cy);
-                String reveal = fit(Component.translatable("screen.guidingwind.preview.reveal", previewCost).getString(), listW - 2 * BTN_PAD);
-                var pl = minecraft.player;
-                boolean rich = pl != null && pl.getInventory().countItem(Items.EMERALD) >= previewCost;
-                String sid = previewFor;
-                button(g, listX + (listW - buttonW(reveal, Style.WAX)) / 2, footerTop() - BTN_H - 2 * GAP - (side ? PORTHOLE : 0), reveal, rich ? Style.WAX : Style.LOCKED, mouseX, mouseY,
-                        rich ? () -> { previewVoxels = null; PacketDistributor.sendToServer(new com.repit.guidingwind.network.RevealPreviewPayload(sid)); } : null);
-            }
-        }
-        // The hunt button (its price, red when not affordable or locked).
-        boolean locked = lockedTier(r) > 0, can = !locked && canPay(r.cost);
-        String label = locked ? Component.translatable("screen.guidingwind.tier.short", lockedTier(r)).getString()
-                : Component.translatable("screen.guidingwind.preview.go").getString() + (r.cost > 0 ? " " + price(r.cost).text() : "");
-        pageFooter(g, null, label, can ? Style.WAX : Style.LOCKED, can ? () -> {
-            previewRow = null;
-            PacketDistributor.sendToServer(new SelectTargetPayload(r.target));
-            onClose();
-        } : null, mouseX, mouseY);
-    }
-
-    /** The top of a water (or lava) block in a preview: its still texture, tinted and see-through, a little below the rim. */
-    private static void waterTop(com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buffers, net.minecraft.world.level.block.state.BlockState state) {
-        boolean lava = state.getFluidState().is(net.minecraft.tags.FluidTags.LAVA);
-        var sprite = net.minecraft.client.Minecraft.getInstance().getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS)
-                .apply(net.minecraft.resources.ResourceLocation.withDefaultNamespace(lava ? "block/lava_still" : "block/water_still"));
-        int color = lava ? 0xFFFFFFFF : 0xB03F76E4;
-        var vc = buffers.getBuffer(net.minecraft.client.renderer.RenderType.translucent());
-        var last = pose.last();
-        float y = 0.875f;
-        float[][] corners = {{0, 0}, {0, 1}, {1, 1}, {1, 0}};
-        for (float[] c : corners)
-            vc.addVertex(last.pose(), c[0], y, c[1]).setColor(color).setUv(sprite.getU(c[0]), sprite.getV(c[1]))
-                    .setOverlay(net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY).setLight(0xF000F0).setNormal(last, 0, 1, 0);
-    }
-
-    /**
-     * A square ship's porthole around the sea view, in pixel art: a riveted iron band (lit from the top left), a few rust
-     * spots, rounded window corners, a dark rim and a faint glint on the glass. Drawn pixel by pixel in the GUI's own
-     * pixels; about two thousand small quads, nothing to load.
-     */
-    /** Width of the porthole's iron band around a sea view, in GUI pixels. */
-    static final int PORTHOLE = 7;
-
-    static void drawPorthole(GuiGraphics g, int x0, int y0, int x1, int y1) {
-        final int T = PORTHOLE, R = 6; // band width, window corner radius
-        int ix0 = x0 + T, iy0 = y0 + T, ix1 = x1 - T, iy1 = y1 - T;
-        var pose = g.pose();
-        pose.pushPose();
-        pose.translate(0, 0, 300);
-        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) {
-            int w = window(x, y, ix0, iy0, ix1, iy1, R);
-            if (w == 2) continue; // glass: the sea shows
-            int col;
-            int dOut = Math.min(Math.min(x - x0, x1 - 1 - x), Math.min(y - y0, y1 - 1 - y));
-            if (dOut == 0) col = 0xFF1B1D22;                                     // outer outline
-            else if (w == 1) col = 0xFF14161A;                                   // the window's dark rim
-            else if (dOut == 1 && (x - x0 == 1 || y - y0 == 1)) col = 0xFFC4CAD3; // highlight, top and left
-            else if (dOut == 1) col = 0xFF3A3E46;                                // shadow, bottom and right
-            else {
-                boolean lit = (x - x0) + (y - y0) < (x1 - x) + (y1 - y);
-                col = lit ? 0xFF7F8691 : 0xFF5E646E;
-                int h = (x * 73856093) ^ (y * 19349663);
-                if ((h >>> 8 & 63) == 0) col = 0xFF8A5530;                        // rust
-                else if ((h >>> 8 & 63) == 1) col = 0xFF6B3D22;
-            }
-            g.fill(x, y, x + 1, y + 1, col);
-        }
-        // Copper rivets in the middle of the band, evenly spaced, and one in each corner.
-        int[][] rivet = {{0xFFF0B27A, 0xFFE09858, 0xFFB46A34}, {0xFFE09858, 0xFFB46A34, 0xFF7A4020}, {0xFFB46A34, 0xFF7A4020, 0xFF4E2812}};
-        int m = T / 2;
-        java.util.List<int[]> spots = new java.util.ArrayList<>();
-        int nx = Math.max(2, (x1 - x0) / 26), ny = Math.max(2, (y1 - y0) / 26);
-        for (int i = 0; i <= nx; i++) { int x = x0 + m + (x1 - x0 - 2 * m - 1) * i / nx; spots.add(new int[]{x, y0 + m}); spots.add(new int[]{x, y1 - 1 - m}); }
-        for (int i = 1; i < ny; i++) { int y = y0 + m + (y1 - y0 - 2 * m - 1) * i / ny; spots.add(new int[]{x0 + m, y}); spots.add(new int[]{x1 - 1 - m, y}); }
-        for (int[] s : spots) for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) g.fill(s[0] - 1 + c, s[1] - 1 + r, s[0] + c, s[1] + r, rivet[r][c]);
-        // A faint glint across the glass, top left.
-        for (int i = 0; i < 10; i++) {
-            g.fill(ix0 + 4 + i, iy0 + 13 - i, ix0 + 6 + i, iy0 + 14 - i, 0x30FFFFFF);
-            g.fill(ix0 + 9 + i, iy0 + 13 - i, ix0 + 10 + i, iy0 + 14 - i, 0x20FFFFFF);
-        }
-        pose.popPose();
-    }
-
-    /** 2: inside the porthole's window; 1: the window's rim pixel; 0: the iron band. Rounded window corners. */
-    private static int window(int x, int y, int ix0, int iy0, int ix1, int iy1, int r) {
-        if (x < ix0 - 1 || x > ix1 || y < iy0 - 1 || y > iy1) return 0;
-        int dx = Math.max(Math.max(ix0 + r - x, x - (ix1 - 1 - r)), 0), dy = Math.max(Math.max(iy0 + r - y, y - (iy1 - 1 - r)), 0);
-        double d = Math.sqrt(dx * dx + dy * dy);
-        boolean inner = x >= ix0 && x < ix1 && y >= iy0 && y < iy1 && d <= r;
-        if (inner) return 2;
-        return d <= r + 1 ? 1 : 0;
     }
 
     @Override
@@ -956,193 +549,8 @@ public class CompassScreen extends Screen {
         PreviewMesh.release(); // the preview's GPU memory goes with the book
     }
 
-    /** Padlock pixel art (steel, dark outline, brass keyhole), one letter per pixel: k outline, w/l/m/d light to dark steel, g/G brass. */
-    private static final String[] LOCK = {
-            "...kkkkkkkk...",
-            "..kmllllllmk..",
-            "..kmkkkkkkdk..",
-            "..kmk....kdk..",
-            "..kmk....kdk..",
-            "..kmk....kdk..",
-            "..kmk....kdk..",
-            "kkkkkkkkkkkkkk",
-            "kwllllllllllmk",
-            "klmmmmmmmmmmdk",
-            "klmmmmkkmmmddk",
-            "klmmmkwgkmmddk",
-            "klmmmkggkkmddk",
-            "klmmmkgGkmmddk",
-            "klmmmkwGkmmddk",
-            "klmmmmkkmmmddk",
-            "kddddddddddddk",
-            "kkkkkkkkkkkkkk"};
-
-    /** The padlock over a structure not visited yet, like a locked character in a fighting game. */
-    private void drawLock(GuiGraphics g, int cx, int cy) {
-        int u = 1, x0 = cx - LOCK[0].length() * u / 2, y0 = cy - LOCK.length * u / 2;
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 400); // above the blocks
-        for (int r = 0; r < LOCK.length; r++) for (int c = 0; c < LOCK[r].length(); c++) {
-            int col = switch (LOCK[r].charAt(c)) {
-                case 'k' -> 0xFF2A2433; case 'w' -> 0xFFF0F0F2; case 'l' -> 0xFFB4B4BC; case 'm' -> 0xFF86868F;
-                case 'd' -> 0xFF5A5A64; case 'g' -> 0xFFD9BC66; case 'G' -> 0xFF9A7A32; default -> 0;
-            };
-            if (col != 0) g.fill(x0 + c * u, y0 + r * u, x0 + (c + 1) * u, y0 + (r + 1) * u, col);
-        }
-        g.pose().popPose();
-    }
-
-    // ------------------------------------------------------------------ M1: the Antique Atlas map
-
-    /** View centre (world x, z) and zoom (pixels per block); the map is painted again when the page opens or the player went far. */
-    private static double atlasX, atlasZ, atlasZoom = 1;
-    private static BlockPos atlasBuiltAt;
-    private static boolean atlasShown;
-
-    /** The map replaces the list when Surveyor knows terrain here; otherwise the list of landmarks stays. */
-    private boolean atlasMode() {
-        if (!tabs.get(lastCategory).key().equals("atlas") || !com.repit.guidingwind.client.AtlasMap.available() || minecraft.player == null) return false;
-        BlockPos here = minecraft.player.blockPosition();
-        if (atlasBuiltAt == null || atlasBuiltAt.distManhattan(here) > 96) {
-            atlasShown = com.repit.guidingwind.client.AtlasMap.build(minecraft.level, here);
-            atlasBuiltAt = here;
-            atlasX = here.getX();
-            atlasZ = here.getZ();
-        }
-        return atlasShown;
-    }
-
-    /** The explored land in the book's inks; landmarks as red marks (hover: name, click: the wind takes you there); you, a cross. */
-    private void drawAtlas(GuiGraphics g, int mouseX, int mouseY) {
-        int bottom = footerTop(), cx = listX + listW / 2, cy = (listY + bottom) / 2;
-        g.enableScissor(listX, listY, listX + listW, bottom);
-        // Antique Atlas's own hand-drawn tiles when it is installed; else Surveyor's terrain in the book's inks.
-        if (!com.repit.guidingwind.client.AtlasMap.drawTiles(g, minecraft.level, atlasX, atlasZ, atlasZoom, cx, cy, listW, bottom - listY)) {
-            var pose = g.pose();
-            pose.pushPose();
-            pose.translate(cx - (atlasX - com.repit.guidingwind.client.AtlasMap.originX) * atlasZoom, cy - (atlasZ - com.repit.guidingwind.client.AtlasMap.originZ) * atlasZoom, 0);
-            pose.scale((float) atlasZoom, (float) atlasZoom, 1);
-            int s = com.repit.guidingwind.client.AtlasMap.SIZE;
-            g.blit(com.repit.guidingwind.client.AtlasMap.TEXTURE, 0, 0, 0, 0, s, s, s, s);
-            pose.popPose();
-        }
-        Component tip = null;
-        for (var m : atlas) {
-            int sx = cx + (int) Math.round((m.pos().getX() + 0.5 - atlasX) * atlasZoom), sy = cy + (int) Math.round((m.pos().getZ() + 0.5 - atlasZ) * atlasZoom);
-            if (sx < listX || sx >= listX + listW || sy < listY || sy >= bottom) continue;
-            boolean hover = Math.abs(mouseX - sx) <= 3 && Math.abs(mouseY - sy) <= 3;
-            g.fill(sx - 2, sy - 1, sx + 3, sy + 2, hover ? INK : INK_RED); // a little wax mark
-            g.fill(sx - 1, sy - 2, sx + 2, sy + 3, hover ? INK : INK_RED);
-            String id = m.id();
-            hits.add(new Hit(sx - 3, sy - 3, sx + 4, sy + 4, () -> {
-                PacketDistributor.sendToServer(new com.repit.guidingwind.network.AtlasRoutePayload(id));
-                onClose();
-            }));
-            if (hover) tip = Component.literal(m.name());
-        }
-        var p = minecraft.player;
-        if (p != null) { // you are here
-            int px = cx + (int) Math.round((p.getX() - atlasX) * atlasZoom), py = cy + (int) Math.round((p.getZ() - atlasZ) * atlasZoom);
-            g.fill(px - 3, py, px + 4, py + 1, INK);
-            g.fill(px, py - 3, px + 1, py + 4, INK);
-        }
-        g.disableScissor();
-        boolean aa = net.neoforged.fml.ModList.get().isLoaded("antique_atlas");
-        pageFooter(g, Component.translatable("screen.guidingwind.atlas.hint").getString(), aa ? Component.translatable("screen.guidingwind.atlas.open").getString() : null,
-                Style.WAX, aa ? com.repit.guidingwind.client.AtlasMap::openAtlas : null, mouseX, mouseY);
-        if (tip != null) g.renderTooltip(font, tip, mouseX, mouseY);
-    }
-
-    // ------------------------------------------------------------------ M7: cave map
-
-    /** Wall cells of the cave around the player, relative to the eyes (x, y, z triples), sampled once per opening. */
-    private float[] caveDots;
-    private int caveDotCount;
-    private static double caveYaw = 0.6, cavePitch = 0.6, caveZoom = 3.5;
-    private static final int CAVE_R = 14, CAVE_MAX = 7000;
-
-    /**
-     * Survey: solid blocks touching air (the walls), below the surface of their column, around the player.
-     * Read once from the client's own chunks when the map is opened: no packet, no server cost.
-     */
-    private void surveyCave() {
-        var level = minecraft.level;
-        var p = minecraft.player;
-        caveDots = new float[CAVE_MAX * 3];
-        caveDotCount = 0;
-        if (level == null || p == null) return;
-        var eye = net.minecraft.core.BlockPos.containing(p.getEyePosition());
-        var m = new net.minecraft.core.BlockPos.MutableBlockPos();
-        var n = new net.minecraft.core.BlockPos.MutableBlockPos();
-        int step = 1, count = 0;
-        for (int pass = 0; pass < 2; pass++) { // second pass with a coarser step if the first one overflowed
-            count = 0;
-            for (int dx = -CAVE_R; dx <= CAVE_R; dx += step) for (int dz = -CAVE_R; dz <= CAVE_R; dz += step) {
-                int surface = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, eye.getX() + dx, eye.getZ() + dz) - 2;
-                for (int dy = -10; dy <= 8; dy += step) {
-                    m.set(eye.getX() + dx, eye.getY() + dy, eye.getZ() + dz);
-                    if (m.getY() >= surface || level.getBlockState(m).isAir()) continue;
-                    boolean wall = false;
-                    for (var d : net.minecraft.core.Direction.values()) { n.setWithOffset(m, d); if (level.getBlockState(n).isAir()) { wall = true; break; } }
-                    if (!wall) continue;
-                    if (count < CAVE_MAX) { caveDots[count * 3] = dx; caveDots[count * 3 + 1] = dy; caveDots[count * 3 + 2] = dz; }
-                    count++;
-                }
-            }
-            if (count <= CAVE_MAX) break;
-            step = 2;
-        }
-        caveDotCount = Math.min(count, CAVE_MAX);
-    }
-
-    /**
-     * The cave as a paper drawing: every wall cell an ink dot, darker when near the viewer, lighter far
-     * away (aerial perspective on parchment); the fireflies' path in red ink; the player a red cross.
-     * Drag to turn, scroll to zoom.
-     */
-    private void drawCaveMap(GuiGraphics g, int mouseX, int mouseY) {
-        if (caveDots == null) surveyCave();
-        // Survival and the cave map share one page: the way out first, the drawing of the cave under it.
-        String out = fit(Component.translatable("screen.guidingwind.special.exit_cave").getString(), listW - 2 * BTN_PAD);
-        button(g, listX + (listW - buttonW(out, Style.WAX)) / 2, listY, out, Style.WAX, mouseX, mouseY, () -> {
-            com.repit.guidingwind.client.WindGuide.startExit();
-            onClose();
-        });
-        int top = listY + BTN_H + 2 * GAP;
-        g.enableScissor(listX, top, listX + listW, footerTop());
-        int cx = listX + listW / 2, cy = (top + footerTop()) / 2;
-        double cyaw = Math.cos(caveYaw), syaw = Math.sin(caveYaw), cp = Math.cos(cavePitch), sp = Math.sin(cavePitch);
-        for (int i = 0; i < caveDotCount; i++) {
-            double x = caveDots[i * 3], y = caveDots[i * 3 + 1], z = caveDots[i * 3 + 2];
-            double rx = x * cyaw - z * syaw, rz = x * syaw + z * cyaw; // turn around the vertical
-            double sy = y * cp - rz * sp, depth = y * sp + rz * cp; // tilt toward the viewer
-            int px = cx + (int) Math.round(rx * caveZoom), py = cy - (int) Math.round(sy * caveZoom);
-            float k = (float) Mth.clamp(0.5 + depth / (CAVE_R * 2.5), 0, 1); // 1 = near
-            int a = (int) (40 + 150 * k);
-            int s = caveZoom > 5 && k > 0.6 ? 2 : 1;
-            g.fill(px, py, px + s, py + s, (a << 24) | 0x3B2414);
-        }
-        var trail = com.repit.guidingwind.client.WindField.trail();
-        var pl = minecraft.player;
-        if (trail != null && pl != null) { // the fireflies' way, as a dotted red ink line
-            double ex = pl.getEyePosition().x, ey = pl.getEyePosition().y, ez = pl.getEyePosition().z;
-            for (int i = 0; i + 1 < trail.length; i++) for (int t = 0; t < 4; t++) {
-                double f = t / 4.0;
-                double x = trail[i].x + (trail[i + 1].x - trail[i].x) * f - ex, y = trail[i].y + (trail[i + 1].y - trail[i].y) * f - ey, z = trail[i].z + (trail[i + 1].z - trail[i].z) * f - ez;
-                double rx = x * cyaw - z * syaw, rz = x * syaw + z * cyaw, sy = y * cp - rz * sp;
-                int px = cx + (int) Math.round(rx * caveZoom), py = cy - (int) Math.round(sy * caveZoom);
-                g.fill(px, py, px + 2, py + 2, INK_RED);
-            }
-        }
-        g.fill(cx - 3, cy, cx + 4, cy + 1, INK_RED); // you are here
-        g.fill(cx, cy - 3, cx + 1, cy + 4, INK_RED);
-        g.disableScissor();
-        Component hint = Component.translatable(caveDotCount == 0 ? "screen.guidingwind.cave_map.empty" : "screen.guidingwind.cave_map.hint");
-        pageFooter(g, hint.getString(), null, Style.LINK, null, mouseX, mouseY);
-    }
-
     /** Chapter of a tab for tiers: structures 0, biomes 1, groups 2, bestiary 3 (Tiers.Chapter), else -1. */
-    private static int chapterOf(String tabKey) {
+    static int chapterOf(String tabKey) {
         return switch (tabKey) {
             case "structures" -> 0;
             case "biomes" -> 1;
@@ -1152,62 +560,13 @@ public class CompassScreen extends Screen {
         };
     }
 
-    /** The tier this row needs if it is still locked for the player, else 0. */
-    private int lockedTier(Row r) {
-        if (!progress.tiersEnabled()) return 0;
-        int tier, chapter;
-        if (r.kind == Kind.ENTRY && r.target != null) {
-            tier = tierOf.getOrDefault(r.target, 1);
-            chapter = r.target.kind().isTag() ? 2 : r.target.kind().isBiome() ? 1 : 0;
-        } else if (r.kind == Kind.MISSION && r.missionKey != null && r.missionKey.startsWith(BEAST_KEY)) {
-            tier = beastTier.getOrDefault(r.missionKey, 0);
-            chapter = 3;
-        } else return 0;
-        return tier > progress.tier(chapter) ? tier : 0;
-    }
-
-    private boolean canUnlock(Row r) {
-        if (progress.tierMode() == 1) return false; // quests only
-        var p = minecraft.player;
-        return p == null || p.getInventory().countItem(Items.EMERALD) >= r.cost; // creative pays too (tiers are tested by hand)
-    }
-
-    /** Mod section heading: illuminated initial, name, number of entries, fold mark. */
-    private void drawHeader(GuiGraphics g, Row r, int ry, boolean hover) {
-        String mark = r.route == 1 ? "▸" : "▾";
-        g.drawString(font, mark, listX, ry + 3, INK_RED, false);
-        int nameW = listW - 14 - font.width(r.subtitle) - 6;
-        g.drawString(font, fit(r.title, nameW), listX + 9, ry + 3, hover ? INK_RED : INK, false);
-        g.drawString(font, r.subtitle, listX + listW - font.width(r.subtitle), ry + 3, INK_SOFT, false);
-        g.fill(listX, ry + HEAD_H - 2, listX + listW, ry + HEAD_H - 1, 0x99603C1E);
-    }
-
-    /** A route under its mission: indented, up to two lines, price (or "free") on the right. */
-    private void drawRoute(GuiGraphics g, Row r, int ry, boolean hover) {
-        int x = listX + 10;
-        if (hover) g.fill(x - 2, ry, listX + listW, ry + ROW_H - 1, 0x22603C1E);
-        Price pr = price(r.cost); // negative = Bestiary tracking, paid in health
-        String price = pr.text();
-        g.drawString(font, "➜", x, ry + 3, INK_SOFT, false);
-        int textW = listW - 22 - font.width(price) - 4;
-        List<FormattedCharSequence> lines = font.split(r.title, textW);
-        if (!lines.isEmpty()) g.drawString(font, lines.get(0), x + 10, ry + 3, INK, false);
-        if (lines.size() > 1) {
-            String second = net.minecraft.util.StringUtil.stripColor(toText(lines.get(1)));
-            if (lines.size() > 2) second = font.plainSubstrByWidth(second, textW - font.width("…")) + "…";
-            g.drawString(font, second, x + 10, ry + 13, INK, false);
-        }
-        g.drawString(font, price, listX + listW - font.width(price), ry + 3, pr.color(), false);
-        rule(g, x + 4, ry + ROW_H - 1, listW - 14);
-    }
-
     private void drawSuggestions(GuiGraphics g, int mouseX, int mouseY) {
         if (suggestions.isEmpty()) return;
-        int x = bx + 32, y = by + 56, w = 116, h = suggestions.size() * SUGGEST_H + 4;
+        int x = bx + 30, y = by + SEARCH_Y + 12, w = 116, h = suggestions.size() * SUGGEST_H + 4;
         g.pose().pushPose();
         g.pose().translate(0, 0, 300); // above the item icons of the table of contents
         g.fill(x - 1, y - 1, x + w + 1, y + h + 1, INK_SOFT);
-        g.fill(x, y, x + w, y + h, 0xFFEADBB8);
+        g.fill(x, y, x + w, y + h, tone(0xFFEADBB8, PAPER));
         for (int i = 0; i < suggestions.size(); i++) {
             Mod m = suggestions.get(i);
             int sy = y + 2 + i * SUGGEST_H;
@@ -1219,65 +578,36 @@ public class CompassScreen extends Screen {
         g.pose().popPose();
     }
 
-    private static void rule(GuiGraphics g, int x, int y, int w) {
-        g.fill(x, y, x + w, y + 1, RULE);
-    }
-
     // ------------------------------------------------------------------ the book as an object (M0)
 
     /** The book drifts a few pixels toward the mouse, smoothly: it feels held in the hands. Everything (drawing and clicks) follows. */
     private void followMouse(int mouseX, int mouseY) {
         double txp = Mth.clamp((mouseX - width / 2.0) * 0.012, -4, 4), typ = Mth.clamp((mouseY - height / 2.0) * 0.012, -3, 3);
+        if (!com.repit.guidingwind.client.ClientConfig.BOOK_MOTION.get()) txp = typ = 0;
+        if (width < BW + 14) txp = 0; // a small window: the book has no room to move
+        if (height < BH + 50) typ = 0;
         tiltX += (txp - tiltX) * 0.12;
         tiltY += (typ - tiltY) * 0.12;
         int nx = baseX + (int) Math.round(tiltX), ny = baseY + (int) Math.round(tiltY);
         if (nx == bx && ny == by) return;
-        listX += nx - bx;
-        listY += ny - by;
         bx = nx;
         by = ny;
-        if (search != null) search.setPosition(bx + 34, by + 43);
+        pages.values().forEach(p -> p.place(bx, by));
+        if (search != null) search.setPosition(bx + 32, by + SEARCH_Y);
     }
 
     /** Thickness of the book: a soft shadow on the table, the leather back, and the stacked page edges. */
     private void drawVolume(GuiGraphics g) {
         int sx = (int) Math.round(-tiltX * 1.5), sy = (int) Math.round(-tiltY * 1.5) + 6; // shadow away from the light
         g.fill(bx + 6 + sx, by + 8 + sy, bx + BW - 2 + sx, by + BH + 4 + sy, 0x55000000);
-        g.fill(bx - 3, by + 4, bx + BW + 3, by + BH + 6, 0xFF3A2010); // leather back cover
-        g.fill(bx - 3, by + BH + 5, bx + BW + 3, by + BH + 6, 0xFF24130A);
+        g.fill(bx - 3, by + 4, bx + BW + 3, by + BH + 6, tone(0xFF3A2010, COVER)); // leather back cover
+        g.fill(bx - 3, by + BH + 5, bx + BW + 3, by + BH + 6, tone(0xFF24130A, COVER));
         for (int i = 0; i < 4; i++) { // page edges: thin alternating lines under the open pages
-            int c = (i & 1) == 0 ? 0xFFE6D5AE : 0xFFC8B285;
+            int c = tone((i & 1) == 0 ? 0xFFE6D5AE : 0xFFC8B285, PAPER);
             g.fill(bx + 4, by + BH - 1 + i, bx + BW / 2 - 2, by + BH + i, c);
             g.fill(bx + BW / 2 + 2, by + BH - 1 + i, bx + BW - 4, by + BH + i, c);
         }
-        g.fill(bx + BW / 2 - 2, by + BH - 1, bx + BW / 2 + 2, by + BH + 4, 0xFF2A170C); // spine
-    }
-
-    private int medX(int i) {
-        return bx + 26 + MED_STEP / 2 + (i % MED_COLS) * MED_STEP;
-    }
-
-    private int medY(int i) {
-        return by + MED_Y + MED_STEP / 2 + (i / MED_COLS) * MED_STEP;
-    }
-
-    private boolean inMedallion(int i, double mx, double my) {
-        double dx = mx - medX(i), dy = my - medY(i);
-        return dx * dx + dy * dy <= (MED / 2.0) * (MED / 2.0);
-    }
-
-    /** A round pixel-art medallion: dark ink rim, parchment face; red wax when open; faded when coming soon. */
-    private void drawMedallion(GuiGraphics g, int cx, int cy, boolean selected, boolean soon) {
-        int r = MED / 2;
-        int face = selected ? 0xFF8B1A1A : soon ? 0xFFCDBB92 : 0xFFDCC79D;
-        int rim = selected ? 0xFF4A0C0C : 0xFF5A3A1E;
-        for (int y = -r; y <= r; y++) {
-            int half = (int) Math.floor(Math.sqrt(r * r - y * y + 0.5));
-            g.fill(cx - half, cy + y, cx + half, cy + y + 1, rim);
-            int inner = (int) Math.floor(Math.sqrt(Math.max(0, (r - 2) * (r - 2) - y * y) + 0.5));
-            if (Math.abs(y) <= r - 2) g.fill(cx - inner, cy + y, cx + inner, cy + y + 1, face);
-        }
-        if (selected) g.fill(cx - r + 3, cy - r + 4, cx - r + 5, cy - r + 6, 0x66FFFFFF); // wax glint
+        g.fill(bx + BW / 2 - 2, by + BH - 1, bx + BW / 2 + 2, by + BH + 4, tone(0xFF2A170C, COVER)); // spine
     }
 
     private Component tabName(Category c) {
@@ -1300,13 +630,44 @@ public class CompassScreen extends Screen {
             pickSuggestion(suggestions.get(0));
             return true;
         }
+        boolean shift = (mods & GLFW.GLFW_MOD_SHIFT) != 0, enter = key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER;
+        if (key == GLFW.GLFW_KEY_ESCAPE && menuOpen) {
+            menuOpen = false;
+            focused = Component.translatable("screen.guidingwind.gear").getString();
+            return true;
+        }
+        if (key == GLFW.GLFW_KEY_TAB) {
+            moveFocus(shift ? -1 : 1);
+            return true;
+        }
+        Hit h = focusedHit();
+        if (h != null) {
+            if (enter || key == GLFW.GLFW_KEY_SPACE) {
+                if (h.action() != null) h.action().run();
+                if (menuOpen) focused = Component.translatable("screen.guidingwind.gear.winds").getString();
+                return true;
+            }
+            if (key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_RIGHT || menuOpen && (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN)) {
+                moveFocus(key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_UP ? -1 : 1);
+                return true;
+            }
+        }
+        if (!menuOpen && page().key(key)) return true;
         return super.keyPressed(key, scan, mods);
+    }
+
+    /** Typing goes to the search, wherever the keyboard is. */
+    @Override
+    public boolean charTyped(char c, int mods) {
+        if (c == ' ' && focused != null) return true; // it pressed the button
+        if (focused != null && search.visible && !menuOpen) focus(null);
+        return super.charTyped(c, mods);
     }
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (!suggestions.isEmpty()) {
-            int x = bx + 32, y = by + 56, w = 116;
+            int x = bx + 30, y = by + SEARCH_Y + 12, w = 116;
             for (int i = 0; i < suggestions.size(); i++) {
                 int sy = y + 2 + i * SUGGEST_H;
                 if (mx >= x && mx < x + w && my >= sy && my < sy + SUGGEST_H) {
@@ -1316,129 +677,41 @@ public class CompassScreen extends Screen {
                 }
             }
         }
-        if (button == 0) for (Hit h : List.copyOf(hits)) if (h.in(mx, my)) { h.action().run(); return true; } // buttons drawn this frame
-        if (suggestions.isEmpty()) {
-            for (int i = 0; i < tabs.size(); i++) {
-                if (inMedallion(i, mx, my)) {
-                    lastCategory = i;
-                    previewRow = null; // leaving the chapter closes a structure preview
-                    atlasBuiltAt = null; // the map is painted again when its page opens
-                    flipStart = System.currentTimeMillis(); // the page turns
-                    scroll = 0;
-                    refresh();
-                    return true;
-                }
-            }
-        }
-        if (maxScroll() > 0 && mx >= listX + listW && mx < listX + listW + 8 && my >= listY && my < listY + listH) {
-            draggingBar = true;
-            dragBar(my);
+        focused = null;
+        if (search.visible) search.setFocused(true);
+        if (button == 0) for (Hit h : List.copyOf(hits).reversed()) if (h.action() != null && h.in(mx, my)) { // buttons drawn this frame, the last drawn first
+            minecraft.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.BOOK_PAGE_TURN, 1.0F, 0.6F));
+            h.action().run();
             return true;
         }
-        if (button == 1 && mx >= listX && mx < listX + listW && my >= listY && my < listY + listH) { // right-click: favourite
-            Row r = rowAt(my);
-            if (r != null && r.kind == Kind.ENTRY && r.target != null) {
-                com.repit.guidingwind.client.Favorites.toggle(r.target);
-                refresh();
-                return true;
-            }
+        if (menuOpen) { // a click elsewhere closes the menu
+            menuOpen = false;
+            return true;
         }
-        if (button == 0 && mx >= listX && mx < listX + listW && my >= listY && my < listY + listH) {
-            if (previewRow != null && previewTab(tabs.get(lastCategory).key())) return true; // its buttons are hits
-            if (tabs.get(lastCategory).key().equals("cave_map")) return true; // the way-out button is a hit
-            if (atlasMode()) return true; // the map: its marks are hits, the rest is for dragging
-            Row r = rowAt(my);
-            if (r != null) {
-                switch (r.kind) {
-                    case HEADER -> { if (!FOLDED_MODS.remove(r.ns)) FOLDED_MODS.add(r.ns); refresh(); }
-                    case UNLOCK -> { } // its button is a hit
-                    case MISSION -> {
-                        if (lockedTier(r) > 0) return true; // a mob of a tier not yet opened
-                        if (r.missionKey.startsWith(BEAST_KEY)) { profileKey = r.missionKey; scroll = 0; refresh(); return true; } // open its profile
-                        Set<String> set = r.missionKey.startsWith(BEAST_KEY) ? OPEN_BEASTS : FOLDED_MISSIONS;
-                        if (!set.remove(r.missionKey)) set.add(r.missionKey);
-                        refresh();
-                    }
-                    case PROFILE -> { } // its back link, seal and button are hits
-                    case ACTION -> { onClose(); r.action.run(); }
-                    case ROUTE -> {
-                        if (!canPay(r.cost)) return true; // not enough levels: price in red ink
-                        PacketDistributor.sendToServer(new SelectMissionRoutePayload(r.missionKey, r.route));
-                        onClose();
-                    }
-                    case ENTRY -> {
-                        boolean biome = r.target.kind() == CompassTarget.Kind.BIOME;
-                        if ((biome || r.target.kind() == CompassTarget.Kind.STRUCTURE) && previewRow == null) { // open its 3D preview first
-                            previewRow = r;
-                            previewVoxels = null;
-                            previewFor = (biome ? com.repit.guidingwind.value.BiomePreview.PREFIX : "") + r.target.id().toString();
-                            PacketDistributor.sendToServer(new com.repit.guidingwind.network.StructurePreviewPayload(previewFor, List.of(), false, 0));
-                            return true;
-                        }
-                        if (lockedTier(r) > 0 || !canPay(r.cost)) return true;
-                        PacketDistributor.sendToServer(new SelectTargetPayload(r.target));
-                        onClose();
-                    }
-                }
-                return true;
-            }
-        }
+        if (page().clicked(mx, my, button)) return true;
         return super.mouseClicked(mx, my, button);
-    }
-
-    private Row rowAt(double my) {
-        double y = my - listY + scroll;
-        for (int i = 0; i < shown.size(); i++) {
-            if (y >= tops[i] && y < tops[i] + shown.get(i).height()) return shown.get(i);
-        }
-        return null;
     }
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (atlasMode() && mx >= listX && mx < listX + listW && my >= listY && my < listY + listH) {
-            atlasX -= dx / atlasZoom;
-            atlasZ -= dy / atlasZoom;
-            return true;
-        }
-        if (previewMode() && mx >= listX && mx < listX + listW && my >= listY && my < listY + listH) {
-            previewTurn += dx * 0.02;
-            previewPitch = Mth.clamp(previewPitch + dy * 0.01, -0.2, 1.4);
-            return true;
-        }
-        if (tabs.get(lastCategory).key().equals("cave_map") && mx >= listX && mx < listX + listW && my >= listY && my < listY + listH) {
-            caveYaw += dx * 0.02;
-            cavePitch = Mth.clamp(cavePitch + dy * 0.01, 0.15, 1.4);
-            return true;
-        }
-        if (draggingBar) {
-            dragBar(my);
-            return true;
-        }
+        if (page().dragged(mx, my, dx, dy)) return true;
         return super.mouseDragged(mx, my, button, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
-        draggingBar = false;
+        page().released();
         return super.mouseReleased(mx, my, button);
-    }
-
-    private void dragBar(double my) {
-        scroll = Mth.clamp((my - listY) / listH, 0, 1) * maxScroll();
     }
 
     @Override
     public boolean mouseScrolled(double mx, double my, double sx, double sy) {
-        if (atlasMode()) { atlasZoom = Mth.clamp(atlasZoom * (sy > 0 ? 1.2 : 1 / 1.2), 0.35, 4); return true; }
-        if (previewMode()) { previewZoom = Mth.clamp(previewZoom * (sy > 0 ? 1.15 : 1 / 1.15), 0.5, 8); return true; }
-        if (tabs.get(lastCategory).key().equals("cave_map")) { caveZoom = Mth.clamp(caveZoom * (sy > 0 ? 1.15 : 1 / 1.15), 1.5, 9); return true; }
-        scroll = Mth.clamp(scroll - sy * ROW_H, 0, maxScroll());
+        page().scrolled(mx, my, sy);
         return true;
     }
 
     /** Positive cost = XP levels; negative = health points (must keep at least half a heart). */
-    private boolean canPay(int cost) {
+    boolean canPay(int cost) {
         var p = minecraft.player;
         if (cost == 0 || p == null || p.getAbilities().instabuild) return true;
         return cost < 0 ? p.getHealth() + cost >= 1 : p.experienceLevel >= cost;

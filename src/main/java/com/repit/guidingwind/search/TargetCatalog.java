@@ -99,6 +99,20 @@ public final class TargetCatalog {
         return new TargetCatalog(out);
     }
 
+    /** What a group holds that can be found in this dimension, as the previews name them, by name. */
+    public static List<String> members(ServerLevel level, CompassTarget group) {
+        if (!group.kind().isTag() || !get(level).contains(group)) return List.of();
+        return group.kind().isBiome() ? members(level, group, Registries.BIOME, Kind.BIOME, com.repit.guidingwind.value.BiomePreview.PREFIX)
+                : members(level, group, Registries.STRUCTURE, Kind.STRUCTURE, "");
+    }
+
+    private static <T> List<String> members(ServerLevel level, CompassTarget group, ResourceKey<Registry<T>> registry, Kind kind, String prefix) {
+        TargetCatalog catalog = get(level);
+        return level.registryAccess().registryOrThrow(registry).getTag(net.minecraft.tags.TagKey.create(registry, group.id()))
+                .map(set -> set.stream().flatMap(h -> h.unwrapKey().stream()).map(ResourceKey::location)
+                        .filter(id -> catalog.contains(new CompassTarget(kind, id))).map(id -> prefix + id).sorted().toList()).orElse(List.of());
+    }
+
     private static boolean isBlacklisted(ResourceLocation id) {
         for (String entry : ServerConfig.BLACKLIST.get()) {
             if (entry.equals(id.toString())) return true;
