@@ -104,10 +104,11 @@ public record OpenCompassPayload(List<Entry> entries, List<MissionEntry> mission
                 ByteBufCodecs.STRING_UTF8, AtlasMark::id, ByteBufCodecs.STRING_UTF8, AtlasMark::name, net.minecraft.core.BlockPos.STREAM_CODEC, AtlasMark::pos, AtlasMark::new);
     }
 
-    /** The names of the echo fragments that have one. */
-    public record Extra(List<String> echoNames) {
+    /** The names of the echo fragments that have one; what the Nether holds (wherever the player is); the bookmarks that can be had (bit mask). */
+    public record Extra(List<String> echoNames, List<Entry> nether, int offered) {
         public static final StreamCodec<RegistryFriendlyByteBuf, Extra> STREAM_CODEC = StreamCodec.composite(
-                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Extra::echoNames, Extra::new);
+                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Extra::echoNames,
+                Entry.STREAM_CODEC.apply(ByteBufCodecs.list()), Extra::nether, ByteBufCodecs.VAR_INT, Extra::offered, Extra::new);
     }
 
     public static final Type<OpenCompassPayload> TYPE = new Type<>(GuidingWind.id("open_compass"));
@@ -127,7 +128,20 @@ public record OpenCompassPayload(List<Entry> entries, List<MissionEntry> mission
                         com.repit.guidingwind.guide.Divination.radius(com.repit.guidingwind.guide.Divination.carried(player)), com.repit.guidingwind.guide.Divination.targets(player)),
                 java.util.stream.Stream.concat(com.repit.guidingwind.compat.surveyor.SurveyorCompat.marks(player).stream().map(m -> new AtlasMark(m.id(), m.name(), m.pos())),
                         com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.marks(player).stream()).toList(),
-                new Extra(com.repit.guidingwind.guide.Astronomy.names(player))); // + remembered aircraft (M10)
+                new Extra(com.repit.guidingwind.guide.Astronomy.names(player), nether(player), com.repit.guidingwind.item.CompassFeature.offeredMask()));
+    }
+
+    /** The structures and biomes of the Nether and of the dimensions like it, for its own page. */
+    private static List<Entry> nether(ServerPlayer player) {
+        if (!com.repit.guidingwind.item.CompassFeature.NETHER.allowedFor(player)) return List.of();
+        java.util.Map<CompassTarget, Entry> out = new java.util.LinkedHashMap<>();
+        for (ServerLevel level : player.server.getAllLevels()) {
+            if (!com.repit.guidingwind.item.CompassFeature.netherLike(level)) continue;
+            var all = TargetCatalog.get(level).all().stream().filter(t -> !t.kind().isTag()).toList();
+            var tiers = com.repit.guidingwind.guide.Tiers.targetTiers(level, all);
+            for (var t : all) out.putIfAbsent(t, new Entry(t, XpEconomy.cost(level, t), tiers.getOrDefault(t, 1)));
+        }
+        return List.copyOf(out.values());
     }
 
     @Override

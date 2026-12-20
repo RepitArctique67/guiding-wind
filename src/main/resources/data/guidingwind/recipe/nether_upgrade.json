@@ -1,6 +1,0 @@
-{
-  "neoforge:conditions": [{ "type": "guidingwind:upgrade_enabled", "feature": "nether" }],
-  "type": "guidingwind:compass_upgrade",
-  "feature": "nether",
-  "ring": { "item": "minecraft:blaze_rod" }
-}

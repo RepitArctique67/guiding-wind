@@ -1,6 +1,0 @@
-{
-  "neoforge:conditions": [{ "type": "guidingwind:upgrade_enabled", "feature": "bestiary" }],
-  "type": "guidingwind:compass_upgrade",
-  "feature": "bestiary",
-  "ring": { "item": "minecraft:rotten_flesh" }
-}

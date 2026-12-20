@@ -1,13 +1,12 @@
 package com.repit.guidingwind.item;
 
-import com.repit.guidingwind.config.CommonConfig;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import net.neoforged.neoforge.common.conditions.ICondition;
 
 /**
- * Recipe condition {@code {"type": "guidingwind:upgrade_enabled", "feature": "nether"}}: the upgrade
- * recipe exists only if its feature is enabled and upgrades are required (otherwise every compass has it).
+ * Recipe condition {@code {"type": "guidingwind:upgrade_enabled", "feature": "nether"}}: the recipe of
+ * a bookmark exists only if its chapter can be used here and bookmarks are wanted (otherwise every compass has it).
  */
 public record UpgradeEnabledCondition(String feature) implements ICondition {
     public static final MapCodec<UpgradeEnabledCondition> CODEC =
@@ -15,12 +14,8 @@ public record UpgradeEnabledCondition(String feature) implements ICondition {
 
     @Override
     public boolean test(IContext context) {
-        if (!CommonConfig.REQUIRE_UPGRADES.get()) return false;
-        try {
-            return CompassFeature.valueOf(feature.toUpperCase(java.util.Locale.ROOT)).enabled();
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
+        CompassFeature f = CompassFeature.byName(feature);
+        return f != null && f.offered();
     }
 
     @Override

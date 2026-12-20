@@ -1,0 +1,1 @@
+{ "parent": "minecraft:item/generated", "textures": { "layer0": "guidingwind:item/bookmark", "layer1": "guidingwind:item/bookmark_seam" } }

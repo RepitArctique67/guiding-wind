@@ -226,14 +226,14 @@ public class PricingGameTest {
         var target = new com.repit.guidingwind.target.CompassTarget(com.repit.guidingwind.target.CompassTarget.Kind.STRUCTURE, net.minecraft.resources.ResourceLocation.withDefaultNamespace("village_plains"));
         compass.set(com.repit.guidingwind.registry.ModRegistry.COMPASS_DATA.get(), new com.repit.guidingwind.item.CompassData(java.util.Optional.of(target),
                 com.repit.guidingwind.item.CompassData.State.FOUND, java.util.Optional.empty()));
-        compass = craftRing(helper, compass, net.minecraft.world.item.Items.ROTTEN_FLESH);
+        compass.set(com.repit.guidingwind.registry.ModRegistry.BOOK.get(), 1);
         var player = net.neoforged.neoforge.common.util.FakePlayerFactory.getMinecraft(level);
-        var anvil = new net.neoforged.neoforge.event.AnvilUpdateEvent(compass, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.LANTERN), "", 0, player);
-        com.repit.guidingwind.item.CompassCrafting.onAnvil(anvil);
-        compass = anvil.getOutput();
-        if (compass.isEmpty()) throw new GameTestAssertException("anvil did not add the cave upgrade");
-        compass = craftRing(helper, compass, net.minecraft.world.item.Items.BLAZE_ROD);
-        for (var f : java.util.List.of(com.repit.guidingwind.item.CompassFeature.NETHER, com.repit.guidingwind.item.CompassFeature.BESTIARY, com.repit.guidingwind.item.CompassFeature.CAVES))
+        for (var f : java.util.List.of(com.repit.guidingwind.item.CompassFeature.CAVES, com.repit.guidingwind.item.CompassFeature.NETHER)) {
+            if (com.repit.guidingwind.item.CompassFeature.has(compass, f)) throw new GameTestAssertException("a new compass already has " + f);
+            var mark = com.repit.guidingwind.item.BookmarkItem.of(f);
+            if (!com.repit.guidingwind.item.BookmarkItem.insert(player, mark, compass) || !mark.isEmpty()) throw new GameTestAssertException("bookmark not added: " + f);
+        }
+        for (var f : java.util.List.of(com.repit.guidingwind.item.CompassFeature.NETHER, com.repit.guidingwind.item.CompassFeature.CAVES))
             if (!com.repit.guidingwind.item.CompassFeature.has(compass, f)) throw new GameTestAssertException("upgrade lost: " + f);
         var data = compass.get(com.repit.guidingwind.registry.ModRegistry.COMPASS_DATA.get());
         if (data == null || !data.target().equals(java.util.Optional.of(target))) throw new GameTestAssertException("target lost by the upgrades");
@@ -244,27 +244,12 @@ public class PricingGameTest {
             if (!f.allowedFor(player)) throw new GameTestAssertException("creative compass lacks " + f);
         player.getAbilities().instabuild = false;
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, compass);
-        if (!com.repit.guidingwind.item.CompassFeature.NETHER.allowedFor(player) || !com.repit.guidingwind.item.CompassFeature.BESTIARY.allowedFor(player)
+        if (!com.repit.guidingwind.item.CompassFeature.NETHER.allowedFor(player)
                 || !com.repit.guidingwind.item.CompassFeature.CAVES.allowedFor(player)) throw new GameTestAssertException("the upgraded compass should do everything");
-        // The same upgrade twice does nothing (the recipe no longer matches).
-        try {
-            craftRing(helper, compass, net.minecraft.world.item.Items.BLAZE_ROD);
-            throw new GameTestAssertException("the Nether upgrade was accepted twice");
-        } catch (IllegalStateException expected) {
-        }
+        var again = com.repit.guidingwind.item.BookmarkItem.of(com.repit.guidingwind.item.CompassFeature.NETHER);
+        if (com.repit.guidingwind.item.BookmarkItem.insert(player, again, compass) || again.isEmpty()) throw new GameTestAssertException("the same bookmark was taken twice");
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
         helper.succeed();
-    }
-
-    /** Compass in the centre, 8 of {@code ring} around it, through the real recipe manager. */
-    private static net.minecraft.world.item.ItemStack craftRing(GameTestHelper helper, net.minecraft.world.item.ItemStack compass, net.minecraft.world.item.Item ring) {
-        var items = new java.util.ArrayList<net.minecraft.world.item.ItemStack>();
-        for (int i = 0; i < 9; i++) items.add(i == 4 ? compass.copy() : new net.minecraft.world.item.ItemStack(ring));
-        var input = net.minecraft.world.item.crafting.CraftingInput.of(3, 3, items);
-        var level = helper.getLevel();
-        var recipe = level.getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING, input, level)
-                .orElseThrow(() -> new IllegalStateException("no upgrade recipe for " + ring));
-        return recipe.value().assemble(input, level.registryAccess());
     }
 
     /** Tiers: every chapter is cut in 3 by price, tier 1 is open, tier 2 is bought with 16 emeralds. */

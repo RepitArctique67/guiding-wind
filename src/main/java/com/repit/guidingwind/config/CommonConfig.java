@@ -30,8 +30,8 @@ public final class CommonConfig {
         ASTRONOMY = b.comment("Astronomy: a guiding constellation at night, echo fragments that lead to valuable places.").define("astronomy", true);
         ATLAS = b.comment("Antique Atlas / Surveyor bridge: found places written on the map, map landmarks listed in the book.").define("atlas", true);
         AERONAUTICS = b.comment("Create Aeronautics bridge: the compass in a Navigation Table, remembered aircraft in the book.").define("aeronautics", true);
-        REQUIRE_UPGRADES = b.comment("If true, the Nether, Bestiary and cave features must each be added to the compass as an upgrade",
-                        "(8 blaze rods around it, 8 rotten flesh around it, a lantern in the anvil). If false, every compass has every enabled feature.")
+        REQUIRE_UPGRADES = b.comment("If true, a new compass opens Structures, Biomes and Missions, and every other chapter is added with its bookmark (crafted, or found in",
+                        "the chests of structures: recipes and loot are data). If false, every compass has every enabled chapter.")
                 .define("requireUpgrades", true);
         b.pop();
         b.push("previews");

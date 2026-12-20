@@ -7,5 +7,5 @@
     "C": { "item": "minecraft:compass" },
     "W": { "item": "minecraft:wind_charge" }
   },
-  "result": { "id": "guidingwind:guiding_compass", "count": 1 }
+  "result": { "id": "guidingwind:guiding_compass", "count": 1, "components": { "guidingwind:book": 1 } }
 }

@@ -1,0 +1,25 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "guidingwind:upgrade_enabled",
+      "feature": "atlas"
+    }
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "minecraft:leather"
+    },
+    {
+      "item": "minecraft:map"
+    }
+  ],
+  "result": {
+    "id": "guidingwind:bookmark",
+    "count": 1,
+    "components": {
+      "guidingwind:chapter": "atlas"
+    }
+  }
+}

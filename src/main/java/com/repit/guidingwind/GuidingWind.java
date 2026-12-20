@@ -39,7 +39,6 @@ public final class GuidingWind {
         modBus.addListener(GuidingWind::commonSetup);
         container.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         container.registerConfig(ModConfig.Type.COMMON, com.repit.guidingwind.config.CommonConfig.SPEC);
-        NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.item.CompassCrafting::onAnvil);
         NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.guide.StructureVisits::onTick); // structures visited: their preview opens
         NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.guide.StructureVisits::onClone); // every guidingwind key of the player data survives death
 
@@ -97,7 +96,10 @@ public final class GuidingWind {
 
     private static void creativeTab(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
-            event.accept(ModRegistry.GUIDING_COMPASS.get());
+            var compass = new net.minecraft.world.item.ItemStack(ModRegistry.GUIDING_COMPASS.get());
+            compass.set(ModRegistry.BOOK.get(), 1);
+            event.accept(compass);
+            for (var f : com.repit.guidingwind.item.CompassFeature.values()) event.accept(com.repit.guidingwind.item.BookmarkItem.of(f));
             event.accept(ModRegistry.SOUL_LANTERN_ITEM.get());
             event.accept(ModRegistry.RITUAL_KNIFE.get());
             event.accept(ModRegistry.SOUL_FLASK.get());

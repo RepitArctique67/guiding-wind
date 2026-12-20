@@ -43,6 +43,21 @@ public final class ModRegistry {
                     .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT)
                     .build());
 
+    /** A compass made since bookmarks are collected (its value: the version of the book). One without it keeps every chapter it opened before. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> BOOK =
+            COMPONENTS.register("book", () -> DataComponentType.<Integer>builder().persistent(com.mojang.serialization.Codec.INT)
+                    .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT).build());
+    /** The chapter written on a bookmark (CompassFeature's name, lower case). */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<String>> CHAPTER =
+            COMPONENTS.register("chapter", () -> DataComponentType.<String>builder().persistent(com.mojang.serialization.Codec.STRING)
+                    .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8).build());
+    public static final DeferredItem<com.repit.guidingwind.item.BookmarkItem> BOOKMARK = ITEMS.register("bookmark",
+            () -> new com.repit.guidingwind.item.BookmarkItem(new Item.Properties().stacksTo(16).rarity(Rarity.UNCOMMON)));
+    private static final DeferredRegister<net.minecraft.world.level.storage.loot.functions.LootItemFunctionType<?>> LOOT_FUNCTIONS =
+            DeferredRegister.create(Registries.LOOT_FUNCTION_TYPE, GuidingWind.MODID);
+    public static final DeferredHolder<net.minecraft.world.level.storage.loot.functions.LootItemFunctionType<?>, net.minecraft.world.level.storage.loot.functions.LootItemFunctionType<com.repit.guidingwind.item.RandomBookmark>> RANDOM_BOOKMARK =
+            LOOT_FUNCTIONS.register("random_bookmark", () -> new net.minecraft.world.level.storage.loot.functions.LootItemFunctionType<>(com.repit.guidingwind.item.RandomBookmark.CODEC));
+
     private static final DeferredRegister<net.minecraft.world.item.crafting.RecipeSerializer<?>> RECIPE_SERIALIZERS =
             DeferredRegister.create(Registries.RECIPE_SERIALIZER, GuidingWind.MODID);
     /** Crafting-table upgrade of the compass (item/CompassUpgradeRecipe). */
@@ -120,6 +135,7 @@ public final class ModRegistry {
         SOUNDS.register(modBus);
         CONDITIONS.register(modBus);
         RECIPE_SERIALIZERS.register(modBus);
+        LOOT_FUNCTIONS.register(modBus);
         ITEMS.register(modBus);
         BLOCKS.register(modBus);
         BLOCK_ENTITIES.register(modBus);

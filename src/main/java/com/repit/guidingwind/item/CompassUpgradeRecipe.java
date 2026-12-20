@@ -22,6 +22,7 @@ import java.util.Locale;
  * Upgrades the Guiding Compass in a crafting table: the compass in the centre, surrounded by 8 of
  * the {@code ring} ingredient, gains {@code feature}. It stays the same compass: its other upgrades
  * and its target are kept, so upgrades add up in any order.
+ * The mod itself uses bookmarks now; this stays for the packs that want a recipe around the compass.
  * JSON: {"type": "guidingwind:compass_upgrade", "feature": "nether", "ring": {"item": "minecraft:blaze_rod"}}.
  */
 public class CompassUpgradeRecipe extends CustomRecipe {
@@ -60,6 +61,7 @@ public class CompassUpgradeRecipe extends CustomRecipe {
     @Override
     public ItemStack getResultItem(HolderLookup.Provider registries) {
         ItemStack out = new ItemStack(ModRegistry.GUIDING_COMPASS.get());
+        out.set(ModRegistry.BOOK.get(), 1);
         CompassFeature.add(out, feature);
         return out;
     }

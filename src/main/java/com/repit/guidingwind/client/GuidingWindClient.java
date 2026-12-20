@@ -31,6 +31,10 @@ public final class GuidingWindClient {
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         // "Config" button in the NeoForge mod list: every setting (client + server, in singleplayer) editable in game.
         container.registerExtensionPoint(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class, com.repit.guidingwind.client.wind.WindPacksConfigScreen::new); // wind packs first, then every setting
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.Item e) -> e.register((stack, layer) -> { // the leather takes the dye of its chapter
+            var f = com.repit.guidingwind.item.BookmarkItem.chapter(stack);
+            return layer != 0 ? -1 : com.repit.guidingwind.client.screen.Bookmark.dye(f == null ? "" : f.chapter());
+        }, com.repit.guidingwind.registry.ModRegistry.BOOKMARK.get()));
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent e) -> e.registerReloadListener(com.repit.guidingwind.client.wind.WindPacks.INSTANCE)); // wind packs
         modBus.addListener(com.repit.guidingwind.client.wind.WindFolder::addPack); // the player's wind folder, always on
         modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional e) -> { // imported Blockbench models of wind packs

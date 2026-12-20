@@ -18,10 +18,14 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /** Structures, biomes or groups: one section per mod, favourites first; an entry opens its 3D view. */
 final class TargetPage extends SplitPage {
     TargetPage(CompassScreen book, Category chapter) {
+        this(book, chapter, book.entries.stream().filter(e -> chapter.filter().test(e.target())).toList());
+    }
+
+    /** Places that may belong to another dimension: they can be looked at from anywhere. */
+    TargetPage(CompassScreen book, Category chapter, List<OpenCompassPayload.Entry> places) {
         super(book, chapter);
-        for (var entry : book.entries) {
+        for (var entry : places) {
             CompassTarget t = entry.target();
-            if (!chapter.filter().test(t)) continue;
             Component title = t.displayName();
             String ns = t.id().getNamespace();
             Mod mod = book.mod(ns);
@@ -89,6 +93,13 @@ final class TargetPage extends SplitPage {
     @Override
     void drawView(GuiGraphics g, int mouseX, int mouseY) {
         view.draw(g, top, bottom, mouseX, mouseY);
+    }
+
+    /** One has to be there to follow the wind. */
+    @Override
+    Component hindrance() {
+        Component why = super.hindrance();
+        return why == null && book.entries.stream().noneMatch(e -> e.target().equals(chosen.target())) ? Component.translatable("screen.guidingwind.nether.away") : why;
     }
 
     @Override

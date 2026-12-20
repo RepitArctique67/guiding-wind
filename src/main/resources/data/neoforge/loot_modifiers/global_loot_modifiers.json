@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "entries": [
+    "guidingwind:bookmarks_common",
+    "guidingwind:bookmarks_nether",
+    "guidingwind:bookmarks_rare"
+  ]
+}

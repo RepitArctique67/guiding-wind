@@ -27,6 +27,11 @@ public class GrimoireArt {
         new File(root, "gui").mkdirs();
         if (a.length > 1 && a[1].equals("compass")) for (int k = 0; k < 32; k++) ImageIO.write(compass(k), "png", new File(root, "item/guiding_compass_" + String.format("%02d", k) + ".png"));
         ImageIO.write(grimoire(), "png", new File(root, "gui/grimoire.png"));
+        NETHER = true;
+        ImageIO.write(grimoire(), "png", new File(root, "gui/grimoire_nether.png"));
+        NETHER = false;
+        ImageIO.write(bookmark(false), "png", new File(root, "item/bookmark.png"));
+        ImageIO.write(bookmark(true), "png", new File(root, "item/bookmark_seam.png"));
         ImageIO.write(figures(), "png", new File(root, "gui/grimoire_figures.png"));
     }
 
@@ -67,6 +72,22 @@ public class GrimoireArt {
 
     static final int W = 320, H = 200;
 
+    /** The pages of the Nether: blackstone and gold outside, singed paper with embers at its edges. */
+    static boolean NETHER;
+
+    /** The item: a ribbon of grey leather (dyed in game), and its seam and cord. */
+    static BufferedImage bookmark(boolean seam) {
+        BufferedImage img = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 3; y < 15; y++) for (int x = 5; x < 11; x++) {
+            if (y == 14 && (x == 7 || x == 8) || y == 13 && false) continue; // the cut tail
+            boolean side = x == 5 || x == 10 || y == 3 || y == 14 || y == 13 && (x == 7 || x == 8);
+            if (!seam) img.setRGB(x, y, side ? 0xFF4A4A4A : x == 6 ? 0xFFE8E8E8 : x == 9 ? 0xFF9A9A9A : dot(x, y, 5) > 0.7 ? 0xFFB0B0B0 : 0xFFC8C8C8);
+            else if (!side && (y == 5 || y == 11) && x % 2 == 0) img.setRGB(x, y, 0xFFE8D6A8);
+        }
+        if (seam) for (int[] c : new int[][]{{7, 2}, {8, 2}, {9, 1}, {10, 1}, {11, 2}, {12, 3}}) img.setRGB(c[0], c[1], 0xFFC9A24A);
+        return img;
+    }
+
     static BufferedImage grimoire() {
         BufferedImage img = new BufferedImage(512, 256, BufferedImage.TYPE_INT_ARGB);
         // Worn leather: broad light and dark patches, a fine grain, rubbed edges, scratches and cracks, in flat shades.
@@ -75,7 +96,8 @@ public class GrimoireArt {
             double worn = cloud(x, y, 22, 1) * 0.5 + cloud(x, y, 7, 2) * 0.3 + cloud(x, y, 2, 3) * 0.2;
             double shade = step(0.72 + worn * 0.6 - Math.max(0, 3 - edge) * 0.12, 0.09);
             boolean rubbed = worn > 0.64;
-            img.setRGB(x, y, rgb((rubbed ? 0x62 : 0x4A) * shade, (rubbed ? 0x3C : 0x26) * shade, (rubbed ? 0x28 : 0x1A) * shade));
+            img.setRGB(x, y, NETHER ? rgb((rubbed ? 0x4C : 0x32) * shade, (rubbed ? 0x40 : 0x28) * shade, (rubbed ? 0x48 : 0x30) * shade)
+                    : rgb((rubbed ? 0x62 : 0x4A) * shade, (rubbed ? 0x3C : 0x26) * shade, (rubbed ? 0x28 : 0x1A) * shade));
         }
         Random r = new Random(7);
         for (int i = 0; i < 26; i++) { // scratches, light beside dark
@@ -106,6 +128,7 @@ public class GrimoireArt {
             int px = side == 0 ? 11 + x : W - 12 - x, depth = Math.min(x, Math.min(y - 11, 192 - y));
             if (depth < (cloud(px, y, 3, 31) > 0.6 ? 1 : 0)) continue;
             double k = 0.62 + (depth % 2) * 0.12 + cloud(px, y, 5, 32) * 0.16;
+            if (NETHER) k *= 0.45;
             img.setRGB(px, y, rgb(0xC9 * k, 0xB0 * k, 0x82 * k));
         }
         page(img, 14, 12, 144, 177, false);
@@ -144,6 +167,13 @@ public class GrimoireArt {
             }
             if (dot(x, y, seed + 12) < 0.003) k -= 0.2; // foxing
             k = step(k, 0.035);
+            if (NETHER) { // singed: the edges are charred, with embers still alive in them
+                double burn = edge + (cloud(x, y, 4, seed + 13) - 0.5) * 4;
+                if (burn < 1.6) { img.setRGB(px + x, py + y, dot(x, y, seed + 14) > 0.9 ? 0xFFFF8A2E : dot(x, y, seed + 14) > 0.78 ? 0xFFB8401C : 0xFF2A1512); continue; }
+                k -= burn < 2.6 ? 0.3 : burn < 5 ? 0.12 : 0;
+                img.setRGB(px + x, py + y, rgb(0xD4 * (k + red), 0xB0 * k, 0x90 * k * (0.9 + 0.1 * k)));
+                continue;
+            }
             img.setRGB(px + x, py + y, rgb(0xD9 * (k + red), 0xC4 * k, 0x9A * k * (0.9 + 0.1 * k)));
         }
         // Ruled margins, crossing past each other as a scribe draws them: brown, and one red.
@@ -188,7 +218,7 @@ public class GrimoireArt {
     /** 4 x 4 cells of 128: the figures in the order of the chapters, then the wind's whorl, then the frame of the view. */
     static BufferedImage figures() {
         BufferedImage img = new BufferedImage(512, 512, BufferedImage.TYPE_INT_ARGB);
-        for (int i = 0; i < 12; i++) new Pen(img, i % 4 * 128, i / 4 * 128, i).draw();
+        for (int i = 0; i < 13; i++) new Pen(img, i % 4 * 128, i / 4 * 128, i).draw();
         return img;
     }
 
@@ -314,6 +344,14 @@ public class GrimoireArt {
                 case 10 -> { // any other chapter: the wind itself
                     with(B, 120).ring(46, 54, 16, 4); with(B, 160);
                     for (int k = 0; k < 4; k++) { if (k == 3) with(R, 170); for (double u = 0; u < 1; u += 0.004) { double t = k * Math.PI / 2 + u * 4.2, r = 6 + u * 36; dot(64 + Math.cos(t) * r, 64 + Math.sin(t) * r); } }
+                }
+                case 12 -> { // the Nether: a portal, and the fire round it
+                    with(B, 120).ring(46, 54, 16, 6); with(B, 180);
+                    for (int k = 0; k < 2; k++) { int o = k * 5; poly(46 + o, 34 + o, 82 - o, 34 + o, 82 - o, 94 - o, 46 + o, 94 - o, 46 + o, 34 + o); }
+                    for (int i = 0; i < 4; i++) { line(46, 46 + i * 12, 51, 46 + i * 12); line(77, 46 + i * 12, 82, 46 + i * 12); }
+                    line(58, 34, 58, 39); line(70, 34, 70, 39); line(58, 89, 58, 94); line(70, 89, 70, 94);
+                    with(R, 150); for (int k = 0; k < 2; k++) for (double u = 0; u < 1; u += 0.006) { double t = k * Math.PI + u * 7, r = 2 + u * 15; dot(64 + Math.cos(t) * r * 0.8, 64 + Math.sin(t) * r * 1.3); }
+                    for (int i = 0; i < 8; i++) { double x = 32 + i * 9; if (x > 42 && x < 86) continue; line(x, 96, x + 2, 84); line(x + 2, 84, x + 4, 90); line(x + 4, 90, x + 6, 80); line(x + 6, 80, x + 8, 96); }
                 }
                 default -> { // the frame of the view, 128 x 117: two lines drawn by hand, knots at the corners
                     with(B, 190); int w = 127, h = 116;

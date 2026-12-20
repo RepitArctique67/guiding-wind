@@ -73,12 +73,13 @@ abstract class BookPage {
 
     private static final ResourceLocation FIGURES = com.repit.guidingwind.GuidingWind.id("textures/gui/grimoire_figures.png");
     private static final List<String> DRAWN = List.of("structures", "biomes", "groups", "missions", "bestiary", "atlas", "divination", "cave_map", "astronomy", "aircraft");
+    private static final int NETHER = 12; // its own cell, after the frame
     static final int FRAME_W = 128, FRAME_H = 117;
 
     /** The chapter's own drawing (tools/GrimoireArt.java), 128 x 128: pale ink on the paper, behind everything. */
     final void figure(GuiGraphics g, String key, int x, int y, float ink) {
         int i = DRAWN.indexOf(key);
-        picture(g, x, y, i < 0 ? DRAWN.size() : i, 128, ink); // a chapter added by another mod: the wind
+        picture(g, x, y, key.equals("nether") ? NETHER : i < 0 ? DRAWN.size() : i, 128, ink); // a chapter added by another mod: the wind
     }
 
     /** The frame around the view, drawn by hand. */

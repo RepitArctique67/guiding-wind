@@ -78,12 +78,18 @@ public final class Network {
         r.playToServer(EchoObservedPayload.TYPE, EchoObservedPayload.STREAM_CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.guide.Astronomy.observed(player);
         });
+        r.playToServer(InsertBookmarkPayload.TYPE, InsertBookmarkPayload.STREAM_CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer player && com.repit.guidingwind.item.BookmarkItem.insertFromBook(player, p.chapter())) // the book opens again with it
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, OpenCompassPayload.create(player, player.serverLevel(), TargetCatalog.get(player.serverLevel())));
+        });
         r.playToServer(UseEchoPayload.TYPE, UseEchoPayload.STREAM_CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.guide.Astronomy.use(player, p.name());
         });
         r.playToServer(AtlasRoutePayload.TYPE, AtlasRoutePayload.STREAM_CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer player) || !netherAllowed(player)) return;
-            if (p.mark().startsWith(com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.AIRCRAFT_MARK + "/")) { // M10: to a remembered aircraft
+            boolean craft = p.mark().startsWith(com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.AIRCRAFT_MARK + "/");
+            if (!bookmarked(player, craft ? com.repit.guidingwind.item.CompassFeature.AIRCRAFT : com.repit.guidingwind.item.CompassFeature.ATLAS)) return;
+            if (craft) { // M10: to a remembered aircraft
                 com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.guideToAircraft(player, p.mark());
                 return;
             }
@@ -114,7 +120,7 @@ public final class Network {
             else com.repit.guidingwind.client.screen.PreviewView.onMembers(p.group(), p.members());
         });
         r.playToServer(DivinePayload.TYPE, DivinePayload.STREAM_CODEC, (p, ctx) -> {
-            if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.guide.Divination.divine(player, p.target());
+            if (ctx.player() instanceof ServerPlayer player && bookmarked(player, com.repit.guidingwind.item.CompassFeature.DIVINATION)) com.repit.guidingwind.guide.Divination.divine(player, p.target());
         });
         r.playToServer(SelectMissionRoutePayload.TYPE, SelectMissionRoutePayload.STREAM_CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.mission.Missions.select(player, p.mission(), p.route());
@@ -126,7 +132,7 @@ public final class Network {
                 GuidingWind.LOGGER.warn("Rejected unknown target {} from {}", p.target(), player.getGameProfile().getName());
                 return;
             }
-            if (!netherAllowed(player)) return;
+            if (!netherAllowed(player) || p.target().kind().isTag() && !bookmarked(player, com.repit.guidingwind.item.CompassFeature.GROUPS)) return;
             // Tiers: the target's tier in its chapter must be open for this player.
             int tier = com.repit.guidingwind.guide.Tiers.targetTier((ServerLevel) player.level(), p.target());
             if (tier > com.repit.guidingwind.guide.Tiers.unlocked(player, com.repit.guidingwind.guide.Tiers.Chapter.of(p.target()))) {
@@ -147,6 +153,13 @@ public final class Network {
             }
             GuidingWindApi.searchAndGuide(player, p.target(), GuidingWindApi.Source.COMPASS, null, refund);
         });
+    }
+
+    /** The book in hand has this chapter (never trust the client); says what is missing otherwise. */
+    private static boolean bookmarked(ServerPlayer player, com.repit.guidingwind.item.CompassFeature f) {
+        if (f.allowedFor(player)) return true;
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.guidingwind.need_bookmark", com.repit.guidingwind.item.BookmarkItem.name(f)), true);
+        return false;
     }
 
     /** The Nether (and any roofed or hot dimension) needs the Nether feature: Nether Guide in hand, unless configured otherwise. */

@@ -1,0 +1,28 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "conditions": [
+        {
+          "condition": "minecraft:random_chance",
+          "chance": 0.2
+        }
+      ],
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "guidingwind:bookmark",
+          "functions": [
+            {
+              "function": "guidingwind:random_bookmark",
+              "chapters": [
+                "nether"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

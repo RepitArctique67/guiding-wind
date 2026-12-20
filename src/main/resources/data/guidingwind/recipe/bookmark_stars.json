@@ -1,0 +1,25 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "guidingwind:upgrade_enabled",
+      "feature": "stars"
+    }
+  ],
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "minecraft:leather"
+    },
+    {
+      "item": "minecraft:nether_star"
+    }
+  ],
+  "result": {
+    "id": "guidingwind:bookmark",
+    "count": 1,
+    "components": {
+      "guidingwind:chapter": "stars"
+    }
+  }
+}

@@ -70,7 +70,8 @@ public class CompassScreen extends Screen {
             new Category("divination", new ItemStack(Items.SOUL_LANTERN), t -> false),
             new Category("cave_map", new ItemStack(Items.LANTERN), t -> false),
             new Category("astronomy", new ItemStack(Items.AMETHYST_SHARD), t -> false),
-            new Category("aircraft", new ItemStack(Items.ELYTRA), t -> false))); // M10: the remembered aircraft (Create Aeronautics)
+            new Category("aircraft", new ItemStack(Items.ELYTRA), t -> false),
+            new Category("nether", new ItemStack(Items.NETHERRACK), t -> false))); // M10: the remembered aircraft (Create Aeronautics)
 
     /** Chapters announced but not built yet: their page shows "coming soon" (screen.guidingwind.soon.<key>). */
     static final Set<String> SOON = net.neoforged.fml.ModList.get().isLoaded("simulated") ? Set.of() : Set.of("aircraft"); // the Aircraft page needs Create Aeronautics
@@ -91,7 +92,7 @@ public class CompassScreen extends Screen {
     /** The text to show beside the mouse this frame. */
     private List<Component> tip;
 
-    private static final ResourceLocation BOOK = GuidingWind.id("textures/gui/grimoire.png");
+    private static final ResourceLocation BOOK = GuidingWind.id("textures/gui/grimoire.png"), BOOK_NETHER = GuidingWind.id("textures/gui/grimoire_nether.png");
     static final int BW = 320, BH = 200;
     private static final int SUGGEST_H = 11, MAX_SUGGEST = 6;
 
@@ -104,6 +105,7 @@ public class CompassScreen extends Screen {
             case "cave_map" -> new CavePage(this, c);
             case "astronomy" -> new AstronomyPage(this, c);
             case "aircraft" -> new AircraftPage(this, c);
+            case "nether" -> new TargetPage(this, c, extra.nether());
             default -> new TargetPage(this, c); // also for a chapter added to CATEGORIES
         };
     }
@@ -188,6 +190,11 @@ public class CompassScreen extends Screen {
     final List<OpenCompassPayload.MissionEntry> missions = new ArrayList<>(), beasts = new ArrayList<>();
     /** The tabs shown: the Bestiary only when Field Guide is installed. */
     private final List<Category> tabs = new ArrayList<>();
+    /** The chapters and the empty slots, in the order of the book; and what each empty one waits for. */
+    private final List<Category> marks = new ArrayList<>();
+    private final Map<String, CompassFeature> slots = new HashMap<>();
+    /** The chapter just added: the book opens at it. */
+    private static String openNext;
     private final List<Mod> suggestions = new ArrayList<>();
     private EditBox search;
     private int bx, by;
@@ -219,20 +226,22 @@ public class CompassScreen extends Screen {
             (m.key().startsWith(BEAST_KEY) ? beasts : this.missions).add(m);
             if (m.key().startsWith(BEAST_KEY)) beastTier.put(m.key(), m.tier());
         }
-        // Tabs follow the compass in hand and the config: Bestiary (Animal Hunter + Field Guide),
-        // Survival / cave exit (Cave Guide), Missions (if enabled).
-        boolean bestiary = ModList.get().isLoaded("fieldguide") && CompassFeature.BESTIARY.in(progress.features());
-        boolean caves = CompassFeature.CAVES.in(progress.features());
+        // The chapters of the compass in hand; those it could still have leave an empty slot.
+        Map<String, CompassFeature> need = new HashMap<>();
+        for (CompassFeature f : CompassFeature.values()) need.put(f.chapter(), f);
         for (Category c : CATEGORIES) {
-            if (c.key().equals(BESTIARY) && !bestiary) continue;
             if (c.key().equals(MISSIONS) && !progress.missionsEnabled()) continue;
-            if (c.key().equals("survival") && !caves) continue;
-            if (c.key().equals("cave_map") && !caves) continue; // the cave map comes with the Cave upgrade
-            if (c.key().equals("astronomy") && !CompassFeature.STARS.in(progress.features())) continue; // astronomy comes with the Stars upgrade
-            tabs.add(c);
+            CompassFeature f = need.get(c.key());
+            boolean has = f == null || f.in(progress.features()) && !(f == CompassFeature.BESTIARY && !ModList.get().isLoaded("fieldguide"));
+            if (has) tabs.add(c);
+            if (has || f.in(extra.offered())) marks.add(c);
+            if (!has) slots.put(c.key(), f);
         }
+        if (openNext != null) for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).key().equals(openNext)) { lastCategory = i; flipStart = System.currentTimeMillis(); }
+        openNext = null;
         lastCategory = Mth.clamp(lastCategory, 0, tabs.size() - 1);
         for (var b : beasts) mod(beastNs(b));
+        for (var e : extra.nether()) { tierOf.put(e.target(), e.tier()); mod(e.target().id().getNamespace()); }
         for (var e : entries) tierOf.put(e.target(), e.tier());
         for (var e : entries) mod(e.target().id().getNamespace());
     }
@@ -334,25 +343,31 @@ public class CompassScreen extends Screen {
         movedAt = now;
         tip = null;
         int over = menuOpen || !suggestions.isEmpty() ? -1 : bookmarkAt(mouseX, mouseY);
-        for (int i = 0; i < tabs.size(); i++) {
-            Category c = tabs.get(i);
+        if (!marks.containsAll(tabs)) for (Category c : tabs) if (!marks.contains(c)) marks.add(c);
+        String open = tabs.get(lastCategory).key();
+        for (int i = 0; i < marks.size(); i++) {
+            Category c = marks.get(i);
+            int tab = tabs.indexOf(c);
+            if (tab < 0) continue;
             Component name = tabName(c);
-            boolean chosen = i == lastCategory, up = chosen || i == over || name.getString().equals(focused);
+            boolean chosen = c.key().equals(open), up = chosen || i == over || name.getString().equals(focused);
             float at = risen.getOrDefault(c.key(), chosen ? (float) Bookmark.RISE : 0f);
             at = up ? Math.min(Bookmark.RISE, at + step) : Math.max(0, at - step);
             risen.put(c.key(), at);
             Bookmark.draw(g, c.key(), c.icon(), markX(i), by - Bookmark.REST - Math.round(at), by + 4, SOON.contains(c.key()));
             if (i == over) tip = List.of(name);
-            int k = i;
-            hits.add(new Hit(markX(i) - 1, by - Bookmark.REST - Math.round(at), markX(i) - 1 + markStep(), by, () -> openChapter(k), name.getString()));
+            hits.add(new Hit(markX(i) - 1, by - Bookmark.REST - Math.round(at), markX(i) - 1 + markStep(), by, () -> openChapter(tab), name.getString()));
         }
         // The cover comes over the ribbons: they are slipped into the book. Then the paper, in its own tone.
         g.flush();
+        ResourceLocation paper = open.equals("nether") ? BOOK_NETHER : BOOK;
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(COVER[0], COVER[1], COVER[2], 1f);
-        g.blit(BOOK, bx, by, 0, 0, BW, BH, 512, 256);
+        g.blit(paper, bx, by, 0, 0, BW, BH, 512, 256);
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(PAPER[0], PAPER[1], PAPER[2], 1f);
-        g.blit(BOOK, bx + 12, by + 11, 12, 11, 296, 183, 512, 256);
+        g.blit(paper, bx + 12, by + 11, 12, 11, 296, 183, 512, 256);
         com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+
+        for (int i = 0; i < marks.size(); i++) if (!tabs.contains(marks.get(i))) drawSlot(g, i, i == over);
 
         // ---- Left page: the chapter's name, the player's levels, the search line.
         int lx = bx + 20, lw = 130;
@@ -395,9 +410,56 @@ public class CompassScreen extends Screen {
         g.drawString(font, levels, end - font.width(levels), by + 25, INK_GREEN, false);
     }
 
+    /** A chapter the book does not have yet: a cut in the binding; it shines when its bookmark is in the bag. */
+    private void drawSlot(GuiGraphics g, int i, boolean over) {
+        CompassFeature f = slots.get(marks.get(i).key());
+        if (f == null) return;
+        int x = markX(i);
+        boolean ready = carried(f), lit = ready && (!com.repit.guidingwind.client.ClientConfig.BOOK_MOTION.get() || System.currentTimeMillis() / 500 % 2 == 0);
+        outline(g, x, by - 2, x + Bookmark.W, by + 5, over || lit ? 0xFFE0B860 : 0xFF7A643C);
+        g.fill(x + 1, by - 1, x + Bookmark.W - 1, by + 4, 0xFF0C0503);
+        Component name = tabName(marks.get(i));
+        String label = Component.translatable("screen.guidingwind.slot", name).getString();
+        hits.add(new Hit(x - 1, by - 10, x - 1 + markStep(), by + 7, ready ? () -> {
+            openNext = marks.get(i).key();
+            PacketDistributor.sendToServer(new com.repit.guidingwind.network.InsertBookmarkPayload(f.id()));
+        } : null, label));
+        if (!over && !label.equals(focused)) return;
+        List<Component> lines = new ArrayList<>(List.of(Component.literal(label)));
+        lines.add(Component.translatable("tooltip.guidingwind.feature." + f.id()).withStyle(net.minecraft.ChatFormatting.GRAY));
+        if (ready) lines.add(Component.translatable("screen.guidingwind.slot.ready").withStyle(net.minecraft.ChatFormatting.GOLD));
+        else {
+            String made = recipe(f);
+            if (!made.isEmpty()) lines.add(Component.translatable("screen.guidingwind.slot.craft", made).withStyle(net.minecraft.ChatFormatting.GRAY));
+            lines.add(Component.translatable("screen.guidingwind.slot.find").withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
+        List<Component> wrapped = new ArrayList<>();
+        for (Component c : lines) font.getSplitter().splitLines(c, 190, net.minecraft.network.chat.Style.EMPTY).forEach(t -> wrapped.add(Component.literal(t.getString()).withStyle(c.getStyle())));
+        tip = wrapped;
+    }
+
+    private boolean carried(CompassFeature f) {
+        var p = minecraft.player;
+        return p != null && p.getInventory().hasAnyMatching(s -> com.repit.guidingwind.item.BookmarkItem.chapter(s) == f);
+    }
+
+    /** What its bookmark is made of, read from the loaded recipes: a pack may have changed them. */
+    private String recipe(CompassFeature f) {
+        if (minecraft.level == null) return "";
+        for (var h : minecraft.level.getRecipeManager().getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING)) {
+            if (com.repit.guidingwind.item.BookmarkItem.chapter(h.value().getResultItem(minecraft.level.registryAccess())) != f) continue;
+            Map<String, Integer> count = new LinkedHashMap<>();
+            for (var in : h.value().getIngredients()) if (in.getItems().length > 0) count.merge(in.getItems()[0].getHoverName().getString(), 1, Integer::sum);
+            StringBuilder sb = new StringBuilder();
+            count.forEach((n, c) -> sb.append(sb.isEmpty() ? "" : ", ").append(c > 1 ? c + " " : "").append(n));
+            return sb.toString();
+        }
+        return "";
+    }
+
     /** The space between two bookmarks: they always fit on the left page, even with chapters added by other mods. */
     private int markStep() {
-        return Math.min(Bookmark.W + 2, 284 / Math.max(1, tabs.size()));
+        return Math.min(Bookmark.W + 2, 284 / Math.max(1, marks.size()));
     }
 
     private int markX(int i) {
@@ -405,9 +467,10 @@ public class CompassScreen extends Screen {
     }
 
     private int bookmarkAt(double mx, double my) {
-        for (int i = tabs.size() - 1; i >= 0; i--) {
+        for (int i = marks.size() - 1; i >= 0; i--) {
             int x = markX(i) - 1;
-            if (mx >= x && mx < x + markStep() && my >= by - Bookmark.REST - risen.getOrDefault(tabs.get(i).key(), 0f) && my < by) return i;
+            boolean has = tabs.contains(marks.get(i));
+            if (mx >= x && mx < x + markStep() && my >= by - (has ? Bookmark.REST + risen.getOrDefault(marks.get(i).key(), 0f) : 10) && my < (has ? by : by + 7)) return i;
         }
         return -1;
     }

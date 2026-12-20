@@ -1,0 +1,30 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "guidingwind:upgrade_enabled",
+      "feature": "nether"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "MMM",
+    "MLM",
+    "MMM"
+  ],
+  "key": {
+    "M": {
+      "item": "minecraft:blaze_rod"
+    },
+    "L": {
+      "item": "minecraft:leather"
+    }
+  },
+  "result": {
+    "id": "guidingwind:bookmark",
+    "count": 1,
+    "components": {
+      "guidingwind:chapter": "nether"
+    }
+  }
+}

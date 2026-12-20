@@ -1,0 +1,30 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "guidingwind:upgrade_enabled",
+      "feature": "bestiary"
+    }
+  ],
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "MMM",
+    "MLM",
+    "MMM"
+  ],
+  "key": {
+    "M": {
+      "item": "minecraft:rotten_flesh"
+    },
+    "L": {
+      "item": "minecraft:leather"
+    }
+  },
+  "result": {
+    "id": "guidingwind:bookmark",
+    "count": 1,
+    "components": {
+      "guidingwind:chapter": "bestiary"
+    }
+  }
+}

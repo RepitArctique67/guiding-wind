@@ -1,17 +1,13 @@
 package com.repit.guidingwind.compat.jei;
 
 import com.repit.guidingwind.GuidingWind;
-import com.repit.guidingwind.item.CompassCrafting;
 import com.repit.guidingwind.item.CompassUpgradeRecipe;
 import com.repit.guidingwind.registry.ModRegistry;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.RecipeTypes;
-import mezz.jei.api.recipe.vanilla.IJeiAnvilRecipe;
 import mezz.jei.api.registration.IRecipeRegistration;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.NonNullList;
@@ -25,9 +21,8 @@ import net.minecraft.world.item.crafting.ShapedRecipe;
 import net.minecraft.world.item.crafting.ShapedRecipePattern;
 
 /**
- * Optional JEI compat, loaded by JEI only (never touched without it). Shows the compass upgrades that JEI cannot read by itself:
- * the crafting-table rings (custom recipe type, read from the loaded recipes, so data packs and the config are followed)
- * and the anvil upgrades (CompassCrafting.ANVIL_UPGRADES).
+ * Optional JEI compat, loaded by JEI only (never touched without it): tells the bookmarks apart, and shows the recipes around the
+ * compass that a pack may add (custom recipe type, read from the loaded recipes, so data packs and the config are followed).
  */
 @JeiPlugin
 public final class JeiCompat implements IModPlugin {
@@ -36,6 +31,12 @@ public final class JeiCompat implements IModPlugin {
     @Override
     public ResourceLocation getPluginUid() {
         return UID;
+    }
+
+    /** Each bookmark is a thing of its own, with its own recipe. */
+    @Override
+    public void registerItemSubtypes(mezz.jei.api.registration.ISubtypeRegistration registration) {
+        registration.registerSubtypeInterpreter(ModRegistry.BOOKMARK.get(), (stack, context) -> stack.getOrDefault(ModRegistry.CHAPTER.get(), ""));
     }
 
     @Override
@@ -57,15 +58,6 @@ public final class JeiCompat implements IModPlugin {
         }
         registration.addRecipes(RecipeTypes.CRAFTING, rings);
 
-        // Anvil: the compass on the left, the material on the right.
-        List<IJeiAnvilRecipe> anvil = new ArrayList<>();
-        var factory = registration.getVanillaRecipeFactory();
-        for (CompassCrafting.AnvilUpgrade u : CompassCrafting.ANVIL_UPGRADES) {
-            if (!u.active()) continue;
-            anvil.add(factory.createAnvilRecipe(compass, Arrays.asList(u.material().getItems()), List.of(u.result(compass)),
-                    ResourceLocation.fromNamespaceAndPath(GuidingWind.MODID, "anvil/" + u.feature().name().toLowerCase(Locale.ROOT))));
-        }
-        registration.addRecipes(RecipeTypes.ANVIL, anvil);
-        GuidingWind.LOGGER.info("JEI: {} compass ring recipe(s), {} anvil upgrade(s) shown", rings.size(), anvil.size());
+        GuidingWind.LOGGER.info("JEI: {} compass ring recipe(s) shown", rings.size());
     }
 }

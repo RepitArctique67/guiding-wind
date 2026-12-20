@@ -1,6 +1,7 @@
 package com.repit.guidingwind.test;
 
 import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.item.CompassFeature;
 import com.repit.guidingwind.search.TargetCatalog;
 import com.repit.guidingwind.target.CompassTarget;
 import net.minecraft.gametest.framework.GameTest;
@@ -56,6 +57,51 @@ public final class GroupMembersTest {
         helper.assertTrue("Orion".equals(com.repit.guidingwind.guide.Astronomy.take(compass, "Orion")), "the named one first, when asked");
         helper.assertTrue("".equals(com.repit.guidingwind.guide.Astronomy.take(compass, "Orion")) && "".equals(com.repit.guidingwind.guide.Astronomy.take(compass, "")), "then the two old ones");
         helper.assertTrue(com.repit.guidingwind.guide.Astronomy.take(compass, "") == null, "then none");
+        helper.succeed();
+    }
+
+    /** A compass from before the bookmarks keeps all it opened; a new one starts with the first chapters only. */
+    @GameTest(template = "empty")
+    public static void oldCompassesKeepTheirChapters(GameTestHelper helper) {
+        var reg = com.repit.guidingwind.registry.ModRegistry.UPGRADES.get();
+        var free = java.util.EnumSet.of(CompassFeature.GROUPS, CompassFeature.ATLAS, CompassFeature.DIVINATION, CompassFeature.AIRCRAFT);
+        for (int bits = 0; bits < 16; bits++) { // every compass that could exist: the four upgrades, in any mix
+            var old = new net.minecraft.world.item.ItemStack(com.repit.guidingwind.registry.ModRegistry.GUIDING_COMPASS.get());
+            if (bits > 0) old.set(reg, bits);
+            var saved = net.minecraft.world.item.ItemStack.parse(helper.getLevel().registryAccess(), old.save(helper.getLevel().registryAccess())).orElseThrow();
+            for (CompassFeature f : CompassFeature.values()) {
+                boolean had = f.ordinal() < 4 ? (bits >> f.ordinal() & 1) != 0 : free.contains(f);
+                helper.assertTrue(CompassFeature.has(saved, f) == had, "old compass " + bits + ": " + f);
+            }
+            CompassFeature.add(saved, CompassFeature.NETHER); // a bookmark added later takes nothing away
+            for (CompassFeature f : free) helper.assertTrue(CompassFeature.has(saved, f), "lost after a bookmark: " + f);
+        }
+        var recipes = helper.getLevel().getRecipeManager();
+        var made = recipes.byKey(GuidingWind.id("guiding_compass")).orElseThrow().value().getResultItem(helper.getLevel().registryAccess());
+        for (CompassFeature f : CompassFeature.values()) helper.assertFalse(CompassFeature.has(made, f), "a new compass has " + f);
+        helper.succeed();
+    }
+
+    /** Every bookmark that can be used here has a recipe, and the chests give them. */
+    @GameTest(template = "empty")
+    public static void bookmarksCanBeHad(GameTestHelper helper) {
+        var level = helper.getLevel();
+        for (CompassFeature f : CompassFeature.values()) {
+            boolean made = level.getRecipeManager().getAllRecipesFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING).stream()
+                    .anyMatch(h -> com.repit.guidingwind.item.BookmarkItem.chapter(h.value().getResultItem(level.registryAccess())) == f);
+            helper.assertTrue(made == f.offered(), f + ": recipe " + made + ", offered " + f.offered());
+        }
+        var params = new net.minecraft.world.level.storage.loot.LootParams.Builder(level).withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.ORIGIN, net.minecraft.world.phys.Vec3.ZERO)
+                .create(net.minecraft.world.level.storage.loot.parameters.LootContextParamSets.CHEST);
+        var seen = java.util.EnumSet.noneOf(CompassFeature.class);
+        for (String chest : new String[]{"chests/simple_dungeon", "chests/nether_bridge", "chests/ancient_city"}) {
+            var table = level.getServer().reloadableRegistries().getLootTable(net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE, net.minecraft.resources.ResourceLocation.withDefaultNamespace(chest)));
+            for (int i = 0; i < 400; i++) for (var s : table.getRandomItems(params)) if (s.is(com.repit.guidingwind.registry.ModRegistry.BOOKMARK.get())) {
+                helper.assertTrue(com.repit.guidingwind.item.BookmarkItem.chapter(s) != null, "blank bookmark in " + chest);
+                seen.add(com.repit.guidingwind.item.BookmarkItem.chapter(s));
+            }
+        }
+        for (CompassFeature f : CompassFeature.values()) helper.assertTrue(seen.contains(f) == f.offered(), f + " in chests: " + seen.contains(f) + ", offered " + f.offered());
         helper.succeed();
     }
 }
