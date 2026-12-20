@@ -100,6 +100,11 @@ public final class GuidePath {
         if (s == null) { done = true; return; }
         if (s.swim) aimed = 3;
         s.guess = guess(s);
+        startX = s.x;
+        startZ = s.z;
+        double lx = goal.getX() - s.x, lz = goal.getZ() - s.z, l = Math.max(1, Math.sqrt(lx * lx + lz * lz));
+        lineX = lx / l;
+        lineZ = lz / l;
         best = s;
         open.add(new Turn(s, s.guess));
     }
@@ -192,11 +197,19 @@ public final class GuidePath {
         double rise = to.floor - n.floor;
         if (rise > CLIMB) return;
         if (rise < 0.0 && !body(to.x, n.y + 1, to.z)) return;
-        // A corner is cut only over open, even ground on both sides.
-        if (diagonal && (Math.abs(rise) > 0.6 || !flat(n.x + dx, n.y, n.z, n.floor) || !flat(n.x, n.y, n.z + dz, n.floor))) return;
+        // A corner is cut over even ground, or going up or down a slope with room on both sides: otherwise hills are crossed at right angles.
+        if (diagonal && (Math.abs(rise) > 0.6 ? !side(n.x + dx, n.z, n, to) || !side(n.x, n.z + dz, n, to) : !flat(n.x + dx, n.y, n.z, n.floor) || !flat(n.x, n.y, n.z + dz, n.floor))) return;
         double step = diagonal ? 1.414 : 1;
-        double cost = n.cost + step * (to.swim ? 2.5 : 1) + (rise > 0.6 ? 2.0 : 0) + (rise < -1.1 ? 1.0 - rise * 0.5 : 0) + near(to);
+        double cost = n.cost + step * (to.swim ? 2.5 : 1) + (rise > 0.6 ? 0.8 : 0) + (rise < -1.1 ? 1.0 - rise * 0.5 : 0) + near(to) + step * aside(to);
         reach(n, to, cost);
+    }
+
+    private double startX, startZ, lineX, lineZ;
+
+    /** A few blocks to the side are free, as one walks; further out every step costs a little more, so that a hill is not gone all the way round. */
+    private double aside(Node n) {
+        double d = Math.abs((n.x - startX) * lineZ - (n.z - startZ) * lineX);
+        return Math.min(0.6, Math.max(0, d - 3) * 0.03);
     }
 
     private void reach(Node n, Node to, double cost) {
@@ -207,6 +220,14 @@ public final class GuidePath {
             to.guess = guess(to);
             open.add(new Turn(to, to.cost + to.guess));
         }
+    }
+
+    /** Beside a diagonal step on a slope: room for the body at the higher of both heights, and ground not far under it. */
+    private boolean side(int x, int z, Node a, Node b) {
+        int high = Math.max(a.y, b.y), low = Math.min(a.y, b.y);
+        if (!body(x, high, z) || !body(x, high + 1, z)) return false;
+        for (int y = high; y >= low - 1; y--) if (node(x, y, z) != null) return true;
+        return false;
     }
 
     private boolean flat(int x, int y, int z, double floor) {

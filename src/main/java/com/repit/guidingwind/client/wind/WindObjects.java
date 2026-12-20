@@ -93,7 +93,7 @@ public final class WindObjects {
     }
 
     /** The imported models: Blockbench's, and those of GeckoLib that have their texture. */
-    static List<String> models() {
+    public static List<String> models() {
         List<String> out = new ArrayList<>();
         Minecraft.getInstance().getResourceManager().listResources("models/guidingwind", p -> p.getPath().endsWith(".json")).keySet().forEach(f ->
                 out.add("model:" + f.getNamespace() + ":" + f.getPath().substring("models/".length(), f.getPath().length() - 5)));

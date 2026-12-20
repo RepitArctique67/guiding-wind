@@ -11,6 +11,10 @@ public final class ClientHooks {
         Minecraft.getInstance().setScreen(new com.repit.guidingwind.client.screen.CompassScreen(payload.entries(), payload.missions(), payload.progress(), payload.divination(), payload.atlas(), payload.extra()));
     }
 
+    public static void onPlaces(com.repit.guidingwind.network.DimensionPlacesPayload p) {
+        if (Minecraft.getInstance().screen instanceof com.repit.guidingwind.client.screen.CompassScreen book) book.places(p.dimension(), p.places());
+    }
+
     public static void onGuide(GuidePayload payload) {
         switch (payload.action()) {
             case START -> { GuideDef.imposed = payload.who().isEmpty() ? null : payload.who(); WindGuide.dark = payload.dark(); WindGuide.start(payload.pos(), payload.tracks()); }

@@ -85,6 +85,7 @@ public final class WindGuide {
         }
         target = GlobalPos.of(mc.player.level().dimension(), mc.player.blockPosition());
         exitMode = true;
+        leadingTo = "";
         GuideDef.imposed = null;
         dark = false;
         tracks = false;
@@ -99,16 +100,40 @@ public final class WindGuide {
         return exitMode ? null : target;
     }
 
+    /** The name of where one is led: what was chosen in the book, if the journey comes from there. */
+    private static String expected = "", leadingTo = "";
+    private static long expectedAt;
+
+    public static void expect(String name) {
+        expected = name;
+        expectedAt = System.currentTimeMillis();
+    }
+
+    public static String leadingTo() {
+        return leadingTo;
+    }
+
+    /** The player ends the journey. */
+    public static void end() {
+        boolean local = exitMode;
+        stop();
+        if (!local) net.neoforged.neoforge.network.PacketDistributor.sendToServer(com.repit.guidingwind.network.StopGuidePayload.INSTANCE);
+    }
+
     static void start(GlobalPos pos, boolean footprints) {
+        leadingTo = System.currentTimeMillis() - expectedAt < 120_000 ? expected : ""; // a search may take a while
+        expected = "";
         entrance = null;
         exitMode = false;
         target = pos;
+        MobGuide.present();
         tracks = footprints;
         FootprintTrail.reset();
         if (!footprints) playGust(); // the wind rises when a target is found (free); a track starts silently
     }
 
     static void stop() {
+        MobGuide.present();
         GuideDef.imposed = null; // chosen for that journey only
         entrance = null;
         exitMode = false;
@@ -118,6 +143,7 @@ public final class WindGuide {
     }
 
     static void arrived(GlobalPos pos) {
+        MobGuide.present();
         entrance = null;
         exitMode = false;
         target = null;
@@ -133,6 +159,7 @@ public final class WindGuide {
     }
 
     static void reset() {
+        MobGuide.present();
         MobGuide.forget();
         GuideDef.imposed = null;
         FireflyLights.forget();
@@ -172,10 +199,14 @@ public final class WindGuide {
     /** Asks the server for a gust: it costs XP, so the server decides (it answers with a GUST guide action). */
     static void requestGust() {
         Minecraft mc = Minecraft.getInstance();
+        if (MobGuide.leads() && !tracks && target != null && gustCooldown <= 0 && mc.player != null && holdsCompass(mc.player)) { // a creature leads: sent away, then called back, free
+            gustCooldown = 12;
+            MobGuide.call(mc.player);
+            return;
+        }
         if (!com.repit.guidingwind.config.CommonConfig.GUSTS.get()) return;
         if (target == null || gustCooldown > 0 || mc.player == null || !holdsCompass(mc.player)) return;
         if (exitMode) { gustCooldown = 30; playGust(); return; } // cave exit: local and free
-        if (MobGuide.leads()) { gustCooldown = 30; MobGuide.recall(); return; } // a creature leads: called back ahead, free
         if (tracks) { gustCooldown = 30; FootprintTrail.reset(); return; } // a track: a fresh walk from here, free
         gustCooldown = 30;
         net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.repit.guidingwind.network.GustPayload());
@@ -191,11 +222,22 @@ public final class WindGuide {
         }
     }
 
+    private static String steady = "outdoor";
+    private static int other;
+
+    /** The kind of place where the player has been for two seconds: the guide does not change under each tree. */
+    static String steadyPlace() {
+        return steady;
+    }
+
     static void tick() {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         ClientLevel level = mc.level;
         if (player == null || level == null || mc.isPaused()) return;
+        String here = placeNow(level, player);
+        if (here.equals(steady)) other = 0;
+        else if (++other >= 40) { steady = here; other = 0; }
         if (Perf.ON) Perf.tick();
         HuntReveal.tick(level);
         FireflyLights.tick(level, player); // the fireflies light the cave around them
@@ -263,7 +305,7 @@ public final class WindGuide {
             gustTicks = 0;
             BlockPos cave = WindField.underground() && !WindField.water() ? WindField.pathEnd() : null; // in a cave: the end of the path found through the air
             if (cave != null) MobGuide.lead(level, player, cave, true);
-            else if (!exitMode) MobGuide.lead(level, player, aim, h < 40);
+            else MobGuide.lead(level, player, aim, h < 40);
             return;
         }
 

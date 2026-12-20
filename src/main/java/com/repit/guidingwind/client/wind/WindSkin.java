@@ -21,7 +21,7 @@ public final class WindSkin {
     }
 
     /** The wind behind a style, whatever its sprites. */
-    static String base(String style) {
+    public static String base(String style) {
         return style.equals("windy") ? "own" : style.equals("windy_fire") ? "own_fire" : style;
     }
 

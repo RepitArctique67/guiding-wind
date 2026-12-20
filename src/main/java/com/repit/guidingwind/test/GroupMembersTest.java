@@ -37,6 +37,54 @@ public final class GroupMembersTest {
         helper.succeed();
     }
 
+    /** Every dimension is on its page, and only says what it is once visited; its colour and its places are read from the game. */
+    @GameTest(template = "empty")
+    public static void dimensionsHaveTheirPage(GameTestHelper helper) {
+        var player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(helper.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Reader"));
+        var compass = new net.minecraft.world.item.ItemStack(com.repit.guidingwind.registry.ModRegistry.GUIDING_COMPASS.get());
+        CompassFeature.add(compass, CompassFeature.NETHER); // a compass that had the old Nether bookmark
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, compass);
+        var nether = net.minecraft.world.level.Level.NETHER.location();
+        helper.assertTrue(com.repit.guidingwind.search.Dimensions.places(player, nether).isEmpty(), "nothing is told before the first visit");
+        helper.assertTrue(com.repit.guidingwind.search.Dimensions.of(player).stream().noneMatch(d -> d.id().equals(nether)), "not even its name");
+        var l = player.getPersistentData().getList("guidingwind_visited", net.minecraft.nbt.Tag.TAG_STRING);
+        l.add(net.minecraft.nbt.StringTag.valueOf("biome:minecraft:nether_wastes")); // visited with an older version
+        player.getPersistentData().put("guidingwind_visited", l);
+        var d = com.repit.guidingwind.search.Dimensions.of(player).stream().filter(x -> x.id().equals(nether)).findFirst().orElse(null);
+        helper.assertTrue(d != null && d.is(com.repit.guidingwind.network.OpenCompassPayload.Dim.HOT) && d.structures() > 2 && d.color() != 0, "then it is: " + d);
+        helper.assertTrue(com.repit.guidingwind.search.Dimensions.places(player, nether).size() == d.structures() + d.biomes(), "with all its places");
+        helper.succeed();
+    }
+
+    /** The Wind Lasso takes a weakened creature only, and its note gives a guide once; bosses never. */
+    @GameTest(template = "empty")
+    public static void captureMakesAGuide(GameTestHelper helper) {
+        var player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(helper.getLevel(), new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Hunter"));
+        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, 1, 1, 1);
+        helper.assertTrue("message.guidingwind.capture.healthy".equals(com.repit.guidingwind.item.WindLassoItem.why(player, pig)), "a healthy pig resists");
+        pig.setHealth(pig.getMaxHealth() * 0.08f);
+        helper.assertTrue(com.repit.guidingwind.item.WindLassoItem.why(player, pig) == null, "a weakened one can be taken");
+        helper.assertFalse(com.repit.guidingwind.item.WindLassoItem.allowed(net.minecraft.world.entity.EntityType.WITHER), "never a boss");
+        var lasso = new net.minecraft.world.item.ItemStack(com.repit.guidingwind.registry.ModRegistry.WIND_LASSO.get(), 2);
+        var note = com.repit.guidingwind.item.WindLassoItem.capture(player, pig, lasso);
+        helper.assertTrue(pig.isRemoved() && lasso.getCount() == 1, "the pig is gone, one lasso used");
+        var c = note.get(com.repit.guidingwind.registry.ModRegistry.CAPTURED.get());
+        helper.assertTrue(c != null && c.entity().equals("minecraft:pig") && !c.look().contains("Pos"), "the note holds the pig, not where it was: " + c);
+        String key = com.repit.guidingwind.guide.Guides.give(player, c.entity(), c.name(), c.look());
+        helper.assertTrue(com.repit.guidingwind.guide.Guides.owned(player).equals(java.util.List.of("minecraft:pig")), "its poster is on the board: " + com.repit.guidingwind.guide.Guides.owned(player));
+        var story = new net.minecraft.nbt.CompoundTag();
+        story.putString("name", "Rosie");
+        story.putString("lore", "Found by the river.");
+        com.repit.guidingwind.guide.Guides.act(player, "edit", key, story);
+        com.repit.guidingwind.guide.Guides.act(player, "pack", key, new net.minecraft.nbt.CompoundTag());
+        helper.assertTrue(com.repit.guidingwind.guide.Guides.owned(player).isEmpty(), "packaged: off the board");
+        net.minecraft.world.item.ItemStack box = net.minecraft.world.item.ItemStack.EMPTY;
+        for (var st : player.getInventory().items) if (st.is(com.repit.guidingwind.registry.ModRegistry.CAPTURED_GUIDE.get())) box = st;
+        var packed = box.get(com.repit.guidingwind.registry.ModRegistry.CAPTURED.get());
+        helper.assertTrue(packed != null && packed.poster().getString("lore").equals("Found by the river.") && packed.poster().getString("name").equals("Rosie"), "the package keeps its name and story: " + packed);
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void groupsHaveMembers(GameTestHelper helper) {
         var level = helper.getLevel();

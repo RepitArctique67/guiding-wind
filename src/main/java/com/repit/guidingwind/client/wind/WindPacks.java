@@ -146,7 +146,7 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
     }
 
     /** Every mix, the player's first, then those of packs. */
-    static java.util.List<String> customs() {
+    public static java.util.List<String> customs() {
         java.util.List<String> out = new java.util.ArrayList<>(OVERRIDES.keySet().stream().filter(WindPacks::custom).sorted(java.util.Comparator.comparingInt(String::length).thenComparing(s -> s)).toList());
         for (var d : byStyle.values()) // one exported from here is not shown twice
             if (custom(d.style()) && !out.contains(d.style()) && out.stream().map(WindPacks::of).noneMatch(o -> o.name().equals(d.name()) && o.particles().equals(d.particles()))) out.add(d.style());
@@ -154,7 +154,7 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
     }
 
     /** A new, empty mix. */
-    static String newCustom() {
+    public static String newCustom() {
         String s = "custom";
         for (int n = 2; OVERRIDES.containsKey(s) || byStyle.containsKey(s); n++) s = "custom_" + n;
         OVERRIDES.put(s, WindDef.neutral(s));
@@ -162,7 +162,7 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
     }
 
     /** A creature that leads does this better: only shown to whoever already uses it. */
-    static boolean former(String style) {
+    public static boolean former(String style) {
         return style.equals("ally") && !CHOICE.containsValue("ally") && !OVERRIDES.containsKey("ally");
     }
 
@@ -172,13 +172,18 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
     }
 
     /** Deletes a mix; the places that used it go back to automatic. */
+    /** Throws away a mix of the player's (from the book). */
+    public static void forget(String style) {
+        if (mine(style)) delete(style);
+    }
+
     static void delete(String style) {
         OVERRIDES.remove(style);
         CHOICE.values().removeIf(style::equals);
     }
 
     /** What to call a wind: a mix has the name its maker gave it. */
-    static net.minecraft.network.chat.Component name(String style) {
+    public static net.minecraft.network.chat.Component name(String style) {
         if (!custom(style)) return net.minecraft.network.chat.Component.translatable("guidingwind.wind." + style);
         String n = of(style).name();
         if (!n.isBlank() && !n.equals(style)) return net.minecraft.network.chat.Component.literal(n);

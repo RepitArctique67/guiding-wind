@@ -70,6 +70,15 @@ public final class GeckoWinds {
         draw(id, w, pose, buffers, light, partialTick);
     }
 
+    /** The model can be drawn but nothing makes it walk. */
+    public static boolean still(String id) {
+        if (!has(id)) return false;
+        Wind w = GUIDES.computeIfAbsent(id, Wind::of);
+        if (w == null) return false;
+        var baked = GeckoLibCache.getBakedAnimations().get(w.animations());
+        return baked == null || baked.animations().isEmpty();
+    }
+
     /** Draws the model with its feet at the pose's origin. A model that fails is dropped until the next reload. */
     public static void render(String id, PoseStack pose, MultiBufferSource buffers, int light, float partialTick) {
         Wind w = WINDS.get(id);
@@ -135,9 +144,27 @@ public final class GeckoWinds {
             return path == null ? null : new Wind(path, at < 0 ? null : id.substring(at + 1));
         }
 
+        private @Nullable ResourceLocation file;
+
+        /** Its animation file: the one of the same name, else one whose name holds the model's (or the other way round) in the same pack. */
+        ResourceLocation animations() {
+            if (file != null) return file;
+            var all = GeckoLibCache.getBakedAnimations();
+            file = animations;
+            if (all.containsKey(animations)) return file;
+            String mine = plain(geo);
+            for (ResourceLocation a : all.keySet()) if (a.getNamespace().equals(geo.getNamespace()) && (plain(a).contains(mine) || mine.contains(plain(a)))) file = a;
+            return file;
+        }
+
+        private static String plain(ResourceLocation l) {
+            String p = l.getPath();
+            return p.substring(p.lastIndexOf('/') + 1).replaceAll("\\.(geo|animation)?\\.?json$", "").replaceAll("[._-]?(animations?|anims?|geo|model)$", "");
+        }
+
         /** The animation to loop, or null (no file, or not that name): the model then stands still. */
         private @Nullable String pick() {
-            var baked = GeckoLibCache.getBakedAnimations().get(animations);
+            var baked = GeckoLibCache.getBakedAnimations().get(animations());
             if (baked == null || baked.animations().isEmpty()) return null;
             if (motion != null && animation == null) return found.computeIfAbsent(motion, m -> find(baked.animations(), m));
             if (animation != null) return baked.animations().containsKey(animation) ? animation : null;
@@ -183,7 +210,7 @@ public final class GeckoWinds {
 
         @Override
         public ResourceLocation getAnimationResource(Wind w) {
-            return w.animations;
+            return w.animations();
         }
     }
 

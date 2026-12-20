@@ -45,6 +45,16 @@ public final class GuidingWindCommand {
                                 .then(Commands.literal("pos")
                                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                                 .executes(GuidingWindCommand::guidePos)))))
+                .then(Commands.literal("guides")
+                        .then(Commands.literal("give").then(Commands.argument("players", EntityArgument.players()).then(Commands.argument("guide", net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                                .executes(c -> guides(c, true)))))
+                        .then(Commands.literal("take").then(Commands.argument("players", EntityArgument.players()).then(Commands.argument("guide", net.minecraft.commands.arguments.ResourceLocationArgument.id())
+                                .executes(c -> guides(c, false)))))
+                        .then(Commands.literal("list").then(Commands.argument("players", EntityArgument.players()).executes(c -> {
+                            for (ServerPlayer p : EntityArgument.getPlayers(c, "players"))
+                                c.getSource().sendSystemMessage(Component.translatable("message.guidingwind.guides.list", p.getDisplayName(), String.join(", ", com.repit.guidingwind.guide.Guides.owned(p))));
+                            return 1;
+                        }))))
                 .then(Commands.literal("prices")
                         .executes(c -> prices(c.getSource(), ""))
                         .then(Commands.argument("filter", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
@@ -56,6 +66,16 @@ public final class GuidingWindCommand {
                                     players.forEach(GuidingWindApi::stop);
                                     return players.size();
                                 }))));
+    }
+
+    /** Gives or takes a guide. */
+    private static int guides(com.mojang.brigadier.context.CommandContext<CommandSourceStack> c, boolean give) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        String guide = net.minecraft.commands.arguments.ResourceLocationArgument.getId(c, "guide").toString();
+        int n = 0;
+        for (ServerPlayer p : EntityArgument.getPlayers(c, "players")) if (give ? GuidingWindApi.giveGuide(p, guide) : GuidingWindApi.takeGuide(p, guide)) n++;
+        int done = n;
+        c.getSource().sendSuccess(() -> Component.translatable(give ? "message.guidingwind.guides.given" : "message.guidingwind.guides.taken", guide, done), true);
+        return n;
     }
 
     /** Lists hunting-board prices (structures, or "biomes"), with how they were computed. */

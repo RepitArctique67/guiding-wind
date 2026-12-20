@@ -21,7 +21,11 @@ final class AstronomyPage extends SplitPage {
     /** The middle of the view on the map of the sky (turns around the axis, then along it), and pixels per radian. */
     private static double skyX = 0.6, skyY, skyZoom = 80;
     private List<com.repit.guidingwind.client.Sky.Star> stars;
-    private List<com.repit.guidingwind.client.Sky.Figure> figures;
+    private List<com.repit.guidingwind.client.Sky.Figure> figures = List.of();
+    /** The constellation clicked in the sky, and the name being written for it (null: none). */
+    private com.repit.guidingwind.client.Sky.Figure picked, near;
+    private String draft;
+    private static final String[] PEN = {".....##", "....###", "...###.", "..###..", ".###...", "##.....", "#......"}, SHARE = {"...#...", "..###..", ".#.#.#.", "...#...", "#..#..#", "#.....#", "#######"};
 
     AstronomyPage(CompassScreen book, Category chapter) {
         super(book, chapter);
@@ -46,12 +50,17 @@ final class AstronomyPage extends SplitPage {
     void opened() {
         super.opened();
         stars = null; // drawn since, maybe
+        picked = null;
+        draft = null;
     }
 
     private void read() {
         if (stars != null) return;
         stars = com.repit.guidingwind.client.Sky.stars();
         figures = com.repit.guidingwind.client.Sky.figures();
+        if (picked != null || draft != null) return;
+        for (var f : figures) if (f.name().isEmpty()) picked = f; // just drawn: here it can be named
+        if (picked != null) look(picked);
     }
 
     private static double across(float y, float z) {
@@ -68,11 +77,16 @@ final class AstronomyPage extends SplitPage {
         if (chosen == null) return;
         read();
         for (var f : figures) if (f.name().equals(chosen.missionKey()) && !f.name().isEmpty()) {
-            float x = 0, y = 0, z = 0;
-            for (float[] l : f.lines()) { x += l[0] + l[3]; y += l[1] + l[4]; z += l[2] + l[5]; }
-            skyX = across(y, z);
-            skyY = along(x, y, z);
+            look(f);
+            picked = null;
         }
+    }
+
+    private void look(com.repit.guidingwind.client.Sky.Figure f) {
+        float x = 0, y = 0, z = 0;
+        for (float[] l : f.lines()) { x += l[0] + l[3]; y += l[1] + l[4]; z += l[2] + l[5]; }
+        skyX = across(y, z);
+        skyY = along(x, y, z);
     }
 
     @Override
@@ -100,7 +114,7 @@ final class AstronomyPage extends SplitPage {
         }
         com.repit.guidingwind.client.Sky.Figure over = null;
         for (var f : figures) {
-            boolean on = chosen != null && !f.name().isEmpty() && f.name().equals(chosen.missionKey()), near = false;
+            boolean on = f == picked || picked == null && chosen != null && !f.name().isEmpty() && f.name().equals(chosen.missionKey()), touched = false;
             int sx = 0, sy = 0;
             for (float[] l : f.lines()) {
                 int x0 = px(across(l[1], l[2]), cx), y0 = cy - (int) Math.round((along(l[0], l[1], l[2]) - skyY) * skyZoom);
@@ -112,20 +126,78 @@ final class AstronomyPage extends SplitPage {
                     int x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
                     if (x < rx || x > rx + RW || y < top || y > bottom) continue;
                     g.fill(x, y, x + 1, y + 1, on ? 0xFFFFE9A8 : 0xB0C9BFA4);
-                    if (Math.abs(x - mouseX) < 4 && Math.abs(y - mouseY) < 4) near = true;
+                    if (Math.abs(x - mouseX) < 4 && Math.abs(y - mouseY) < 4) touched = true;
                 }
                 for (int[] e : new int[][]{{x0, y0}, {x1, y1}}) g.fill(e[0] - 1, e[1] - 1, e[0] + 2, e[1] + 2, on ? 0xFFFFF6D8 : 0xFFDCD2B4);
                 sx += x0 + x1;
                 sy = Math.max(sy, Math.max(y0, y1));
             }
-            if (near && inView(mouseX, mouseY)) over = f;
-            if (on) { // its name under it
+            if (touched && inView(mouseX, mouseY)) over = f;
+            if (on && f != picked) { // its name under it
                 Component name = named(f.name());
                 g.drawString(font, name, sx / (2 * f.lines().size()) - font.width(name) / 2, sy + 5, 0xFFFFE9A8, false);
             }
         }
         g.disableScissor();
-        if (over != null) book.tooltip(List.of(over.name().isEmpty() ? Component.translatable("screen.guidingwind.astronomy.unnamed") : Component.literal(over.name())));
+        near = over;
+        if (picked != null) drawPicked(g, mouseX, mouseY);
+        if (over != null && over != picked) book.tooltip(List.of(over.name().isEmpty() ? Component.translatable("screen.guidingwind.astronomy.unnamed") : Component.literal(over.name())));
+    }
+
+    /** Its name, or the one being written, and two small buttons. */
+    private void drawPicked(GuiGraphics g, int mouseX, int mouseY) {
+        int y = bottom - 20, x = rx + 4;
+        band(g, x, y, rx + RW - 4, y + 16);
+        boolean blink = System.currentTimeMillis() / 400 % 2 == 0;
+        String text = draft != null ? draft : picked.name().isEmpty() ? Component.translatable("screen.guidingwind.astronomy.unnamed").getString()
+                : picked.name() + ", " + Component.translatable("screen.guidingwind.astronomy.stars", picked.stars()).getString();
+        if (draft != null) g.drawString(font, font.plainSubstrByWidth(text, 84, true) + (blink ? "_" : ""), x + 4, y + 4, GOLD, false);
+        else slide(g, text, x + 4, y + 4, 80, CREAM, true);
+        Leading.small(this, g, x + 89, y + 1, PEN, draft == null ? "screen.guidingwind.astronomy.name" : "screen.guidingwind.astronomy.name.keep", mouseX, mouseY, this::write);
+        Leading.small(this, g, x + 105, y + 1, SHARE, "screen.guidingwind.astronomy.share", mouseX, mouseY, () -> com.repit.guidingwind.client.Sky.share(picked));
+    }
+
+    /** Begins to write its name, or keeps the one written. */
+    private void write() {
+        if (draft == null) { draft = picked.name(); return; }
+        String name = draft.trim();
+        draft = null;
+        if (name.isEmpty() || !com.repit.guidingwind.client.Sky.name(picked, name)) return;
+        Object own = picked.own();
+        stars = null;
+        read();
+        for (var f : figures) if (f.own() == own) picked = f;
+    }
+
+    @Override
+    boolean writing() {
+        return draft != null;
+    }
+
+    @Override
+    void typed(char c) {
+        if (net.minecraft.util.StringUtil.isAllowedChatCharacter(c) && draft.length() < 32) draft += c;
+    }
+
+    @Override
+    boolean key(int key) {
+        if (draft == null) return super.key(key);
+        switch (key) {
+            case org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE -> { if (!draft.isEmpty()) draft = draft.substring(0, draft.length() - 1); }
+            case org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER -> write();
+            case org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE -> draft = null;
+            default -> { }
+        }
+        return true;
+    }
+
+    /** A constellation is clicked in the sky; a click beside lets it go. */
+    @Override
+    boolean clicked(double mx, double my, int button) {
+        if (button != 0 || !inView(mx, my)) return super.clicked(mx, my, button);
+        if (near != picked) draft = null;
+        picked = near;
+        return true;
     }
 
     /** Where a turn of the sky falls on the page: the map goes all the way round. */

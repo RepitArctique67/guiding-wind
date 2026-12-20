@@ -66,6 +66,9 @@ public final class MobGuide {
     /** How much it is gaining or losing speed, itself gradual. */
     private static double rise;
     private static boolean onGround, swimming;
+    /** Under the surface with a diving player; how much it rose this tick (its body leans that way). */
+    private static boolean deep;
+    private static double climb;
     /** Ticks since the player last saw it. */
     private static int unseen;
     private static int driven, waiting, left, stuck, glance, greet, cooldown, farewell, still;
@@ -78,9 +81,9 @@ public final class MobGuide {
         return GuideDef.of(GuideDef.chosen()) != null;
     }
 
-    /** It is the one showing the way: always, once chosen; only divination keeps its own black wind. */
+    /** It is the one showing the way, once chosen; only divination keeps its black wind, and the way out of a cave its fireflies. */
     public static boolean leads() {
-        return on() && !WindGuide.dark;
+        return on() && !WindGuide.dark && !WindGuide.exitMode();
     }
 
     static boolean failed(String subject) {
@@ -117,6 +120,7 @@ public final class MobGuide {
         driven = farewell = unseen = 0;
         DEAD.clear();
         across = cutBack = false;
+        floatFrom = floatEnd = null;
         landing = null;
         lastAim = BlockPos.ZERO;
         bestLeft = Double.MAX_VALUE;
@@ -124,9 +128,23 @@ public final class MobGuide {
         looked = -1;
     }
 
-    /** Called back to the player's side (a gust, with the wind). */
-    static void recall() {
-        if (mob != null && shown > 0) vanish();
+    /** Sent away for a while by the player: the journey goes on, and it waits for the next call. */
+    private static boolean away;
+
+    /** The compass is clicked: it shrinks and goes; clicked again, it is back at the player's side. */
+    public static void call(LocalPlayer player) {
+        away = !away;
+        if (away && mob != null && shown > 0) vanish();
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable(away ? "message.guidingwind.guide_away" : "message.guidingwind.guide_back"), true);
+    }
+
+    public static boolean away() {
+        return away;
+    }
+
+    /** A journey begins or ends: it is there for the next one. */
+    static void present() {
+        away = false;
     }
 
     /** The journey is over: it stops, looks at the player, then fades. */
@@ -136,11 +154,17 @@ public final class MobGuide {
 
     /** This tick, lead toward {@code aim} ({@code exact}: that very place; else a direction, whatever the height). */
     static void lead(ClientLevel level, LocalPlayer player, BlockPos aim, boolean exact) {
+        if (away) return;
         driven = 2;
         farewell = 0;
         if (aim.getY() == 0) exact = false; // a place whose height is not known
         GuideDef d = GuideDef.of(GuideDef.chosen());
         if (d == null) return;
+        if (world == level && mob != null && shown > 0 && !GuideDef.chosen().equals(mobId)) { // another one takes over: this one goes first
+            if (!leaving) vanish();
+            driven = 0;
+            return;
+        }
         if (world != level || mob == null || !GuideDef.chosen().equals(mobId) || !d.usable().equals(shape)) {
             if (!create(level, d)) return;
         }
@@ -156,6 +180,7 @@ public final class MobGuide {
             wayEnds = false;
         }
         if (leaving && shown > 0) { driven = 0; return; }
+        if (floatEnd != null) return;
         leaving = false;
         boolean hidden = shown <= 0;
         double far = hidden ? 0 : mob.position().distanceTo(player.position());
@@ -169,7 +194,7 @@ public final class MobGuide {
             openAhead = way.isEmpty() || sees(level, player, pointAt(along + 1.5).add(0, mob.getEyeHeight(), 0));
         }
         // Really lost (too far, gone another way, long out of sight while walking): it appears again ahead of the player.
-        boolean lost = !hidden && (flat(mob.position(), player.position()) > Math.max(24, farthest() + 10) + pace * 40 || !way.isEmpty() && aside > farthest() + pace * 10 || unseen > 60 && still == 0);
+        boolean lost = !hidden && (flat(mob.position(), player.position()) > Math.max(24, farthest() + 10) + pace * 40 || Math.abs(mob.getY() - player.getY()) > 32 || !way.isEmpty() && aside > farthest() + pace * 10 || unseen > 60 && still == 0);
         left = lost ? left + 1 : 0;
         if (left > 30) { left = 0; vanish(); return; }
         if (hidden && landing != null) { // appears there
@@ -213,7 +238,7 @@ public final class MobGuide {
             wayEnds = false;
             cutBack = true;
         }
-        if (looked < 0 && (atEdge > (def.across() ? 45 : 160) || noGain > 500)) looked = 0;
+        if (looked < 0 && (atEdge > 45 || noGain > 300)) looked = 0;
         if (looked >= 0 && landing == null) {
             for (int tries = 0; tries < 3 && landing == null; tries++) {
                 var s = com.repit.guidingwind.guide.GuideRoute.beyond(level, (x, z) -> level.getChunkSource().hasChunk(x >> 4, z >> 4), can, mob.blockPosition(), lastAim, looked++);
@@ -224,9 +249,54 @@ public final class MobGuide {
                 bestLeft = Double.MAX_VALUE;
                 noGain = atEdge = effort = 0;
                 looked = -1;
-                vanish();
+                if (def.across() || landing.distanceTo(mob.position()) > 48) vanish(); // it appears there
+                else floatTo(level, landing);
             }
         }
+    }
+
+    /** No way on foot: it rises, floats over, and comes down on the other side. */
+    private static @Nullable Vec3 floatFrom, floatEnd;
+    private static double floated, floatTop;
+
+    private static void floatTo(ClientLevel level, Vec3 to) {
+        floatFrom = mob.position();
+        floatEnd = to;
+        floated = 0;
+        landing = null;
+        floatTop = Math.max(floatFrom.y, to.y) + 1; // above everything on its way
+        for (double f = 0; f <= 1; f += 0.04) {
+            Vec3 p = floatFrom.lerp(to, f);
+            floatTop = Math.max(floatTop, com.repit.guidingwind.guide.GuideRoute.top(level, Mth.floor(p.x), Mth.floor(p.z)) + 1.2);
+        }
+        clearWay();
+        search = null;
+    }
+
+    /** One tick of it: slowly at both ends, with a few motes of wind under it. */
+    private static void floating(ClientLevel level) {
+        Vec3 from = floatFrom, to = floatEnd;
+        double far = flat(from, to), climb = floatTop - from.y, down = floatTop - to.y;
+        floated = Math.min(1, floated + 0.22 / Math.max(6, far + climb + down));
+        double s = floated * floated * (3 - 2 * floated), up = climb / Math.max(1, far + climb + down), over = 1 - down / Math.max(1, far + climb + down);
+        double across = Mth.clamp((s - up) / Math.max(0.01, over - up), 0, 1), y = s < up ? from.y + climb * s / up : s > over ? floatTop - down * (s - over) / Math.max(0.01, 1 - over) : floatTop;
+        Vec3 p = new Vec3(from.x + (to.x - from.x) * across, y, from.z + (to.z - from.z) * across);
+        mob.setPos(p.x, p.y, p.z);
+        float yaw = yawTo(from, to);
+        mob.setYRot(Mth.rotLerp(0.15f, mob.getYRot(), yaw));
+        mob.yBodyRot = mob.yHeadRot = mob.getYRot();
+        if (mob.tickCount % 2 == 0) level.addParticle(net.minecraft.core.particles.ParticleTypes.CLOUD, p.x + (mob.getRandom().nextDouble() - 0.5) * mob.getBbWidth(), p.y, p.z + (mob.getRandom().nextDouble() - 0.5) * mob.getBbWidth(), 0, -0.04, 0);
+        if (floated < 1) return;
+        floatFrom = floatEnd = null;
+        speed = fall = 0;
+        onGround = true;
+        wayEnds = false;
+        across(); // it waits there for the player, who finds their own way
+    }
+
+    private static void across() {
+        across = true;
+        unseen = left = 0;
     }
 
     private static boolean cutBack, there;
@@ -247,6 +317,7 @@ public final class MobGuide {
     /** It fades where it is; once gone, it appears again ahead of the player. */
     private static void vanish() {
         leaving = true;
+        floatFrom = floatEnd = null;
         driven = 0;
     }
 
@@ -263,11 +334,26 @@ public final class MobGuide {
             broken("cannot be created", e);
             return false;
         }
+        var poster = GuideAccess.poster(mobId);
+        if (poster != null) look(mob, poster.look());
         mob.setSilent(true);
         mob.noPhysics = true; // pushes nobody
         lives = !model();
         world = level;
         return true;
+    }
+
+    /** A captured creature looks as it did: its colour, its variant, young or not. Its name is not shown above it. */
+    public static void look(LivingEntity mob, net.minecraft.nbt.CompoundTag look) {
+        if (look.isEmpty()) return;
+        try {
+            mob.load(look);
+        } catch (RuntimeException e) {
+            GuidingWind.LOGGER.debug("Guide look not applied: {}", e.toString());
+        }
+        mob.setCustomName(null);
+        mob.setPos(0, 0, 0);
+        mob.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
     }
 
     private static boolean model() {
@@ -286,12 +372,12 @@ public final class MobGuide {
         return shape.startsWith("gecko:") || shape.startsWith("model:");
     }
 
-    static boolean glides(GuideDef d, LivingEntity mob, String shape) {
+    public static boolean glides(GuideDef d, LivingEntity mob, String shape) {
         if (!d.moves().isEmpty() || model(shape)) return d.moves().contains("glide");
         return mob instanceof net.minecraft.world.entity.animal.FlyingAnimal || mob instanceof net.minecraft.world.entity.FlyingMob || mob.isNoGravity();
     }
 
-    static GuidePath.Can can(GuideDef d, LivingEntity mob, String shape) {
+    public static GuidePath.Can can(GuideDef d, LivingEntity mob, String shape) {
         boolean auto = d.moves().isEmpty(), own = auto && !model(shape);
         return new GuidePath.Can(auto || d.moves().contains("swim"),
                 glides(d, mob, shape) || d.moves().contains("water_walk") || own && mob.canStandOnFluid(net.minecraft.world.level.material.Fluids.WATER.defaultFluidState()),
@@ -327,6 +413,8 @@ public final class MobGuide {
         cutAt = none ? 0 : way.size() - 1;
         if (turnOff) while (cutAt > 1 && length[cutAt] > along + 3 + pace * 10) cutAt--;
         Vec3 from = hidden ? footing(level, player) : none ? mob.position() : way.get(cutAt);
+        double[] span = water(level, from.x, from.y, from.z);
+        if (span != null) from = new Vec3(from.x, span[1], from.z); // under water: its way is found at the surface above
         BlockPos start = BlockPos.containing(from.x, from.y + 0.1, from.z);
         searchExtends = !none && !hidden;
         search = new com.repit.guidingwind.guide.GuideRoute(level, (x, z) -> level.getChunkSource().hasChunk(x >> 4, z >> 4), can, start, lastAim, exact, AHEAD + Math.min(40, pace * 60), effort > 0, DEAD);
@@ -348,10 +436,11 @@ public final class MobGuide {
         search = null;
         cooldown = 2;
         turnOff = false;
-        if (steps.size() < 2) { wayEnds = true; cooldown = 10; return; }
-        List<Vec3> found = smooth(steps, path);
+        if (steps.size() < 2 && !hidden) { wayEnds = true; cooldown = 10; return; }
+        Vec3 here = steps.size() < 2 ? footing(level, player) : null; // not one step from there: it still comes to the player's side, then floats over
+        List<Vec3> found = here != null ? new ArrayList<>(List.of(here, here)) : smooth(steps, path);
         stuck = 0;
-        wayEnds = blocked || there;
+        wayEnds = blocked || there || here != null;
         if (searchExtends && cutAt < way.size()) { // joined to what it has; a piece behind is kept, to walk back on
             int first = 0;
             while (first < cutAt && length[first + 1] < Math.min(along, playerAlong) - 16) first++;
@@ -496,6 +585,7 @@ public final class MobGuide {
         g.yBodyRotO = g.yBodyRot;
         g.yHeadRotO = g.yHeadRot;
         g.tickCount++;
+        if (floatEnd != null) { floating(level); return; }
         Vec3 pos = g.position();
         double end = length[length.length - 1];
         if (!way.isEmpty()) { // where the player is along the way, and how fast they go along it
@@ -588,10 +678,22 @@ public final class MobGuide {
         boolean wet = level.getFluidState(BlockPos.containing(x, here - 0.1, z)).is(net.minecraft.tags.FluidTags.WATER), hot = !wet && level.getFluidState(BlockPos.containing(x, here - 0.1, z)).is(net.minecraft.tags.FluidTags.LAVA);
         swimming = wet && !can.onWater();
         double line = way.isEmpty() ? here : pointAt(along).y, further = way.isEmpty() ? here : pointAt(Math.min(end, along + 1.2)).y;
+        deep = false;
+        climb = 0;
         if (swimming) {
             fall = 0;
-            y += (here + Math.sin(g.tickCount * 0.15) * 0.06 - y) * 0.3;
             onGround = false;
+            double[] span = water(level, x, y, z);
+            if (span != null && player.isUnderWater()) { // the player dives: so does it, to their depth, always in the water
+                double want = Mth.clamp(player.getY() + 0.2, span[0] + 0.05, Math.max(span[0] + 0.05, span[1] - 0.55)) + Math.sin(g.tickCount * 0.1) * 0.05;
+                double was = y;
+                y += Mth.clamp((want - y) * 0.12, -0.22, 0.22); // eases down and up like a body in water
+                climb = y - was;
+                deep = y < span[1] - 0.3;
+            } else { // at the surface, bobbing; back up gently from below
+                double want = (span != null ? span[1] : here) + Math.sin(g.tickCount * 0.15) * 0.06;
+                y += want < y - 0.3 ? (want - y) * 0.3 : Mth.clamp((want - y) * 0.3, -0.22, 0.22);
+            }
         } else if (glides) { // half a block above the ground, over steps and small holes alike
             fall = 0;
             onGround = false;
@@ -679,7 +781,9 @@ public final class MobGuide {
         }
         for (int i = motion.equals("swim") ? 2 : 1; i > 0; i--) {
             if (motion.equals("glide") && r.nextInt(3) != 0) continue;
-            var o = com.repit.guidingwind.client.wind.WindParticles.options(list.get(r.nextInt(list.size())));
+            String name = list.get(r.nextInt(list.size()));
+            if (deep && name.equals("minecraft:splash")) continue; // no splashes far below the surface
+            var o = com.repit.guidingwind.client.wind.WindParticles.options(name);
             if (o == null) continue;
             double front = motion.equals("swim") ? w + 0.3 : -w * 0.3; // a burst of bubbles pushed forward; the others at its feet
             level.addParticle(o, g.getX() + dir.x * front + (r.nextDouble() - 0.5) * w * 1.6, g.getY() + (motion.equals("swim") ? -0.1 + r.nextDouble() * 0.4 : 0.05), g.getZ() + dir.z * front + (r.nextDouble() - 0.5) * w * 1.6,
@@ -733,6 +837,7 @@ public final class MobGuide {
         if (!go && Math.abs(turn) > 50) g.yBodyRot = Mth.approachDegrees(g.yBodyRot, yaw, 7); // the body follows the head
         g.yHeadRot = Mth.approachDegrees(g.yHeadRot, g.yBodyRot + Mth.clamp(turn, -75, 75), 9);
         g.setYRot(g.yBodyRot);
+        if (deep && go) pitch = (float) -Math.toDegrees(Math.atan2(climb, Math.max(0.05, speed))); // leans the way it swims, up or down
         g.setXRot(Mth.approachDegrees(g.getXRot(), Mth.clamp(pitch, -40, 40), 5));
     }
 
@@ -743,6 +848,21 @@ public final class MobGuide {
 
     private static float yawTo(Vec3 from, Vec3 to) {
         return (float) Math.toDegrees(Math.atan2(-(to.x - from.x), to.z - from.z));
+    }
+
+    /** The water around this height: its lowest place for the feet and where they are when swimming at its surface; null if none. */
+    private static double @org.jetbrains.annotations.Nullable [] water(ClientLevel level, double x, double y, double z) {
+        var m = new BlockPos.MutableBlockPos(Mth.floor(x), Mth.floor(y + 0.5), Mth.floor(z));
+        for (int i = 0; i < 3 && !wet(level, m); i++) m.move(0, -1, 0); // feet just above it, at the surface
+        if (!wet(level, m)) return null;
+        int start = m.getY(), top = start, bottom = start;
+        while (top - start < 48 && wet(level, m.setY(top + 1))) top++;
+        while (start - bottom < 48 && wet(level, m.setY(bottom - 1))) bottom--;
+        return new double[]{bottom, top + 0.45};
+    }
+
+    private static boolean wet(ClientLevel level, BlockPos p) {
+        return level.getFluidState(p).is(net.minecraft.tags.FluidTags.WATER);
     }
 
     /** The ground under (or just above) this height: the top of the first thing one can stand on, or the water's surface. */

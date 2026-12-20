@@ -160,6 +160,7 @@ public final class PreviewView extends BookPage {
 
     private void arrow(GuiGraphics g, String sign, int x, int y, String key, int to, int mouseX, int mouseY) {
         boolean hover = !book.menuOpen() && mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16;
+        raised(g, x + 1, y + 1, x + 15, y + 13, STRIP, hover);
         g.drawString(font, sign, x + 6, y + 3, hover ? INK_RED : INK, false);
         book.hits.add(new Hit(x, y, x + 16, y + 16, () -> turnTo(to, false), Component.translatable(key).getString()));
     }
@@ -241,11 +242,11 @@ public final class PreviewView extends BookPage {
                 for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), listX + 4, bottom - 4 - (lines.size() - i) * 10, INK_SOFT, false);
             }
             if (previewLocked) {
-                drawLock(g, cx, cy);
+                drawLock(g, cx, bottom - top < 90 ? top + 18 : cy);
                 String reveal = Component.translatable("screen.guidingwind.preview.reveal", previewCost).getString();
                 int rw = font.width(reveal) + 28, rx = listX + (listW - rw) / 2, ry = bottom - BTN_H - 2 * GAP - (side ? PORTHOLE : 0);
                 var pl = minecraft.player;
-                boolean rich = pl != null && pl.getInventory().countItem(Items.EMERALD) >= previewCost;
+                boolean rich = pl != null && (pl.getAbilities().instabuild || pl.getInventory().countItem(Items.EMERALD) >= previewCost);
                 String sid = previewFor;
                 g.pose().pushPose();
                 g.pose().translate(0, 0, 300); // in front of the blocks

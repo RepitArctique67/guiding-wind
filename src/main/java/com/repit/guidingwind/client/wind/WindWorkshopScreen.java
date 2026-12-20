@@ -15,6 +15,11 @@ import net.minecraft.network.chat.Component;
  */
 public class WindWorkshopScreen extends Screen {
     private final Screen parent;
+
+    /** Where the workshop goes back to. */
+    Screen back() {
+        return parent;
+    }
     /** One wind and one ablaze wind, whatever their sprites ({@link WindSkin}). */
     private final List<String> styles = new ArrayList<>(List.of("own", "own_fire", "firefly", "bubble", "dust_ball", "mist", "tumbleweed", "ally", "footprint"));
     private int index;

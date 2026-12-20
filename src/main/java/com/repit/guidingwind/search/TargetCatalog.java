@@ -45,6 +45,7 @@ public final class TargetCatalog {
 
     public static synchronized void clear() {
         CACHE.clear();
+        Dimensions.clear();
     }
 
     private static TargetCatalog build(ServerLevel level) {
@@ -114,7 +115,12 @@ public final class TargetCatalog {
     }
 
     private static boolean isBlacklisted(ResourceLocation id) {
-        for (String entry : ServerConfig.BLACKLIST.get()) {
+        return listed(ServerConfig.BLACKLIST.get(), id);
+    }
+
+    /** Named in this list, or its whole mod is. */
+    public static boolean listed(List<? extends String> list, ResourceLocation id) {
+        for (String entry : list) {
             if (entry.equals(id.toString())) return true;
             if (entry.endsWith(":*") && entry.substring(0, entry.length() - 2).equals(id.getNamespace())) return true;
         }

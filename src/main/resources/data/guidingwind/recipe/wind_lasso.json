@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    { "item": "minecraft:lead" },
+    { "item": "minecraft:wind_charge" },
+    { "item": "minecraft:glass_bottle" }
+  ],
+  "result": { "id": "guidingwind:wind_lasso", "count": 1 }
+}

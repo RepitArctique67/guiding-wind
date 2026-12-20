@@ -14,7 +14,14 @@ public final class Sky {
     public record Star(float x, float y, float z, float light, int color) {}
 
     /** A constellation: its name (empty: not named yet) and its lines, each two directions. */
-    public record Figure(String name, List<float[]> lines) {}
+    public record Figure(String name, List<float[]> lines, Object own) {
+        /** How many stars it joins. */
+        public int stars() {
+            java.util.Set<String> s = new java.util.HashSet<>();
+            for (float[] l : lines) { s.add(l[0] + " " + l[1]); s.add(l[3] + " " + l[4]); }
+            return s.size();
+        }
+    }
 
     private static boolean broken;
 
@@ -37,6 +44,15 @@ public final class Sky {
             broken = true;
         }
         return List.of();
+    }
+
+    /** Spyglass Astronomy does it, as with its own command; false if it cannot. */
+    public static boolean name(Figure f, String name) {
+        return SpyglassBridge.command("NameCommand", "name", f.own(), name);
+    }
+
+    public static boolean share(Figure f) {
+        return SpyglassBridge.command("ShareCommand", "share", f.own());
     }
 
     /** The same draw as the game's (LevelRenderer): same seed, same places. */

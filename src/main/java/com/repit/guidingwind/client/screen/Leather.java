@@ -32,10 +32,12 @@ public final class Leather {
         protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
             int x = getX(), y = getY(), x1 = x + getWidth(), y1 = y + getHeight();
             boolean lit = active && isHoveredOrFocused();
-            g.fill(x, y, x1, y1, isFocused() ? GOLD_LIT : 0xFF1C0F08);
-            g.fill(x + 1, y + 1, x1 - 1, y1 - 1, active ? tone(lit ? 0xFFF2E0B4 : 0xFFD9C49A, PAPER) : 0xFF6E6252);
-            g.fill(x + 1, y1 - 2, x1 - 1, y1 - 1, active ? tone(0xFFA88E62, PAPER) : 0xFF554A3C); // the strip has a thickness
-            label(g, getMessage(), x + 3, x1 - 3, y + (getHeight() - 8) / 2, active ? lit ? INK_RED : INK : 0xFFB8AA94, lit, false);
+            if (active) raised(g, x, y, x1 - 1, y1 - 1, lit ? shade(STRIP, 1.1f) : STRIP, lit);
+            else {
+                g.fill(x, y, x1 - 1, y1 - 1, 0xFF2A2019);
+                g.fill(x + 1, y + 1, x1 - 2, y1 - 2, GREY);
+            }
+            label(g, getMessage(), x + 3, x1 - 3, y + (getHeight() - 8) / 2, active ? lit ? INK_RED : INK : 0xFFDCCFB8, lit, false);
         }
     }
 

@@ -44,6 +44,8 @@ public final class GuidingWindClient {
                         net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(f.getNamespace(), path.substring("models/".length(), path.length() - 5))));
             });
         });
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterClientTooltipComponentFactoriesEvent e) ->
+                e.register(com.repit.guidingwind.item.CapturedGuideItem.Picture.class, CapturedPicture::new)); // the creature in the tooltip of a packaged poster
         modBus.addListener((RegisterParticleProvidersEvent e) -> {
             e.registerSpriteSet(ModRegistry.WIND_STREAK.get(), s -> new WindStreakParticle.Provider(s, WindStreakParticle.Style.OWN));
             e.registerSpriteSet(ModRegistry.FIREFLY.get(), s -> new WindStreakParticle.Provider(s, WindStreakParticle.Style.FIREFLY));

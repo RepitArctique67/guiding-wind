@@ -26,6 +26,16 @@ public class ParticleBrowserScreen extends Screen {
     private static boolean all, favouritesOnly;
     private int scroll;
 
+    /** The particles of a mix just made: left without any, the mix is thrown away and nothing opens after. */
+    private boolean fresh;
+
+    /** For a new mix ({@link WindPacks#newCustom()}): nothing is kept unless particles are chosen. */
+    public static ParticleBrowserScreen forNew(WindWorkshopScreen parent) {
+        ParticleBrowserScreen s = new ParticleBrowserScreen(parent);
+        s.fresh = true;
+        return s;
+    }
+
     public ParticleBrowserScreen(WindWorkshopScreen parent) {
         super(Component.translatable("screen.guidingwind.particles"));
         this.parent = parent;
@@ -59,6 +69,7 @@ public class ParticleBrowserScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable(all ? "screen.guidingwind.particles.all" : "screen.guidingwind.particles.relevant"), b -> { all = !all; rebuildWidgets(); }).bounds(x, 24, 110, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         addRenderableWidget(Button.builder(Component.translatable(favouritesOnly ? "screen.guidingwind.particles.favs_on" : "screen.guidingwind.particles.favs_off"), b -> { favouritesOnly = !favouritesOnly; rebuildWidgets(); }).bounds(x + 114, 24, 100, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.particles.use", picked.size()), b -> {
+            if (fresh && picked.isEmpty()) { onClose(); return; } // nothing chosen: nothing made
             WindPacks.tweak(WindPacks.of(parent.style()).withParticles(new ArrayList<>(picked)));
             WindPacks.save();
             minecraft.setScreen(parent);
@@ -128,6 +139,12 @@ public class ParticleBrowserScreen extends Screen {
 
     @Override
     public void onClose() {
+        if (fresh) { // left before choosing: the new mix was never made
+            WindPacks.delete(parent.style());
+            WindPacks.save();
+            minecraft.setScreen(parent.back());
+            return;
+        }
         minecraft.setScreen(parent);
     }
 

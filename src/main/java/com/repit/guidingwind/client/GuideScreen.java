@@ -26,17 +26,97 @@ public class GuideScreen extends Screen {
     private static GuideDef rest;
     private boolean sure;
 
+    /** The kind of place whose creature is shown; null: the one for everywhere. */
+    private final @org.jetbrains.annotations.Nullable String place;
+
     public GuideScreen(Screen parent) {
-        super(Component.translatable("screen.guidingwind.guide.title"));
-        this.parent = parent;
+        this(parent, null);
     }
 
-    private static String choice() {
-        return ClientConfig.GUIDE.get().trim();
+    public GuideScreen(Screen parent, @org.jetbrains.annotations.Nullable String place) {
+        this(parent, place, null);
+    }
+
+    /** {@code fixed}: the guide of the book's board being set (a poster, or a creature), not the one chosen. */
+    public GuideScreen(Screen parent, @org.jetbrains.annotations.Nullable String place, @org.jetbrains.annotations.Nullable String fixed) {
+        super(fixed != null ? Component.translatable("screen.guidingwind.guide.title_of", GuideDef.name(fixed)) : place == null ? Component.translatable("screen.guidingwind.guide.title") : Component.translatable("screen.guidingwind.guide.title_in", com.repit.guidingwind.client.wind.MyWindsScreen.place(place)));
+        this.parent = parent;
+        this.place = place;
+        this.fixed = fixed;
+    }
+
+    private final @org.jetbrains.annotations.Nullable String fixed;
+
+    private String choice() {
+        return fixed != null ? fixed : place == null ? ClientConfig.GUIDE.get().trim() : GuideDef.chosenFor(place);
+    }
+
+    private void pick(String id) {
+        if (fixed != null) { // a poster takes another creature (creative); the board's others stay as they are
+            if (poster() && !id.isEmpty() && !id.startsWith(GuideAccess.POSTER)) {
+                var data = new net.minecraft.nbt.CompoundTag();
+                data.putString("id", id);
+                net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.repit.guidingwind.network.GuideEditPayload("edit", fixed.substring(GuideAccess.POSTER.length()), data));
+            }
+            return;
+        }
+        if (place == null) ClientConfig.GUIDE.set(id);
+        else GuideDef.chooseFor(place, id);
+    }
+
+    /** A poster of the book: its settings are on the page, kept by the server. */
+    private boolean poster() {
+        return GuideAccess.poster(choice()) != null;
+    }
+
+    /** A guide the player saved: its settings are on the page, kept in its file. */
+    private boolean own() {
+        return fromPack() && WindFolder.ownGuide(choice());
+    }
+
+    /** The player's settings for plain creatures, put aside while a saved guide's are on the page. */
+    private static GuideDef aside;
+
+    /** A saved guide is chosen: its settings come on the page; another choice: the player's own come back. */
+    private void follow() {
+        if (own() || poster()) {
+            if (editing.equals(file())) return;
+            keep();
+            if (aside == null) aside = GuideDef.mine("");
+            GuideDef d = poster() ? GuideDef.of(choice()) : GuideDef.packed(choice());
+            if (d == null) return;
+            editing = file();
+            name = GuideDef.name(choice()).getString();
+            rest = d;
+            d.toConfig();
+        } else {
+            keep();
+            editing = "";
+            if (aside != null) aside.toConfig();
+            aside = null;
+        }
+    }
+
+    /** The saved guide on the page is written back to its file, as it is now. */
+    private void keep() {
+        if (editing.isEmpty() || rest == null || aside == null) return;
+        if (editing.startsWith("poster/")) { // the server keeps it
+            var data = new net.minecraft.nbt.CompoundTag();
+            data.putString("guide", live().toJson().toString());
+            net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.repit.guidingwind.network.GuideEditPayload("edit", editing.substring("poster/".length()), data));
+            return;
+        }
+        WindFolder.saveGuide(editing, name.isBlank() ? rest.subject() : name, live());
+    }
+
+    /** What the page shows now, for the saved guide being changed. */
+    private GuideDef live() {
+        GuideDef d = GuideDef.mine(rest.subject()).with(rest.animations(), rest.effects());
+        return editing.startsWith("poster/") ? new GuideDef(d.subject(), d.moves(), d.nearest(), d.farthest(), d.faster(), d.liveliness(), d.size(), d.ghost(), d.across(), d.light(), rest.holds(), d.animations(), d.effects()) : d; // a poster's held item is given in the book
     }
 
     /** A guide of a pack brings its own settings. */
-    private static boolean fromPack() {
+    private boolean fromPack() {
         var id = net.minecraft.resources.ResourceLocation.tryParse(choice());
         var w = id == null ? null : com.repit.guidingwind.client.wind.WindPacks.all().get(id);
         return w != null && w.guide() != null;
@@ -45,14 +125,16 @@ public class GuideScreen extends Screen {
     @Override
     protected void init() {
         int x = 10, w = 120, x2 = x + w + 6, y = 28, row = 20;
-        addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide", GuideDef.name(choice())), b -> minecraft.setScreen(IdPickerScreen.guides(this, id -> {
-            ClientConfig.GUIDE.set(id);
-            editing = "";
+        follow();
+        var who = addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide", GuideDef.name(choice())), b -> minecraft.setScreen(IdPickerScreen.guides(this, id -> {
+            keep();
+            pick(id);
             ClientConfig.SPEC.save();
             rebuildWidgets();
         }))).bounds(x, y, w * 2 + 6, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        who.active = fixed == null || poster() && GuideAccess.creative(); // a poster's creature changes in creative only
         y += row + 4;
-        boolean mine = !choice().isEmpty() && !fromPack();
+        boolean mine = !choice().isEmpty() && (!fromPack() || own()), saved = own(), board = poster();
         if (mine) {
             int y2 = y;
             for (String m : GuideDef.MOVES) {
@@ -77,24 +159,37 @@ public class GuideScreen extends Screen {
             slider(x2, y2 + row * 2, w, "faster", ClientConfig.GUIDE_FASTER, 1, 1.6);
             slider(x2, y2 + row * 3, w, "liveliness", ClientConfig.GUIDE_LIVELINESS, 0, 2);
             slider(x2, y2 + row * 4, w, "size", ClientConfig.GUIDE_SIZE, 0.3, 3);
-            addRenderableWidget(Button.builder(Component.translatable(editing.isEmpty() ? "screen.guidingwind.guide.save" : "screen.guidingwind.guide.save_changes"), b -> {
-                String file = !editing.isEmpty() ? editing : free(choice().replaceAll(".*[:/]", "").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_") + "_guide");
-                GuideDef d = GuideDef.mine(choice());
-                if (rest != null && !editing.isEmpty()) d = d.with(rest.animations(), rest.effects());
-                boolean ok = WindFolder.saveGuide(file, name.isBlank() || editing.isEmpty() ? GuideDef.name(choice()).getString() : name, d);
-                if (ok) { // chosen at once: its page has its name, and lets it be changed again
-                    ClientConfig.GUIDE.set("guidingwind:" + file);
+            if (saved) { // its name, and a way to throw it away; every change is kept by itself
+                var box = new net.minecraft.client.gui.components.EditBox(font, x2, y2 + row * 5, w, 18, Component.translatable("screen.guidingwind.workshop.name"));
+                box.setMaxLength(24);
+                box.setValue(name);
+                box.setResponder(s -> name = s.trim());
+                addRenderableWidget(box);
+                addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.delete"), b -> {
+                    if (!sure) { // asked twice
+                        sure = true;
+                        b.setMessage(Component.translatable("screen.guidingwind.workshop.delete_sure"));
+                        return;
+                    }
+                    String subject = rest.subject(), gone = choice();
                     editing = "";
-                }
+                    pick(subject);
+                    WindFolder.deleteGuide(gone);
+                    rebuildWidgets();
+                }).bounds(x2, y2 + row * 6, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+            } else if (!board) addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.save"), b -> {
+                String file = free(choice().replaceAll(".*[:/]", "").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_") + "_guide");
+                boolean ok = WindFolder.saveGuide(file, GuideDef.name(choice()).getString(), GuideDef.mine(choice()));
+                if (ok) pick("guidingwind:" + file); // chosen at once: its page has its name, and lets it be changed again
                 message = ok ? null : Component.translatable("screen.guidingwind.workshop.export_failed");
                 rebuildWidgets();
             }).bounds(x2, y2 + row * 5, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
-            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.folder"), b -> net.minecraft.Util.getPlatform().openPath(WindFolder.ensure())).bounds(x2, y2 + row * 6, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+            if (!saved && !board) addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.folder"), b -> net.minecraft.Util.getPlatform().openPath(WindFolder.ensure())).bounds(x2, y2 + row * 6, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         }
         if (mine) {
             int y8 = 28 + row * 8 + 4;
             var held = GuideDef.mine(choice()).held();
-            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.holds", held.isEmpty() ? Component.translatable("screen.guidingwind.guide.nothing") : held.getHoverName()), b -> minecraft.setScreen(IdPickerScreen.items(this, id -> {
+            if (!board) addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.holds", held.isEmpty() ? Component.translatable("screen.guidingwind.guide.nothing") : held.getHoverName()), b -> minecraft.setScreen(IdPickerScreen.items(this, id -> {
                 ClientConfig.GUIDE_HOLDS.set(id);
                 rebuildWidgets();
             }))).bounds(x, y8, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
@@ -119,35 +214,25 @@ public class GuideScreen extends Screen {
             }).setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("screen.guidingwind.guide.light_hint")));
         }
         sure = false;
-        if (fromPack() && WindFolder.ownGuide(choice())) {
-            var box = new net.minecraft.client.gui.components.EditBox(font, x, 84, w * 2 + 6, 18, Component.translatable("screen.guidingwind.workshop.name"));
-            box.setMaxLength(24);
-            box.setValue(GuideDef.name(choice()).getString());
-            box.setResponder(s -> {
-                if (!s.isBlank()) WindFolder.saveGuide(file(), s.trim(), GuideDef.of(choice()) != null ? GuideDef.packed(choice()) : GuideDef.mine("minecraft:fox"));
-            });
-            addRenderableWidget(box);
-            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.edit"), b -> {
-                GuideDef d = GuideDef.packed(choice());
-                editing = file();
-                name = GuideDef.name(choice()).getString();
-                rest = d;
-                d.toConfig();
-                rebuildWidgets();
-            }).bounds(x, 106, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
-            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.delete"), b -> {
-                if (!sure) { // asked twice
-                    sure = true;
-                    b.setMessage(Component.translatable("screen.guidingwind.workshop.delete_sure"));
-                    return;
-                }
-                String subject = GuideDef.packed(choice()).subject(), gone = choice();
-                ClientConfig.GUIDE.set(subject);
-                WindFolder.deleteGuide(gone);
-                rebuildWidgets();
-            }).bounds(x2, 106, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
-        }
         int wx = 272, side = window();
+        if (board && side > 70) { // where it may lead: at least one place
+            var p = GuideAccess.poster(choice());
+            List<String> now = p.places().isEmpty() ? com.repit.guidingwind.client.wind.WindPacks.PLACES : p.places();
+            int py = 28 + side * 2 / 3 + 4 + 36, pw = (side - 6) / 4;
+            for (int i = 0; i < 4; i++) {
+                String pl = com.repit.guidingwind.client.wind.WindPacks.PLACES.get(i);
+                boolean on = now.contains(pl);
+                addRenderableWidget(Button.builder(Component.literal((on ? "\u2714 " : "") + Component.translatable("screen.guidingwind.place." + pl + ".short").getString()), b -> {
+                    List<String> next = new ArrayList<>(now);
+                    if (!next.remove(pl)) next.add(pl);
+                    if (next.isEmpty()) return; // somewhere at least
+                    var data = new net.minecraft.nbt.CompoundTag();
+                    data.putString("places", String.join(",", next));
+                    net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.repit.guidingwind.network.GuideEditPayload("edit", p.key(), data));
+                    placesSent = System.currentTimeMillis();
+                }).bounds(wx + i * (pw + 2), py, pw, 18).tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("screen.guidingwind.guide.places_hint"))).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+            }
+        }
         if (side > 70 && !choice().isEmpty()) {
             int by = 28 + side * 2 / 3 + 4;
             addRenderableWidget(Button.builder(Component.literal("<"), b -> scene = Math.floorMod(scene - 1, GuideScene.NAMES.size())).bounds(wx, by, 20, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
@@ -166,8 +251,8 @@ public class GuideScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(mine ? x2 : x, 28 + row * 9 + 6, mine ? w : w * 2 + 6, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
     }
 
-    private static String file() {
-        return choice().substring(choice().indexOf(':') + 1);
+    private String file() {
+        return choice().substring(choice().indexOf(':') + 1); // a pack's file, or poster/<key>
     }
 
     /** A file name not taken yet. */
@@ -232,17 +317,33 @@ public class GuideScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         g.drawString(font, title, 10, 12, 0xFFE8DCC0, false);
-        Component note = choice().isEmpty() ? Component.translatable("screen.guidingwind.guide.wind") : fromPack() ? Component.translatable(WindFolder.ownGuide(choice()) ? "screen.guidingwind.guide.own_pack" : "screen.guidingwind.guide.pack") : null;
+        Component note = choice().isEmpty() ? Component.translatable("screen.guidingwind.guide.wind") : fromPack() && !own() ? Component.translatable("screen.guidingwind.guide.pack") : null;
         if (note != null) g.drawWordWrap(font, note, 10, 56, 246, 0xFFE8DCC0);
         int wx = 272, side = window();
-        GuideDef d = GuideDef.of(choice());
+        GuideDef d = own() && rest != null && editing.equals(file()) ? live() : GuideDef.of(choice());
         if (side <= 70 || choice().isEmpty()) return;
         String name = GuideScene.NAMES.get(scene);
         Component why = d == null ? Component.translatable("screen.guidingwind.guide.none") : GuidePreview.draw(g, wx, 28, wx + side, 28 + side * 2 / 3, name, d);
         int by = 28 + side * 2 / 3 + 4;
         g.drawCenteredString(font, Component.translatable("screen.guidingwind.guide.scene." + name), wx + side / 2, by + 5, 0xFFFFFFFF);
         if (message != null) why = message;
-        if (why != null) g.drawWordWrap(font, why, wx, by + 24, side, 0xFFFFB080);
+        if (why == null && d != null && unmoving(d)) why = Component.translatable("screen.guidingwind.guide.no_walk");
+        if (poster()) {
+            g.drawString(font, Component.translatable("screen.guidingwind.guide.places"), wx, by + 25, 0xFFE8DCC0, false);
+            if (why != null) g.drawWordWrap(font, why, wx, by + 60, side, 0xFFFFB080);
+        } else if (why != null) g.drawWordWrap(font, why, wx, by + 24, side, 0xFFFFB080);
+    }
+
+    /** The server answers a change of places: the buttons show it. */
+    private long placesSent;
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (placesSent > 0 && System.currentTimeMillis() - placesSent > 150) {
+            placesSent = 0;
+            rebuildWidgets();
+        }
     }
 
     @Override
@@ -252,6 +353,10 @@ public class GuideScreen extends Screen {
 
     @Override
     public void removed() {
+        keep(); // the saved guide keeps its changes; the player's own settings come back
+        editing = "";
+        if (aside != null) aside.toConfig();
+        aside = null;
         GuidePreview.clear();
         ClientConfig.SPEC.save();
     }
@@ -259,5 +364,17 @@ public class GuideScreen extends Screen {
     @Override
     public void onClose() {
         minecraft.setScreen(parent);
+    }
+
+    /** A GeckoLib model whose pack has no animation at all. */
+    private static boolean unmoving(GuideDef d) {
+        String m = d.subject();
+        return m.startsWith("gecko:") && net.neoforged.fml.ModList.get().isLoaded("geckolib") && com.repit.guidingwind.compat.geckolib.GeckoWinds.still(m.substring(6));
+    }
+
+    /** A model's files, its animation among them, dropped on the window. */
+    @Override
+    public void onFilesDrop(List<java.nio.file.Path> files) {
+        message = Component.translatable("screen.guidingwind.workshop.imported", WindFolder.importFiles(files));
     }
 }

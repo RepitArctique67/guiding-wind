@@ -170,10 +170,22 @@ public class WindStreakParticle extends TextureSheetParticle {
         lifetime = (int) Math.max(40, Math.min(220, (trail.length - 1.5 - s) / sp));
     }
 
+    /** How far it may be from the line (1: all of its own distance). */
+    private double room = 0.5;
+
+    /** The part of this distance from the line that stays in the open, leaving a little air before the wall. */
+    private double reach(double[] from, double x, double y, double z) {
+        for (int i = 1; i <= 5; i++) {
+            double f = i / 4.0; // one step beyond: the little air
+            if (!WindField.open(level, from[0] + x * f, from[1] + y * f, from[2] + z * f)) return Math.max(0, (i - 2) / 4.0);
+        }
+        return 1;
+    }
+
     /** Scratch points for the trail maths (client thread only): no Vec3 garbage per tick. */
     private static final double[] P = new double[3], PA = new double[3], PB = new double[3];
 
-    private static void point(Vec3[] t, double s, double[] out) { // Catmull-Rom through the path points: smooth curve
+    static void point(Vec3[] t, double s, double[] out) { // Catmull-Rom through the path points: smooth curve
         int i = Mth.clamp((int) Math.floor(s), 0, t.length - 2);
         double f = s - i;
         Vec3 p0 = t[Math.max(0, i - 1)], p1 = t[i], p2 = t[i + 1], p3 = t[Math.min(t.length - 1, i + 2)];
@@ -211,7 +223,13 @@ public class WindStreakParticle extends TextureSheetParticle {
         ang += angSpeed;
         double c = Math.cos(ang) * rad, sn = Math.sin(ang) * rad;
         double br = 1 + 0.18 * Math.sin(age * 0.09 + ang0); // the beam breathes a little on its sides
-        setPos(P[0] + (ux * c + vx * sn) * br, P[1] + vy * sn * br, P[2] + (uz * c + vz * sn) * br); // round beam (cylinder), floating
+        double ox = (ux * c + vx * sn) * br, oy = vy * sn * br, oz = (uz * c + vz * sn) * br; // round beam (cylinder), floating
+        // A narrow place: the beam tightens before it, then opens again gently; nothing ever goes into a wall.
+        point(trail, Math.min(max, s + 1), PA);
+        double can = Math.min(reach(P, ox, oy, oz), reach(PA, ox, oy, oz));
+        room += Mth.clamp(can - room, -0.12, 0.04);
+        double now = Math.min(room, reach(P, ox, oy, oz));
+        setPos(P[0] + ox * now, P[1] + oy * now, P[2] + oz * now);
         float fade = (float) Math.min(1, Math.min(age / 10.0, Math.min((max - s) / 3.0, (lifetime - age) / 10.0)));
         alpha = maxAlpha * Math.max(0, fade);
         updateSprite();

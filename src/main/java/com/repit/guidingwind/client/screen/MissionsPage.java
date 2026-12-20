@@ -15,8 +15,10 @@ import net.minecraft.world.item.*;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** The active missions (Bountiful, QuestLog) and the routes the server found for each. */
+/** The active missions (Bountiful, QuestLog) on the left; on the right the ways the server found for the one chosen, and where they lead. */
 final class MissionsPage extends SplitPage {
+    private final PreviewView view = new PreviewView(this);
+
     MissionsPage(CompassScreen book, Category chapter) {
         super(book, chapter);
     }
@@ -25,16 +27,8 @@ final class MissionsPage extends SplitPage {
     void build(String q, List<String> modTokens) {
         for (var m : book.missions) {
             if (!q.isEmpty() && !m.title().getString().toLowerCase(Locale.ROOT).contains(q)) continue;
-            boolean folded = CompassScreen.FOLDED_MISSIONS.contains(m.key());
-            String sub = m.source().getString() + " · " + (m.routes().isEmpty()
-                    ? Component.translatable("screen.guidingwind.missions.noroute").getString()
-                    : Component.translatable("screen.guidingwind.missions.routes", m.routes().size()).getString());
-            shown.add(new Row(Kind.MISSION, null, 0, m.title(), sub, m.icon(), "", null, "", m.key(), folded ? 1 : 0));
-            if (folded) continue;
-            for (int i = 0; i < m.routes().size(); i++) {
-                var r = m.routes().get(i);
-                shown.add(new Row(Kind.ROUTE, null, rowCost(r), r.label(), "", ItemStack.EMPTY, "", null, "", m.key(), i));
-            }
+            String ways = Component.translatable(m.routes().isEmpty() ? "screen.guidingwind.missions.noroute" : "screen.guidingwind.missions.routes", m.routes().size()).getString();
+            shown.add(new Row(Kind.MISSION, null, 0, m.title(), m.source().getString() + ", " + ways, m.icon(), "", null, "", m.key(), 0));
         }
     }
 
@@ -48,59 +42,62 @@ final class MissionsPage extends SplitPage {
         return book.missions.isEmpty() ? "screen.guidingwind.missions.empty" : "screen.guidingwind.empty";
     }
 
-    private final PreviewView view = new PreviewView(this);
-
     private OpenCompassPayload.MissionEntry mission() {
-        for (var m : book.missions) if (m.key().equals(chosen.missionKey())) return m;
+        for (var m : book.missions) if (chosen != null && m.key().equals(chosen.missionKey())) return m;
         return null;
     }
 
-    /** The route chosen, null on the mission's own line. */
     private OpenCompassPayload.RouteEntry route() {
-        var m = chosen.kind() == Kind.ROUTE ? mission() : null;
-        return m == null || chosen.route() >= m.routes().size() ? null : m.routes().get(chosen.route());
+        var m = mission();
+        return m == null || m.routes().isEmpty() ? null : m.routes().get(Math.min(way, m.routes().size() - 1));
     }
 
     @Override
     void changed() {
-        var r = chosen == null ? null : route();
-        view.show(r == null || r.view().isEmpty() || r.view().startsWith("mob:") ? (String) null : r.view());
+        wayChanged();
+    }
+
+    @Override
+    void wayChanged() {
+        var r = route();
+        view.show(r == null || r.view().isEmpty() || r.view().startsWith("mob:") || r.view().startsWith("item:") ? (String) null : r.view());
     }
 
     @Override
     String under() {
-        var m = chosen.kind() == Kind.ROUTE ? mission() : null;
-        return m == null ? chosen.subtitle() : m.title().getString();
+        var m = mission();
+        return m == null ? "" : m.source().getString();
     }
 
     @Override
     void drawView(GuiGraphics g, int mouseX, int mouseY) {
-        var r = route();
         var m = mission();
-        if (r != null && r.view().startsWith("mob:")) drawMob(g, r.view().substring(4), m.icon(), bottom - 12);
-        else if (r != null && !r.view().isEmpty()) view.draw(g, top, bottom, mouseX, mouseY);
-        else if (m != null) drawIcon(g, m.icon(), rx + RW / 2, top + FRAME_H / 2);
+        if (m == null) return;
+        var r = route();
+        int end = r == null ? bottom : waysTop(m.routes().size()) - 2;
+        if (r == null || r.view().isEmpty()) drawIcon(g, m.icon(), rx + RW / 2, (top + end) / 2);
+        else if (r.view().startsWith("mob:")) drawMob(g, r.view().substring(4), m.icon(), end - 6);
+        else if (r.view().startsWith("item:")) { // the block one goes back to
+            var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(r.view().substring(5))).orElse(Items.AIR);
+            drawIcon(g, item == Items.AIR ? m.icon() : new ItemStack(item), rx + RW / 2, (top + end) / 2);
+        } else view.draw(g, top, end, mouseX, mouseY);
+        if (r != null) drawWays(g, m.routes(), mouseX, mouseY);
+    }
+
+    @Override
+    int price() {
+        var r = route();
+        return r == null ? 0 : rowCost(r);
     }
 
     @Override
     Component hindrance() {
-        if (chosen.kind() == Kind.ROUTE) return super.hindrance();
-        var m = mission();
-        return Component.translatable(m == null || m.routes().isEmpty() ? "screen.guidingwind.missions.noroute" : "screen.guidingwind.missions.pick");
+        return route() == null ? Component.translatable("screen.guidingwind.missions.noroute") : super.hindrance();
     }
 
     @Override
     void leave() {
-        PacketDistributor.sendToServer(new SelectMissionRoutePayload(chosen.missionKey(), chosen.route()));
-    }
-
-    /** A mission folds its routes; a route is shown, then taken. */
-    @Override
-    void choose(Row r) {
-        super.choose(r);
-        if (r.kind() != Kind.MISSION) return;
-        if (!CompassScreen.FOLDED_MISSIONS.remove(r.missionKey())) CompassScreen.FOLDED_MISSIONS.add(r.missionKey());
-        refresh();
+        PacketDistributor.sendToServer(new SelectMissionRoutePayload(chosen.missionKey(), way));
     }
 
     @Override

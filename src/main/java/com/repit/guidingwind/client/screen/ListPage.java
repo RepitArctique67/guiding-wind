@@ -21,10 +21,12 @@ abstract class ListPage extends BookPage {
         super(book, chapter);
     }
 
-    enum Kind { HEADER, ENTRY, ACTION, MISSION, ROUTE, UNLOCK }
+    enum Kind { HEADER, ENTRY, ACTION, MISSION, UNLOCK }
 
     /** The row reached with the arrows or the mouse, -1: none. */
     int cursor = -1;
+    /** It was reached with the arrows: it is shown; the mouse shows its own line. */
+    private boolean keyed;
 
     record Row(Kind kind, CompassTarget target, int cost, Component title, String subtitle, ItemStack icon,
                        String haystack, Runnable action, String ns, String missionKey, int route) {
@@ -49,17 +51,17 @@ abstract class ListPage extends BookPage {
 
     void drawList(GuiGraphics g, int mouseX, int mouseY) {
         int before = book.hits.size();
+        sheet(g, listX - 3, listY - 1, listX + listW + 6, listY + listH + 1);
         g.enableScissor(listX - 3, listY, listX + listW, listY + listH);
         for (int i = 0; i < shown.size(); i++) {
             int ry = listY + tops[i] - (int) scroll;
             Row r = shown.get(i);
             if (ry + height(r) < listY) continue;
             if (ry > listY + listH) break;
-            if (i == cursor) g.fill(listX, ry, listX + listW, ry + height(r) - 1, 0x3A603C1E);
+            if (i == cursor && keyed) g.fill(listX, ry, listX + listW, ry + height(r) - 1, 0x3A603C1E);
             boolean hover = !book.menuOpen() && mouseX >= listX && mouseX < listX + listW && mouseY >= Math.max(ry, listY) && mouseY < Math.min(ry + height(r), listY + listH);
             switch (r.kind) {
                 case HEADER -> drawHeader(g, r, ry, hover);
-                case ROUTE -> drawRoute(g, r, ry, hover);
                 case UNLOCK -> drawUnlock(g, r, ry, mouseX, mouseY);
                 default -> drawEntry(g, r, ry, hover);
             }
@@ -73,10 +75,12 @@ abstract class ListPage extends BookPage {
         g.disableScissor();
         if (maxScroll() > 0) { // a thin ink thread with a knob
             int sx = listX + listW + 3;
-            g.fill(sx, listY, sx + 1, listY + listH, 0x88603C1E);
+            g.fill(sx - 2, listY, sx + 3, listY + listH, 0x66301C0E);
             int kh = Math.max(10, (int) (listH * (listH / (float) contentH)));
             int ky = listY + (int) ((listH - kh) * (scroll / maxScroll()));
-            g.fill(sx - 1, ky, sx + 2, ky + kh, INK);
+            g.fill(sx - 2, ky, sx + 3, ky + kh, 0xFF24130A); // a brass knob in its groove
+            g.fill(sx - 1, ky + 1, sx + 2, ky + kh - 1, draggingBar ? GOLD : 0xFFB08A48);
+            g.fill(sx - 1, ky + 1, sx, ky + kh - 1, 0xFFE6CC8C);
         }
     }
 
@@ -92,12 +96,11 @@ abstract class ListPage extends BookPage {
         }
         String price = lockedTier > 0 ? Component.translatable("screen.guidingwind.tier.short", lockedTier).getString()
                 : r.cost > 0 ? price(r.cost).text() : "";
-        String fold = r.kind == Kind.MISSION && lockedTier == 0 ? (r.route == 1 ? "▸ " : "▾ ") : "";
-        int titleW = listW - 22 - font.width(fold) - (price.isEmpty() ? 0 : font.width(price) + 4);
+        int titleW = listW - 22 - (price.isEmpty() ? 0 : font.width(price) + 4);
         boolean on = hover || r == lit();
-        g.drawString(font, fold, listX + 20, ry + 3, lockedTier > 0 ? INK_SOFT : INK, false);
-        slide(g, r.title.getString(), listX + 20 + font.width(fold), ry + 3, titleW, lockedTier > 0 ? INK_SOFT : INK, on);
-        slide(g, r.subtitle, listX + 20, ry + 13, listW - 22, INK_SOFT, on);
+        int ink = negative(r) ? CREAM : lockedTier > 0 ? INK_SOFT : INK, soft = negative(r) ? BAND_SOFT : INK_SOFT;
+        slide(g, r.title.getString(), listX + 20, ry + 3, titleW, ink, on);
+        slide(g, r.subtitle, listX + 20, ry + 13, listW - 22, soft, on);
         if (hover && (font.width(r.title) > titleW || font.width(r.subtitle) > listW - 22)) book.tooltip(List.of(r.title, Component.literal(r.subtitle)));
         if (!price.isEmpty()) g.drawString(font, price, listX + listW - font.width(price), ry + 3,
                 lockedTier > 0 ? INK_SOFT : canPay(r.cost) ? INK_GREEN : INK_RED, false);
@@ -139,38 +142,27 @@ abstract class ListPage extends BookPage {
 
     /** Mod section heading: illuminated initial, name, number of entries, fold mark. */
     void drawHeader(GuiGraphics g, Row r, int ry, boolean hover) {
+        boolean closed = r.route == 1;
+        hover |= keyed && cursor >= 0 && cursor < shown.size() && shown.get(cursor) == r; // reached with the arrows
+        if (closed) raised(g, listX - 1, ry, listX + listW - 1, ry + HEAD_H - 2, STRIP, hover); // to be opened: it looks like it
+        else g.fill(listX - 2, ry, listX + listW, ry + HEAD_H - 2, hover ? 0x70482A12 : 0x50482A12);
         String mark = r.route == 1 ? "▸" : "▾";
-        g.drawString(font, mark, listX, ry + 4, INK_RED, false);
-        int nameW = listW - 14 - font.width(r.subtitle) - 6;
-        slide(g, r.title.getString(), listX + 9, ry + 4, nameW, hover ? INK_RED : INK, hover);
+        g.drawString(font, mark, listX + 2, ry + 3, INK_RED, false);
+        int nameW = listW - 20 - font.width(r.subtitle) - 6;
+        slide(g, r.title.getString(), listX + 11, ry + 3, nameW, hover ? INK_RED : INK, hover);
         if (hover && font.width(r.title) > nameW) book.tooltip(List.of(r.title));
-        g.drawString(font, r.subtitle, listX + listW - font.width(r.subtitle), ry + 4, INK_SOFT, false);
-        g.fill(listX, ry + HEAD_H - 2, listX + listW, ry + HEAD_H - 1, 0x99603C1E);
-    }
-
-    /** A route under its mission: indented, up to two lines, price (or "free") on the right. */
-    void drawRoute(GuiGraphics g, Row r, int ry, boolean hover) {
-        int x = listX + 10;
-        if (hover) g.fill(x - 2, ry, listX + listW, ry + ROW_H - 1, 0x22603C1E);
-        Price pr = price(r.cost); // negative = Bestiary tracking, paid in health
-        String price = pr.text();
-        g.drawString(font, "➜", x, ry + 3, INK_SOFT, false);
-        int textW = listW - 22 - font.width(price) - 4;
-        List<FormattedCharSequence> lines = font.split(r.title, textW);
-        if (!lines.isEmpty()) g.drawString(font, lines.get(0), x + 10, ry + 3, INK, false);
-        if (lines.size() > 1) { // the rest on the second line
-            StringBuilder rest = new StringBuilder();
-            for (var l : lines.subList(1, lines.size())) rest.append(rest.isEmpty() ? "" : " ").append(net.minecraft.util.StringUtil.stripColor(toText(l)).trim());
-            slide(g, rest.toString(), x + 10, ry + 13, textW, INK, hover || r == lit());
-            if (hover && lines.size() > 2) book.tooltip(List.of(r.title));
-        }
-        g.drawString(font, price, listX + listW - font.width(price), ry + 3, pr.color(), false);
-        rule(g, x + 4, ry + ROW_H - 1, listW - 14);
+        g.drawString(font, r.subtitle, listX + listW - 4 - font.width(r.subtitle), ry + 3, INK_SOFT, false);
+        if (!closed) g.fill(listX - 2, ry + HEAD_H - 2, listX + listW, ry + HEAD_H - 1, 0x99603C1E);
     }
 
     /** The line the keyboard is on, or the one shown on the right. */
     Row lit() {
         return cursor >= 0 && cursor < shown.size() ? shown.get(cursor) : null;
+    }
+
+    /** Drawn in light ink on dark: the line chosen. */
+    boolean negative(Row r) {
+        return false;
     }
 
     Row rowAt(double my) {
@@ -194,7 +186,7 @@ abstract class ListPage extends BookPage {
 
     /** The same line as before, after the list was made again. */
     static boolean same(Row a, Row b) {
-        return a.kind() == b.kind() && (a.route() == b.route() || a.kind() == Kind.HEADER || a.kind() == Kind.MISSION) && Objects.equals(a.target(), b.target())
+        return a.kind() == b.kind() && (a.route() == b.route() || a.kind() == Kind.HEADER) && Objects.equals(a.target(), b.target())
                 && Objects.equals(a.ns(), b.ns()) && Objects.equals(a.missionKey(), b.missionKey()) && a.title().getString().equals(b.title().getString());
     }
 
@@ -224,6 +216,7 @@ abstract class ListPage extends BookPage {
         }
         if (last < 0) return;
         cursor = last;
+        keyed = true;
         int top = tops[last], h = height(shown.get(last));
         if (top < scroll) scroll = last <= 1 ? 0 : top;
         if (top + h > scroll + listH) scroll = top + h - listH;
@@ -282,11 +275,6 @@ abstract class ListPage extends BookPage {
         switch (r.kind()) {
             case HEADER -> { if (!CompassScreen.FOLDED_MODS.remove(r.ns())) CompassScreen.FOLDED_MODS.add(r.ns()); refresh(); }
             case ACTION -> { book.onClose(); r.action().run(); }
-            case ROUTE -> {
-                if (!canPay(r.cost())) return; // not enough levels: price in red ink
-                PacketDistributor.sendToServer(new SelectMissionRoutePayload(r.missionKey(), r.route()));
-                book.onClose();
-            }
             default -> { } // the buttons of a row are clickable areas of their own
         }
     }
@@ -302,6 +290,7 @@ abstract class ListPage extends BookPage {
         if (r == null) return false;
         if (button != 0) return false;
         cursor = indexAt(my);
+        keyed = false;
         choose(r);
         return true;
     }

@@ -287,7 +287,7 @@ public final class WindField {
         // the sky. Then the guide points THROUGH the rock: toward the seed route, which runs through the
         // nearest caves to the best exit, or straight up without a route. That is where to dig.
         digMode = exit && QUEUE.isEmpty() && PARENT.size() < STUCK_NODES && !level.canSeeSky(BlockPos.of(bestCell));
-        if (digMode) { buildDigTrail(); PARENT.clear(); return; }
+        if (digMode) { buildDigTrail(level); PARENT.clear(); return; }
         LongArrayList rev = new LongArrayList();
         long c = bestCell;
         while (c != origin.asLong() && rev.size() < 4 * RADIUS) {
@@ -327,8 +327,40 @@ public final class WindField {
                 t[i] = new net.minecraft.world.phys.Vec3(t[i].x, y, t[i].z);
             }
         }
-        trail = t;
+        trail = throughAir(level, t);
         PARENT.clear();
+    }
+
+    /** No wall here, for what flies (or, under water, for bubbles). */
+    static boolean open(ClientLevel level, double x, double y, double z) {
+        OPEN.set(x, y, z);
+        return water ? swimmable(level, OPEN) : passable(level, OPEN);
+    }
+
+    private static final BlockPos.MutableBlockPos OPEN = new BlockPos.MutableBlockPos();
+
+    /**
+     * The smoothed line cuts corners, and dips at ledges: wherever its curve would enter a block, it goes back to the middle of
+     * the cells the search went through, which touch each other by a face. So the line itself never crosses a wall.
+     */
+    private static net.minecraft.world.phys.Vec3[] throughAir(ClientLevel level, net.minecraft.world.phys.Vec3[] t) {
+        boolean[] strict = new boolean[t.length];
+        double[] p = new double[3];
+        for (int pass = 0; pass < 6; pass++) {
+            boolean clean = true;
+            for (int i = 0; i + 1 < t.length; i++) for (int f = 0; f <= 8; f++) {
+                WindStreakParticle.point(t, i + f / 8.0, p);
+                if (open(level, p[0], p[1], p[2])) continue;
+                for (int j = Math.max(0, i - 1); j <= Math.min(t.length - 1, i + 2); j++) if (!strict[j]) { // the four points that shape this piece
+                    strict[j] = true;
+                    t[j] = net.minecraft.world.phys.Vec3.atCenterOf(BlockPos.of(PATH.getLong(j)));
+                    clean = false;
+                }
+                break;
+            }
+            if (clean) break;
+        }
+        return t;
     }
 
     /** Smaller than this (cells), a fully explored air pocket with no sky counts as "stuck". */
@@ -341,8 +373,8 @@ public final class WindField {
         return digMode && underground;
     }
 
-    /** Straight line from the eyes toward the dig target, as path cells and a firefly trail (through the rock). */
-    private static void buildDigTrail() {
+    /** Straight line from the eyes toward the dig target, as path cells through the rock; the fireflies stop at the wall, where to dig. */
+    private static void buildDigTrail(ClientLevel level) {
         BlockPos goal = digTarget();
         double dx = goal.getX() + 0.5 - (origin.getX() + 0.5), dy = goal.getY() + 0.5 - (origin.getY() + 0.5), dz = goal.getZ() + 0.5 - (origin.getZ() + 0.5);
         double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -358,6 +390,12 @@ public final class WindField {
             if (PATH.isEmpty() || PATH.getLong(PATH.size() - 1) != cell) PATH.add(cell);
         }
         for (int i = 0; i + 1 < PATH.size(); i++) FLOW.put(PATH.getLong(i), PATH.getLong(i + 1));
+        double wall = 0; // how far one can fly
+        while (wall < n && (len < 1e-3 || open(level, origin.getX() + 0.5 + dx / len * (wall + 0.1), origin.getY() + 0.5 + dy / len * (wall + 0.1), origin.getZ() + 0.5 + dz / len * (wall + 0.1)))) wall += 0.1;
+        wall = Math.max(0, wall - 0.2);
+        net.minecraft.world.phys.Vec3 a = net.minecraft.world.phys.Vec3.atCenterOf(origin), step = len < 1e-3 ? net.minecraft.world.phys.Vec3.ZERO : new net.minecraft.world.phys.Vec3(dx / len, dy / len, dz / len);
+        t = new net.minecraft.world.phys.Vec3[10];
+        for (int i = 0; i < t.length; i++) t[i] = a.add(step.scale(wall * i / (t.length - 1)));
         trail = t;
     }
 

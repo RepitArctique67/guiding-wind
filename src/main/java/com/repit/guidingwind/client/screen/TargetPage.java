@@ -15,25 +15,25 @@ import net.minecraft.world.item.*;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** Structures, biomes or groups: one section per mod, favourites first; an entry opens its 3D view. */
-final class TargetPage extends SplitPage {
+/** Structures, biomes or groups (and, in {@link DimensionsPage}, the places of a dimension): one section per mod, favourites first; an entry opens its 3D view. */
+class TargetPage extends SplitPage {
     TargetPage(CompassScreen book, Category chapter) {
-        this(book, chapter, book.entries.stream().filter(e -> chapter.filter().test(e.target())).toList());
+        super(book, chapter);
+        for (var entry : book.entries) if (chapter.filter().test(entry.target())) all.add(row(entry, null));
+        // Within a mod's section: cheapest hunts first, then by name.
+        all.sort(CHEAP);
     }
 
-    /** Places that may belong to another dimension: they can be looked at from anywhere. */
-    TargetPage(CompassScreen book, Category chapter, List<OpenCompassPayload.Entry> places) {
-        super(book, chapter);
-        for (var entry : places) {
-            CompassTarget t = entry.target();
-            Component title = t.displayName();
-            String ns = t.id().getNamespace();
-            Mod mod = book.mod(ns);
-            all.add(new Row(Kind.ENTRY, t, entry.cost(), title, mod.name(), TargetIcons.icon(t),
-                    (title.getString() + " " + t.id() + " " + t.id().getPath().replace('_', ' ').replace('/', ' ') + " " + mod.name()).toLowerCase(Locale.ROOT), null, ns, null, -1));
-        }
-        // Within a mod's section: cheapest hunts first, then by name.
-        all.sort(Comparator.comparingInt((Row r) -> r.cost()).thenComparing(r -> r.title().getString()));
+    static final Comparator<Row> CHEAP = Comparator.comparingInt((Row r) -> r.cost()).thenComparing(r -> r.title().getString());
+
+    /** The line of a place; {@code key}: the dimension it is in, on the page that has several. */
+    final Row row(OpenCompassPayload.Entry entry, String key) {
+        CompassTarget t = entry.target();
+        Component title = t.displayName();
+        String ns = t.id().getNamespace();
+        Mod mod = book.mod(ns);
+        return new Row(Kind.ENTRY, t, entry.cost(), title, mod.name(), TargetIcons.icon(t),
+                (title.getString() + " " + t.id() + " " + t.id().getPath().replace('_', ' ').replace('/', ' ') + " " + mod.name()).toLowerCase(Locale.ROOT), null, ns, key, -1);
     }
 
     @Override
@@ -57,16 +57,27 @@ final class TargetPage extends SplitPage {
             if (!folded) shown.addAll(favs);
         }
         sections.forEach((ns, rows) -> {
-            boolean folded = !searching && CompassScreen.FOLDED_MODS.contains(ns);
+            boolean folded = !searching && sections.size() > 1 && !OPENED.contains(chapter.key() + "/" + ns);
             shown.add(new Row(Kind.HEADER, null, 0, Component.literal(book.mods.get(ns).name()), String.valueOf(rows.size()),
                     ItemStack.EMPTY, "", null, ns, null, folded ? 1 : 0));
             if (!folded) shown.addAll(rows);
         });
     }
 
+    /** Mods are closed until one opens them: a short list of names, easy to take in. Kept while the game runs, chapter by chapter; a mod alone stays open. */
+    private static final Set<String> OPENED = new HashSet<>();
+
+    @Override
+    void choose(Row r) {
+        if (r.kind() != Kind.HEADER || r.ns().equals(CompassScreen.FAV_KEY)) { super.choose(r); return; }
+        String key = chapter.key() + "/" + r.ns();
+        if (!OPENED.remove(key)) OPENED.add(key);
+        refresh();
+    }
+
     private final List<Row> all = new ArrayList<>();
 
-    private final PreviewView view = new PreviewView(this);
+    final PreviewView view = new PreviewView(this);
 
     @Override
     void changed() {
@@ -81,10 +92,10 @@ final class TargetPage extends SplitPage {
     @Override
     void drawName(GuiGraphics g, int mouseX, int mouseY) {
         super.drawName(g, mouseX, mouseY);
+        if (chosen.target() == null) return;
         Row r = chosen; // a star keeps it at the top of the list
         boolean fav = com.repit.guidingwind.client.Favorites.has(r.target()), overStar = over(mouseX, mouseY, rx + RW - 14, ry - 3, 16, 16);
-        star(g, rx + RW - 11, ry, fav ? 0xFF8A5A00 : overStar ? INK : INK_SOFT);
-        if (fav) g.fill(rx + RW - 9, ry + 3, rx + RW - 4, ry + 6, 0xFFE0B020); // gold when kept
+        star(g, rx + RW - 12, ry + 1, fav ? GOLD : overStar ? CREAM : BAND_SOFT);
         Component label = Component.translatable(fav ? "screen.guidingwind.favorites.remove" : "screen.guidingwind.favorites.add");
         if (overStar) book.tooltip(List.of(label, Component.translatable("screen.guidingwind.favorites.hint").withStyle(net.minecraft.ChatFormatting.GRAY)));
         book.hits.add(new Hit(rx + RW - 14, ry - 3, rx + RW + 2, ry + 13, () -> favorite(r), label.getString()));
@@ -93,13 +104,6 @@ final class TargetPage extends SplitPage {
     @Override
     void drawView(GuiGraphics g, int mouseX, int mouseY) {
         view.draw(g, top, bottom, mouseX, mouseY);
-    }
-
-    /** One has to be there to follow the wind. */
-    @Override
-    Component hindrance() {
-        Component why = super.hindrance();
-        return why == null && book.entries.stream().noneMatch(e -> e.target().equals(chosen.target())) ? Component.translatable("screen.guidingwind.nether.away") : why;
     }
 
     @Override

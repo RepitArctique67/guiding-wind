@@ -35,15 +35,43 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
 
     /** The choice in force: the server's for this journey, else the player's. Empty: the wind. */
     public static String chosen() {
-        return (imposed != null ? imposed : ClientConfig.GUIDE.get()).trim();
+        if (imposed != null && !imposed.isBlank()) return imposed.trim(); // a quest's guide goes everywhere
+        String all = ClientConfig.GUIDE.get().trim(), place = WindGuide.steadyPlace();
+        return !all.isEmpty() && GuideAccess.fits(all, place) ? all : chosenFor(place);
+    }
+
+    /** The creature chosen for this kind of place only; empty: its wind. */
+    public static String chosenFor(String place) {
+        for (String s : ClientConfig.GUIDE_PLACES.get().split(",")) {
+            int eq = s.indexOf('=');
+            if (eq > 0 && s.substring(0, eq).trim().equals(place)) {
+                String g = s.substring(eq + 1).trim();
+                return GuideAccess.fits(g, place) ? g : ""; // kept to other places since: its wind here
+            }
+        }
+        return "";
+    }
+
+    /** Chooses it (empty: the wind again). */
+    public static void chooseFor(String place, String guide) {
+        if (!guide.isEmpty() && !GuideAccess.fits(guide, place)) return; // the guide is kept to other places
+        StringBuilder sb = new StringBuilder();
+        for (String p : WindPacks.PLACES) {
+            String g = p.equals(place) ? guide : chosenFor(p);
+            if (!g.isEmpty()) sb.append(sb.isEmpty() ? "" : ",").append(p).append('=').append(g);
+        }
+        ClientConfig.GUIDE_PLACES.set(sb.toString());
+        ClientConfig.SPEC.save();
     }
 
     /** The guide of this choice, or null for the wind (also when nothing of it can be drawn). */
     public static @Nullable GuideDef of(String choice) {
         if (choice.isEmpty() || choice.equals("wind")) return null;
+        var poster = GuideAccess.poster(choice);
         ResourceLocation id = ResourceLocation.tryParse(choice);
-        WindDef pack = id == null ? null : WindPacks.all().get(id);
-        GuideDef d = pack != null && pack.guide() != null ? parse(pack.subject(), pack.guide()) : mine(choice);
+        WindDef pack = poster != null || id == null ? null : WindPacks.all().get(id);
+        GuideDef d = poster != null ? poster(poster) : pack != null && pack.guide() != null ? parse(pack.subject(), pack.guide()) : mine(choice);
+        if (!choice.equals(imposed) && !GuideAccess.allowed(choice)) return null; // in survival: earned first (a quest's own guide always comes)
         return banned(choice) || d.usable() == null || banned(d.usable()) ? null : d;
     }
 
@@ -64,7 +92,6 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
 
     /** Its settings become the player's, to be changed on the page. */
     void toConfig() {
-        ClientConfig.GUIDE.set(subject);
         ClientConfig.GUIDE_MOVES.set(String.join(",", moves));
         ClientConfig.GUIDE_NEAREST.set(nearest);
         ClientConfig.GUIDE_FARTHEST.set(farthest);
@@ -178,7 +205,17 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
     }
 
     /** How to call this choice in the notebook. */
+    /** A poster's guide: its settings, the item it holds. */
+    static GuideDef poster(GuideAccess.Poster p) {
+        GuideDef d = parse(p.subject(), p.settings());
+        String held = p.held().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(p.held().getItem()).toString();
+        return new GuideDef(d.subject(), d.moves(), d.nearest(), d.farthest(), d.faster(), d.liveliness(), d.size(), d.ghost(), d.across(), d.light(), held, d.animations(), d.effects());
+    }
+
     public static Component name(String choice) {
+        var poster = GuideAccess.poster(choice);
+        if (poster != null) return poster.name().isEmpty() ? name(poster.subject()) : Component.literal(poster.name());
+        if (choice.startsWith(GuideAccess.POSTER)) return Component.translatable("screen.guidingwind.guides.gone");
         ResourceLocation id = choice.isEmpty() ? null : ResourceLocation.tryParse(choice);
         WindDef pack = id == null ? null : WindPacks.all().get(id);
         if (pack != null && pack.guide() != null) return Component.literal(pack.name());

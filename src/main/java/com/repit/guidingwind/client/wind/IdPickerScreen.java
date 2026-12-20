@@ -47,6 +47,19 @@ public class IdPickerScreen extends Screen {
             var egg = net.minecraft.world.item.SpawnEggItem.byId(t);
             s.add(BuiltInRegistries.ENTITY_TYPE.getKey(t), t.getDescription().getString(), egg == null ? ItemStack.EMPTY : new ItemStack(egg));
         });
+        s.all.removeIf(c -> !com.repit.guidingwind.client.GuideAccess.allowed(c.id)); // in survival: those earned
+        return s;
+    }
+
+    /** Something from the player's inventory (its slot), or nothing. */
+    public static IdPickerScreen inventory(Screen parent, Consumer<String> then) {
+        var s = new IdPickerScreen(parent, null, then);
+        s.all.add(new Choice("", Component.translatable("screen.guidingwind.guide.nothing").getString(), new ItemStack(net.minecraft.world.item.Items.BARRIER)));
+        var p = net.minecraft.client.Minecraft.getInstance().player;
+        if (p != null) for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+            ItemStack st = p.getInventory().getItem(i);
+            if (!st.isEmpty() && !(st.getItem() instanceof com.repit.guidingwind.item.GuidingCompassItem)) s.all.add(new Choice(String.valueOf(i), st.getHoverName().getString(), st.copyWithCount(1)));
+        }
         return s;
     }
 

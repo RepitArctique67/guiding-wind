@@ -82,6 +82,15 @@ public final class ModRegistry {
     public static final DeferredItem<com.repit.guidingwind.item.SoulFlaskItem> SOUL_FLASK = ITEMS.register("soul_flask",
             () -> new com.repit.guidingwind.item.SoulFlaskItem(new Item.Properties().stacksTo(1)));
 
+    /** A captured creature: its entity id, its own name if it had one, and what it looked like. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<com.repit.guidingwind.item.Captured>> CAPTURED =
+            COMPONENTS.register("captured", () -> DataComponentType.<com.repit.guidingwind.item.Captured>builder().persistent(com.repit.guidingwind.item.Captured.CODEC)
+                    .networkSynchronized(com.repit.guidingwind.item.Captured.STREAM_CODEC).build());
+    public static final DeferredItem<com.repit.guidingwind.item.WindLassoItem> WIND_LASSO = ITEMS.register("wind_lasso",
+            () -> new com.repit.guidingwind.item.WindLassoItem(new Item.Properties().stacksTo(16)));
+    public static final DeferredItem<com.repit.guidingwind.item.CapturedGuideItem> CAPTURED_GUIDE = ITEMS.register("captured_guide",
+            () -> new com.repit.guidingwind.item.CapturedGuideItem(new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON)));
+
     public static final DeferredItem<GuidingCompassItem> GUIDING_COMPASS = ITEMS.register("guiding_compass",
             () -> new GuidingCompassItem(new Item.Properties().stacksTo(1).rarity(Rarity.EPIC)));
 

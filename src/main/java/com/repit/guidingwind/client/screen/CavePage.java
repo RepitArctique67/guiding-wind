@@ -84,8 +84,9 @@ final class CavePage extends SplitPage {
         if (cut == null) cut = cut();
         drawWhere(g, mouseX, mouseY);
         // The right page: the cave, and the way out.
-        text(g, Component.translatable(caveDotCount == 0 ? "screen.guidingwind.cave_map.empty" : "screen.guidingwind.cave_map.hint"), rx, ry + 1, RW, 2, INK_SOFT);
-        g.fill(rx, top, rx + RW, bottom, 0x12482A12);
+        band(g, rx - 1, ry - 1, rx + RW + 1, ry + 22);
+        text(g, Component.translatable(caveDotCount == 0 ? "screen.guidingwind.cave_map.empty" : "screen.guidingwind.cave_map.hint"), rx + 2, ry + 1, RW - 4, 2, CREAM);
+        sheet(g, rx, top, rx + RW, bottom);
         g.enableScissor(rx + 1, top + 1, rx + RW - 1, bottom - 1);
         figure(g, figureOf(), rx, top - 5, caveDotCount == 0 ? 0.95f : 0.35f);
         drawCave(g, rx + RW / 2, (top + bottom) / 2);
@@ -238,16 +239,17 @@ final class CavePage extends SplitPage {
     private void drawWhere(GuiGraphics g, int mouseX, int mouseY) {
         var p = minecraft.player;
         if (p == null) return;
-        int x = listX, y = listY - 15, feet = p.getBlockY();
+        int x = listX, y = listY - 13, feet = p.getBlockY();
         var trail = com.repit.guidingwind.client.WindField.trail();
         double out = 0;
         if (trail != null) for (int i = 1; i < trail.length; i++) out += trail[i].distanceTo(trail[i - 1]);
         Component[] lines = {cut.surface() > 1 ? Component.translatable("screen.guidingwind.cave.depth", cut.surface()) : Component.translatable("screen.guidingwind.cave.surface"),
                 Component.translatable("screen.guidingwind.cave.light", cut.light(), Component.translatable(cut.light() == 0 ? "screen.guidingwind.cave.danger" : "screen.guidingwind.cave.safe")),
                 out > 0 ? Component.translatable("screen.guidingwind.cave.out", (int) out) : Component.translatable("screen.guidingwind.cave.no_out")};
+        sheet(g, x - 3, y - 2, x + 132, y + 30);
         for (int i = 0; i < lines.length; i++) slide(g, lines[i].getString(), x, y + i * 10, 128, i == 0 ? INK : INK_SOFT, true);
         int cx = x + 18, cy = y + 33, px = cut.px();
-        g.fill(cx - 1, cy - 1, cx + CUT_W + 1, cy + CUT_H + 1, 0x12482A12);
+        sheet(g, cx, cy, cx + CUT_W, cy + CUT_H);
         com.mojang.blaze3d.systems.RenderSystem.enableBlend();
         g.blit(CUT, cx, cy, 0, 0, CUT_W, CUT_H, CUT_W, CUT_H);
         outline(g, cx - 1, cy - 1, cx + CUT_W + 1, cy + CUT_H + 1, INK_SOFT);
@@ -259,7 +261,7 @@ final class CavePage extends SplitPage {
             g.pose().pushPose();
             g.pose().translate(cx - 5 - font.width(n) * 0.75f, ly - 3, 0);
             g.pose().scale(0.75f, 0.75f, 1);
-            g.drawString(font, n, 0, 0, at == 0 ? INK_RED : INK_SOFT, false);
+            g.drawString(font, n, 0, 0, at == 0 ? INK_RED : INK, false);
             g.pose().popPose();
         }
         int mx = cx + CUT_W / px / 2 * px, my = cy + (cut.high() - feet + 1) * px; // the player, in red, on their feet

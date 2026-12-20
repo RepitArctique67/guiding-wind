@@ -47,6 +47,21 @@ public final class GuidingWindApi {
         GuideManager.NEXT.put(player.getUUID(), who);
     }
 
+    /** Gives the player a guide to choose in survival (an entity id, or a pack guide the server locks). False if already had. */
+    public static boolean giveGuide(ServerPlayer player, String guide) {
+        if (Guides.has(player, guide)) return false;
+        Guides.give(player, guide, "", new net.minecraft.nbt.CompoundTag());
+        return true;
+    }
+
+    public static boolean takeGuide(ServerPlayer player, String guide) {
+        return Guides.take(player, guide);
+    }
+
+    public static boolean hasGuide(ServerPlayer player, String guide) {
+        return Guides.has(player, guide);
+    }
+
     /** Searches the nearest target around the player, then starts the wind guide toward it. */
     public static void searchAndGuide(ServerPlayer player, CompassTarget target, Source source, @Nullable ResourceLocation questId) {
         searchAndGuide(player, target, source, questId, null);

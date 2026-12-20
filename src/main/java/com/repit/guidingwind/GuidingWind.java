@@ -44,6 +44,7 @@ public final class GuidingWind {
 
         NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.mission.Missions::onRightClickBlock);
         NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.guide.Divination::onDeath); // soul harvested by the ritual knife // remembers bounty boards for the Missions tab
+        NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.item.WindLassoItem::onInteract); // capture, before the creature answers (a villager trades)
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> GuidingWindCommand.register(e.getDispatcher()));
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
             com.repit.guidingwind.guide.PresenceHistory.tick(e.getServer());
@@ -67,7 +68,11 @@ public final class GuidingWind {
             }
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
-            if (e.getEntity() instanceof ServerPlayer p) GuideManager.resync(p);
+            if (e.getEntity() instanceof ServerPlayer p) {
+                GuideManager.resync(p);
+                com.repit.guidingwind.guide.Guides.starters(p); // the first time: four guides to begin with
+                com.repit.guidingwind.guide.Guides.sync(p); // which guides it may choose
+            }
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> {
             if (e.getEntity() instanceof ServerPlayer p) SearchScheduler.cancel(p.getUUID());
@@ -103,6 +108,7 @@ public final class GuidingWind {
             event.accept(ModRegistry.SOUL_LANTERN_ITEM.get());
             event.accept(ModRegistry.RITUAL_KNIFE.get());
             event.accept(ModRegistry.SOUL_FLASK.get());
+            event.accept(ModRegistry.WIND_LASSO.get());
         }
     }
 

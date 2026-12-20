@@ -104,11 +104,35 @@ public record OpenCompassPayload(List<Entry> entries, List<MissionEntry> mission
                 ByteBufCodecs.STRING_UTF8, AtlasMark::id, ByteBufCodecs.STRING_UTF8, AtlasMark::name, net.minecraft.core.BlockPos.STREAM_CODEC, AtlasMark::pos, AtlasMark::new);
     }
 
-    /** The names of the echo fragments that have one; what the Nether holds (wherever the player is); the bookmarks that can be had (bit mask). */
-    public record Extra(List<String> echoNames, List<Entry> nether, int offered) {
+    /** A dimension of the server: what its page says of it. Its places come when its section is opened ({@link DimensionPlacesPayload}). */
+    public record Dim(net.minecraft.resources.ResourceLocation id, int flags, int structures, int biomes, int color, int bottom, int top, net.minecraft.resources.ResourceLocation ground) {
+        public static final int KNOWN = 1, CEILING = 2, SKY = 4, HOT = 8, STILL = 16, BED = 32;
+        public static final StreamCodec<RegistryFriendlyByteBuf, Dim> STREAM_CODEC = StreamCodec.ofMember(Dim::write, Dim::read);
+
+        /** Not visited yet: nothing is told, not even its name. */
+        public static Dim unknown(int i) {
+            return new Dim(GuidingWind.id("unknown_" + i), 0, 0, 0, 0, 0, 0, net.minecraft.resources.ResourceLocation.withDefaultNamespace("air"));
+        }
+
+        public boolean is(int flag) {
+            return (flags & flag) != 0;
+        }
+
+        private void write(RegistryFriendlyByteBuf b) {
+            b.writeResourceLocation(id).writeVarInt(flags).writeVarInt(structures).writeVarInt(biomes).writeInt(color);
+            b.writeVarInt(bottom).writeVarInt(top).writeResourceLocation(ground);
+        }
+
+        private static Dim read(RegistryFriendlyByteBuf b) {
+            return new Dim(b.readResourceLocation(), b.readVarInt(), b.readVarInt(), b.readVarInt(), b.readInt(), b.readVarInt(), b.readVarInt(), b.readResourceLocation());
+        }
+    }
+
+    /** The names of the echo fragments that have one; the dimensions; the bookmarks that can be had (bit mask). */
+    public record Extra(List<String> echoNames, List<Dim> dimensions, int offered) {
         public static final StreamCodec<RegistryFriendlyByteBuf, Extra> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Extra::echoNames,
-                Entry.STREAM_CODEC.apply(ByteBufCodecs.list()), Extra::nether, ByteBufCodecs.VAR_INT, Extra::offered, Extra::new);
+                Dim.STREAM_CODEC.apply(ByteBufCodecs.list()), Extra::dimensions, ByteBufCodecs.VAR_INT, Extra::offered, Extra::new);
     }
 
     public static final Type<OpenCompassPayload> TYPE = new Type<>(GuidingWind.id("open_compass"));
@@ -128,20 +152,7 @@ public record OpenCompassPayload(List<Entry> entries, List<MissionEntry> mission
                         com.repit.guidingwind.guide.Divination.radius(com.repit.guidingwind.guide.Divination.carried(player)), com.repit.guidingwind.guide.Divination.targets(player)),
                 java.util.stream.Stream.concat(com.repit.guidingwind.compat.surveyor.SurveyorCompat.marks(player).stream().map(m -> new AtlasMark(m.id(), m.name(), m.pos())),
                         com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.marks(player).stream()).toList(),
-                new Extra(com.repit.guidingwind.guide.Astronomy.names(player), nether(player), com.repit.guidingwind.item.CompassFeature.offeredMask()));
-    }
-
-    /** The structures and biomes of the Nether and of the dimensions like it, for its own page. */
-    private static List<Entry> nether(ServerPlayer player) {
-        if (!com.repit.guidingwind.item.CompassFeature.NETHER.allowedFor(player)) return List.of();
-        java.util.Map<CompassTarget, Entry> out = new java.util.LinkedHashMap<>();
-        for (ServerLevel level : player.server.getAllLevels()) {
-            if (!com.repit.guidingwind.item.CompassFeature.netherLike(level)) continue;
-            var all = TargetCatalog.get(level).all().stream().filter(t -> !t.kind().isTag()).toList();
-            var tiers = com.repit.guidingwind.guide.Tiers.targetTiers(level, all);
-            for (var t : all) out.putIfAbsent(t, new Entry(t, XpEconomy.cost(level, t), tiers.getOrDefault(t, 1)));
-        }
-        return List.copyOf(out.values());
+                new Extra(com.repit.guidingwind.guide.Astronomy.names(player), com.repit.guidingwind.search.Dimensions.of(player), com.repit.guidingwind.item.CompassFeature.offeredMask()));
     }
 
     @Override

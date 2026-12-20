@@ -49,6 +49,11 @@ abstract class BookPage {
 
     abstract void draw(GuiGraphics g, int mouseX, int mouseY);
 
+    /** The dimension whose colours the paper takes; null: plain paper. */
+    OpenCompassPayload.Dim mood() {
+        return null;
+    }
+
     /** The search filters lists only. */
     boolean searchable() {
         return true;
@@ -65,6 +70,13 @@ abstract class BookPage {
     void released() {}
 
     void scrolled(double mx, double my, double sy) {}
+
+    /** Something is being written on the page itself: every key goes there. */
+    boolean writing() {
+        return false;
+    }
+
+    void typed(char c) {}
 
     /** A key nobody else wanted. */
     boolean key(int key) {

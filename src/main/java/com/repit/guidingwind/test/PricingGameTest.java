@@ -252,49 +252,6 @@ public class PricingGameTest {
         helper.succeed();
     }
 
-    /** Tiers: every chapter is cut in 3 by price, tier 1 is open, tier 2 is bought with 16 emeralds. */
-    @GameTest(template = "empty", timeoutTicks = 6000)
-    public static void tiersSplitAndUnlock(GameTestHelper helper) {
-        for (int i = 0; i < 600 && !AutoPricing.ready(); i++) {
-            try { Thread.sleep(100); } catch (InterruptedException e) { break; }
-        }
-        helper.succeedWhen(() -> {
-            var level = helper.getLevel();
-            var tiers = com.repit.guidingwind.guide.Tiers.targetTiers(level, com.repit.guidingwind.search.TargetCatalog.get(level).all());
-            var counts = new int[4];
-            tiers.forEach((t, tier) -> { if (t.kind() == com.repit.guidingwind.target.CompassTarget.Kind.STRUCTURE) counts[tier]++; });
-            if (counts[1] == 0) throw new GameTestAssertException("no structure in tier 1: " + java.util.Arrays.toString(counts));
-            // The flat test world has only a couple of structures: the 3-way split is checked on the mobs (every mob of the game).
-            if (com.repit.guidingwind.guide.Tiers.mobTier(net.minecraft.world.entity.EntityType.SHEEP) != 1 || com.repit.guidingwind.guide.Tiers.mobTier(net.minecraft.world.entity.EntityType.WITHER) != 3)
-                throw new GameTestAssertException("mobs not split in tiers: sheep " + com.repit.guidingwind.guide.Tiers.mobTier(net.minecraft.world.entity.EntityType.SHEEP) + ", wither " + com.repit.guidingwind.guide.Tiers.mobTier(net.minecraft.world.entity.EntityType.WITHER));
-            var player = net.neoforged.neoforge.common.util.FakePlayerFactory.get(level, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "tier_tester"));
-            var ch = com.repit.guidingwind.guide.Tiers.Chapter.STRUCTURES;
-            if (com.repit.guidingwind.guide.Tiers.unlocked(player, ch) != 1) throw new GameTestAssertException("tier 1 should be open at start");
-            player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.EMERALD, 20));
-            if (!com.repit.guidingwind.guide.Tiers.buyNext(player, ch)) throw new GameTestAssertException("could not buy tier 2");
-            if (com.repit.guidingwind.guide.Tiers.unlocked(player, ch) != 2 || player.getInventory().countItem(net.minecraft.world.item.Items.EMERALD) != 4)
-                throw new GameTestAssertException("tier 2 purchase wrong: tier " + com.repit.guidingwind.guide.Tiers.unlocked(player, ch));
-            if (com.repit.guidingwind.guide.Tiers.buyNext(player, ch)) throw new GameTestAssertException("tier 3 bought without 48 emeralds");
-            // Structure previews: locked until visited, or revealed for 10 emeralds (the 4 left are not enough).
-            var sv = com.repit.guidingwind.guide.StructureVisits.class;
-            if (com.repit.guidingwind.guide.StructureVisits.visited(player, "minecraft:village_plains")) throw new GameTestAssertException("preview open before any visit");
-            if (com.repit.guidingwind.guide.StructureVisits.buyReveal(player, "minecraft:village_plains")) throw new GameTestAssertException("revealed with 4 emeralds");
-            player.getInventory().add(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.EMERALD, 6));
-            if (!com.repit.guidingwind.guide.StructureVisits.buyReveal(player, "minecraft:village_plains") || !com.repit.guidingwind.guide.StructureVisits.visited(player, "minecraft:village_plains")
-                    || player.getInventory().countItem(net.minecraft.world.item.Items.EMERALD) != 0) throw new GameTestAssertException("reveal purchase wrong");
-            // Death: tiers and visited structures are copied to the new player.
-            var reborn = net.neoforged.neoforge.common.util.FakePlayerFactory.get(level, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "reborn_tester"));
-            reborn.getPersistentData().getAllKeys().clear();
-            com.repit.guidingwind.guide.StructureVisits.onClone(new net.neoforged.neoforge.event.entity.player.PlayerEvent.Clone(reborn, player, true));
-            if (com.repit.guidingwind.guide.Tiers.unlocked(reborn, ch) != 2 || !com.repit.guidingwind.guide.StructureVisits.visited(reborn, "minecraft:village_plains"))
-                throw new GameTestAssertException("player data lost on death");
-            GuidingWind.LOGGER.info("[test] tiers: structures per tier {}, {}, {}; mob tiers sheep={} blaze={} wither={}", counts[1], counts[2], counts[3],
-                    com.repit.guidingwind.guide.Tiers.mobTier(net.minecraft.world.entity.EntityType.SHEEP),
-                    com.repit.guidingwind.guide.Tiers.mobTier(net.minecraft.world.entity.EntityType.BLAZE),
-                    com.repit.guidingwind.guide.Tiers.mobTier(net.minecraft.world.entity.EntityType.WITHER));
-        });
-    }
-
     /** Soul lantern: placed with its block entity; with the test option, a wandering pig leaves a ghost trail near it. */
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void soulLanternSeesPigs(GameTestHelper helper) {

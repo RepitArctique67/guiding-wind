@@ -143,9 +143,25 @@ final class SpyglassBridge {
                 float[] a = (float[]) position.invoke(two[0]), b = (float[]) position.invoke(two[1]);
                 drawn.add(new float[]{a[0], a[1], a[2], b[0], b[1], b[2]});
             }
-            if (!drawn.isEmpty()) out.add(new Sky.Figure((boolean) isUnnamed.invoke(c) ? "" : String.valueOf(name.get(c)), drawn));
+            if (!drawn.isEmpty()) out.add(new Sky.Figure((boolean) isUnnamed.invoke(c) ? "" : String.valueOf(name.get(c)), drawn, c));
         }
         return out;
+    }
+
+    /** What one of the mod's commands does, without typing it. */
+    static boolean command(String where, String what, Object... with) {
+        try {
+            Class<?> c = Class.forName("com.nettakrim.spyglass_astronomy.commands." + where);
+            for (Method m : c.getDeclaredMethods()) {
+                if (!m.getName().equals(what) || m.getParameterCount() != with.length || !m.getParameterTypes()[0].isInstance(with[0])) continue;
+                m.setAccessible(true);
+                m.invoke(java.lang.reflect.Modifier.isStatic(m.getModifiers()) ? null : c.getConstructor().newInstance(), with);
+                return true;
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            GuidingWind.LOGGER.warn("Spyglass Astronomy: {} failed from the book", where, e);
+        }
+        return false;
     }
 
     static void reset() {

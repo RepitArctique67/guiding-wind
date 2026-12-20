@@ -29,7 +29,12 @@ public class GrimoireArt {
         ImageIO.write(grimoire(), "png", new File(root, "gui/grimoire.png"));
         ImageIO.write(leather(), "png", new File(root, "gui/leather.png"));
         NETHER = true;
-        ImageIO.write(grimoire(), "png", new File(root, "gui/grimoire_nether.png"));
+        new File(root, "gui/dimension/minecraft").mkdirs();
+        ImageIO.write(grimoire(), "png", new File(root, "gui/dimension/minecraft/the_nether.png"));
+        SPARKS = new BufferedImage(512, 256, BufferedImage.TYPE_INT_ARGB);
+        ImageIO.write(grimoire(), "png", new File(root, "gui/grimoire_away.png"));
+        ImageIO.write(SPARKS, "png", new File(root, "gui/grimoire_sparks.png"));
+        SPARKS = null;
         NETHER = false;
         ImageIO.write(bookmark(false), "png", new File(root, "item/bookmark.png"));
         ImageIO.write(bookmark(true), "png", new File(root, "item/bookmark_seam.png"));
@@ -86,6 +91,8 @@ public class GrimoireArt {
 
     /** The pages of the Nether: blackstone and gold outside, singed paper with embers at its edges. */
     static boolean NETHER;
+    /** The book of any other dimension: ordinary paper, and its embers apart, in grey, for the game to tint. */
+    static BufferedImage SPARKS;
 
     /** The item: a ribbon of grey leather (dyed in game), and its seam and cord. */
     static BufferedImage bookmark(boolean seam) {
@@ -181,6 +188,13 @@ public class GrimoireArt {
             k = step(k, 0.035);
             if (NETHER) { // singed: the edges are charred, with embers still alive in them
                 double burn = edge + (cloud(x, y, 4, seed + 13) - 0.5) * 4;
+                if (SPARKS != null) {
+                    double spark = dot(x, y, seed + 14);
+                    if (burn < 2.6) SPARKS.setRGB(px + x, py + y, burn >= 1.6 ? 0x38909090 : spark > 0.9 ? 0xFFFFFFFF : spark > 0.78 ? 0xFF909090 : 0xFF2C2C2C);
+                    k -= burn < 2.6 ? 0.3 : burn < 5 ? 0.12 : 0;
+                    img.setRGB(px + x, py + y, burn < 1.6 ? 0xFF1C1618 : rgb(0xD6 * (k + red * 0.5), 0xC2 * k, 0x9E * k * (0.9 + 0.1 * k)));
+                    continue;
+                }
                 if (burn < 1.6) { img.setRGB(px + x, py + y, dot(x, y, seed + 14) > 0.9 ? 0xFFFF8A2E : dot(x, y, seed + 14) > 0.78 ? 0xFFB8401C : 0xFF2A1512); continue; }
                 k -= burn < 2.6 ? 0.3 : burn < 5 ? 0.12 : 0;
                 img.setRGB(px + x, py + y, rgb(0xD4 * (k + red), 0xB0 * k, 0x90 * k * (0.9 + 0.1 * k)));

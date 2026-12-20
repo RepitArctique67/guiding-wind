@@ -466,7 +466,13 @@ public final class Missions {
         if (best == null) return;
         GlobalPos target = best;
         routes.add(new Route(Component.translatable("screen.guidingwind.route.board", (int) Math.sqrt(bestD)), 0,
-                refund -> GuidingWindApi.guideTo(player, target, GuidingWindApi.Source.MISSION, null)));
+                refund -> GuidingWindApi.guideTo(player, target, GuidingWindApi.Source.MISSION, null)).showing("item:" + board(player, target.pos())));
+    }
+
+    /** The board's own block, as it stands there; Bountiful's usual one if that place is not loaded. */
+    private static String board(ServerPlayer player, net.minecraft.core.BlockPos pos) {
+        var item = player.level().isLoaded(pos) ? player.level().getBlockState(pos).getBlock().asItem() : Items.AIR;
+        return item == Items.AIR ? "bountiful:bountyboard" : BuiltInRegistries.ITEM.getKey(item).toString();
     }
 
     // ------------------------------------------------------------------ helpers

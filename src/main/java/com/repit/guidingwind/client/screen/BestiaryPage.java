@@ -70,9 +70,6 @@ final class BestiaryPage extends SplitPage {
         return book.beasts.isEmpty() ? "screen.guidingwind.bestiary.empty" : "screen.guidingwind.empty";
     }
 
-    /** The way chosen among the creature's own: the living one, a structure, a biome. */
-    private int way;
-
     private OpenCompassPayload.MissionEntry beast() {
         for (var b : book.beasts) if (b.key().equals(chosen.missionKey())) return b;
         return null;
@@ -86,11 +83,6 @@ final class BestiaryPage extends SplitPage {
     @Override
     boolean compact(Row r) {
         return r.kind() == Kind.MISSION;
-    }
-
-    @Override
-    void changed() {
-        way = 0;
     }
 
     @Override
@@ -119,32 +111,12 @@ final class BestiaryPage extends SplitPage {
     void drawView(GuiGraphics g, int mouseX, int mouseY) {
         var b = beast();
         if (b == null) return;
-        int n = Math.min(3, b.routes().size()), y = bottom - 5 - n * 15;
-        drawMob(g, b.key().substring(CompassScreen.BEAST_KEY.length()), b.icon(), y - 7);
-        for (int i = 0; i < n; i++, y += 15) { // the ways to it: a red mark on the one that will be followed
-            boolean on = i == Math.min(way, n - 1), hover = over(mouseX, mouseY, rx + 3, y, RW - 6, 15);
-            if (on || hover) g.fill(rx + 4, y, rx + RW - 4, y + 15, on ? 0x3A603C1E : 0x1C603C1E);
-            g.fill(rx + 4, y, rx + RW - 4, y + 1, RULE);
-            String label = b.routes().get(i).label().getString();
-            g.drawString(font, "\u279C", rx + 6, y + 4, on ? INK_RED : INK_SOFT, false);
-            slide(g, label, rx + 16, y + 4, RW - 22, on ? INK : INK_SOFT, on || hover);
-            if (hover && font.width(label) > RW - 22) book.tooltip(List.of(Component.literal(label)));
-            int k = i;
-            book.hits.add(new Hit(rx + 3, y, rx + RW - 3, y + 15, () -> way = k, label));
-        }
+        drawMob(g, b.key().substring(CompassScreen.BEAST_KEY.length()), b.icon(), waysTop(b.routes().size()) - 7);
+        if (!b.routes().isEmpty()) drawWays(g, b.routes(), mouseX, mouseY);
     }
 
     @Override
     void leave() {
         PacketDistributor.sendToServer(new SelectMissionRoutePayload(chosen.missionKey(), Math.min(way, Math.max(0, beast().routes().size() - 1))));
-    }
-
-    @Override
-    boolean key(int key) { // a creature has no fold: Enter hunts it
-        if ((key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER || key == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER) && cursor >= 0 && cursor < shown.size() && shown.get(cursor) == chosen) {
-            go();
-            return true;
-        }
-        return super.key(key);
     }
 }

@@ -66,6 +66,12 @@ final class AtlasPage extends SplitPage {
         builtAt = null; // the map is painted again when its page opens
     }
 
+    /** Nothing under a map: its tiles are see-through, and it moves. The rose stays with the needle, when there is no map. */
+    @Override
+    String figureOf() {
+        return !shown.isEmpty() && mapped() ? "" : super.figureOf();
+    }
+
     /** Centred on the line chosen. */
     @Override
     void changed() {
@@ -130,8 +136,8 @@ final class AtlasPage extends SplitPage {
         if (!atlasMod) return;
         String open = Component.translatable("screen.guidingwind.atlas.open").getString();
         boolean hover = over(mouseX, mouseY, rx + 3, end, RW - 6, 16);
-        g.fill(rx + 3, end, rx + RW - 3, end + 1, RULE);
-        g.drawString(font, fit(open, RW - 10), rx + (RW - Math.min(RW - 10, font.width(open))) / 2, end + 4, hover ? INK_RED : INK, false);
+        raised(g, rx + 4, end, rx + RW - 5, end + 14, STRIP, hover);
+        g.drawString(font, fit(open, RW - 10), rx + (RW - Math.min(RW - 10, font.width(open))) / 2, end + 3, hover ? INK_RED : INK, false);
         book.hits.add(new Hit(rx + 3, end, rx + RW - 3, end + 16, com.repit.guidingwind.client.AtlasMap::openAtlas, open));
     }
 

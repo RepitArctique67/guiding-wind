@@ -49,7 +49,7 @@ public final class Tiers {
     private static final String TAG = GuidingWind.MODID + ":tiers";
 
     public static boolean enabled() {
-        return ServerConfig.TIERS_ENABLED.get();
+        return false; // set aside on 20/12/2026: a bookmark opens its whole chapter. The rest of this class is kept as a reference
     }
 
     /** Highest tier this player has opened in the chapter (1..3; 3 when tiers are off). */

@@ -76,7 +76,7 @@ public final class GuideRoute {
         double dx = aim.getX() - from.getX(), dz = aim.getZ() - from.getZ(), d = Math.max(1, Math.sqrt(dx * dx + dz * dz)), a = Math.toRadians(AROUND[turn]);
         double gx = dx / d * reach, gz = dz / d * reach;
         BlockPos goal = BlockPos.containing(from.getX() + 0.5 + gx * Math.cos(a) - gz * Math.sin(a), from.getY(), from.getZ() + 0.5 + gx * Math.sin(a) + gz * Math.cos(a));
-        return new GuidePath(level, loaded, from, goal, true, wide ? NODES * 3 : turn == 0 ? NODES : NODES * 3 / 4, can, 3);
+        return new GuidePath(level, loaded, from, goal, true, wide ? NODES * 3 : turn == 0 ? NODES : NODES * 3 / 4, can, turn == 0 ? 6 : 3); // straight ahead any place nearby will do: the very one may be a cliff
     }
 
     /** Searches on. True when the stretch is decided. */
@@ -107,7 +107,7 @@ public final class GuideRoute {
             // A way around counts by its length and by what is left after it; one that stops short must bring it nearer.
             double left = flat(end, aim), gain = flat(from, aim) - left;
             if (s.size() > 4 && !known(end) && (path.reached() || gain > 6)) {
-                double value = s.size() * 0.35 + left + (path.reached() ? 0 : 10);
+                double value = s.size() * 0.6 + left + (path.reached() ? 0 : 10);
                 if (value < bestValue) { bestValue = value; best2 = path; }
             }
             turn++;

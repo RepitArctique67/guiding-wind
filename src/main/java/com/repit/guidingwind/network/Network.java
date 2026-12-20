@@ -40,6 +40,14 @@ public final class Network {
             ServerLevel level = player.serverLevel();
             net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, OpenCompassPayload.create(player, level, TargetCatalog.get(level)));
         });
+        r.playToClient(GuideAccessPayload.TYPE, GuideAccessPayload.STREAM_CODEC, (p, ctx) -> com.repit.guidingwind.client.GuideAccess.set(p.posters(), p.free(), p.locked(), p.tweaks()));
+        r.playToServer(GuideEditPayload.TYPE, GuideEditPayload.STREAM_CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.guide.Guides.act(player, p.action(), p.key(), p.data());
+        });
+        r.playToClient(DimensionPlacesPayload.TYPE, DimensionPlacesPayload.STREAM_CODEC, (p, ctx) -> com.repit.guidingwind.client.ClientHooks.onPlaces(p));
+        r.playToServer(DimensionRequestPayload.TYPE, DimensionRequestPayload.STREAM_CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.search.Dimensions.send(player, p.dimension());
+        });
         r.playToServer(RevealPreviewPayload.TYPE, RevealPreviewPayload.STREAM_CODEC, (p, ctx) -> { // pay to see a structure not visited yet
             if (!(ctx.player() instanceof ServerPlayer player)) return;
             boolean paid = com.repit.guidingwind.guide.StructureVisits.buyReveal(player, p.structure()); // answered either way: the book never waits
@@ -81,6 +89,9 @@ public final class Network {
         r.playToServer(InsertBookmarkPayload.TYPE, InsertBookmarkPayload.STREAM_CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer player && com.repit.guidingwind.item.BookmarkItem.insertFromBook(player, p.chapter())) // the book opens again with it
                 net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, OpenCompassPayload.create(player, player.serverLevel(), TargetCatalog.get(player.serverLevel())));
+        });
+        r.playToServer(StopGuidePayload.TYPE, StopGuidePayload.STREAM_CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.guide.GuideManager.stop(player);
         });
         r.playToServer(UseEchoPayload.TYPE, UseEchoPayload.STREAM_CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.guide.Astronomy.use(player, p.name());

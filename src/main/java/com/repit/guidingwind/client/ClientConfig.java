@@ -18,6 +18,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.ConfigValue<String> GUIDE_HOLDS;
     public static final ModConfigSpec.ConfigValue<String> GUIDE_MOVES;
     public static final ModConfigSpec.BooleanValue GUIDE_GHOST, GUIDE_ACROSS, BOOK_MOTION;
+    public static final ModConfigSpec.ConfigValue<String> BOOK_TABS, GUIDE_PLACES, GUIDE_FAVOURITES, GUIDE_ORDER;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -29,6 +30,11 @@ public final class ClientConfig {
         GUST_SOUND = b.define("gustSound", true);
         FIREFLY_LIGHT = b.comment("Fireflies light up the cave around them (a few invisible client-side light blocks, very cheap).")
                 .define("fireflyLight", true);
+        GUIDE_PLACES = b.comment("A creature instead of the wind in some places only, e.g. outdoor=minecraft:fox,water=minecraft:dolphin (places: outdoor, cave, water, hot).",
+                "Chosen in My winds. A creature chosen for everywhere (guide) goes before.").define("guidePlaces", "");
+        GUIDE_ORDER = b.comment("The order of the posters on the boards of the Guides tab, as you moved them.").define("guideOrder", "");
+        GUIDE_FAVOURITES = b.comment("Guides and winds starred in the book's Guides tab: first on their board.").define("guideFavourites", "");
+        BOOK_TABS = b.comment("The order of the book's bookmarks, as you moved them (hold one and slide it). Empty: the usual order.").define("bookTabs", "");
         BOOK_MOTION = b.comment("The book moves: bookmarks slide, pages turn, previews spin. Off: everything stays still.").define("bookMotion", true);
         STEER_WINDY = b.comment("If the Windy mod is installed, its ambient wind blows toward the target you are tracking, so it never contradicts the guide.",
                 "Read live: no restart needed.").define("steerWindyWind", true);

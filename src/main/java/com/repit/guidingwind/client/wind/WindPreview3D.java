@@ -24,7 +24,7 @@ import org.joml.Vector3f;
  * (Windy's when the mod draws them, the picked particles as their own mod draws them, the object or the creature itself) and
  * the workshop's settings. Everything is carried at the same pace, like in the world. Pure drawing: nothing is spawned.
  */
-final class WindPreview3D {
+public final class WindPreview3D {
     private static final Map<String, String> PARTICLE = Map.of("own", "guidingwind:wind_streak", "own_fire", "guidingwind:wind_streak_fire",
             "windy", "guidingwind:windy_streak", "windy_fire", "guidingwind:windy_streak_fire", "firefly", "guidingwind:firefly",
             "bubble", "guidingwind:bubble", "footprint", "guidingwind:footprint", "dust_ball", "guidingwind:dust_ball", "mist", "guidingwind:mist");
@@ -55,7 +55,7 @@ final class WindPreview3D {
         });
     }
 
-    static void draw(GuiGraphics g, int x0, int y0, int x1, int y1, String chosen, WindDef d) {
+    public static void draw(GuiGraphics g, int x0, int y0, int x1, int y1, String chosen, WindDef d) {
         var mc = Minecraft.getInstance();
         String style = WindSkin.draw(chosen);
         Component note = null;

@@ -36,6 +36,17 @@ public final class StructureVisits {
         return list(player).contains(StringTag.valueOf(id));
     }
 
+    /** This dimension has been visited. Before 1.26.1 nobody wrote it down: a biome of it, that the Overworld has not, tells. */
+    public static boolean visited(ServerPlayer player, net.minecraft.server.level.ServerLevel level) {
+        if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD || level == player.level() || !com.repit.guidingwind.config.ServerConfig.LOCK_PREVIEWS.get()) return true;
+        if (visited(player, DIMENSION + level.dimension().location())) return true;
+        var home = com.repit.guidingwind.search.TargetCatalog.get(player.server.overworld());
+        return com.repit.guidingwind.search.TargetCatalog.get(level).all().stream().anyMatch(t -> t.kind() == com.repit.guidingwind.target.CompassTarget.Kind.BIOME
+                && !home.contains(t) && visited(player, com.repit.guidingwind.value.BiomePreview.PREFIX + t.id()));
+    }
+
+    private static final String DIMENSION = "dimension:";
+
     private static ListTag list(Player player) {
         return player.getPersistentData().getList(TAG, Tag.TAG_STRING);
     }
@@ -51,6 +62,8 @@ public final class StructureVisits {
         if (!(e.getEntity() instanceof ServerPlayer player) || player.tickCount % 20 != 0) return;
         var level = player.serverLevel();
         var pos = player.blockPosition();
+        String here = DIMENSION + level.dimension().location();
+        if (!visited(player, here)) add(player, here);
         var manager = level.structureManager();
         var registry = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
         for (Structure s : manager.getAllStructuresAt(pos).keySet()) {
@@ -76,11 +89,11 @@ public final class StructureVisits {
         for (String key : old.getAllKeys()) if (key.startsWith(com.repit.guidingwind.GuidingWind.MODID) && !now.contains(key)) now.put(key, old.get(key).copy());
     }
 
-    /** The player pays to see a structure not visited yet. True if paid (creative pays too, like the tiers). */
+    /** The player pays to see a structure not visited yet. True if paid (in creative it takes what there is, and asks for nothing more). */
     public static boolean buyReveal(ServerPlayer player, String id) {
         if (visited(player, id)) return true;
         var inv = player.getInventory();
-        if (inv.countItem(Items.EMERALD) < revealCost()) {
+        if (!player.getAbilities().instabuild && inv.countItem(Items.EMERALD) < revealCost()) {
             player.displayClientMessage(Component.translatable("message.guidingwind.reveal_no_emeralds", revealCost()), true);
             return false;
         }

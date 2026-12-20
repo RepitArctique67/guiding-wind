@@ -19,7 +19,9 @@ public final class ServerConfig {
     public static final ModConfigSpec.IntValue MODDED_STRUCTURE_COST, BIOME_COST, HOLD_DRAIN_POINTS, HOLD_DRAIN_INTERVAL;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> COST_OVERRIDES;
     public static final ModConfigSpec.BooleanValue AUTO_PRICE_MODDED, AUTO_PRICE_VANILLA, AUTO_PRICE_BIOMES;
-    public static final ModConfigSpec.ConfigValue<List<? extends String>> BLACKLIST;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> BLACKLIST, DIMENSION_BLACKLIST, FREE_GUIDES, LOCKED_GUIDES, CAPTURE_BLACKLIST;
+    public static final ModConfigSpec.BooleanValue CAPTURE, GUIDE_TWEAKS;
+    public static final ModConfigSpec.DoubleValue CAPTURE_HEALTH;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -36,6 +38,8 @@ public final class ServerConfig {
                 .defineInRange("biomeSampleStep", 32, 8, 256);
         BLACKLIST = b.comment("Structure or biome ids (or namespace:* for a whole mod) hidden from the compass.")
                 .defineListAllowEmpty("blacklist", List.of(), () -> "", o -> o instanceof String);
+        DIMENSION_BLACKLIST = b.comment("Dimension ids (or namespace:* for a whole mod) that the Dimensions page of the book leaves out.")
+                .defineListAllowEmpty("dimensionBlacklist", List.of(), () -> "", o -> o instanceof String);
         b.pop();
         b.push("guide");
         ARRIVAL_RADIUS = b.comment("Horizontal distance (blocks) at which the target counts as reached.")
@@ -44,6 +48,18 @@ public final class ServerConfig {
                 .defineInRange("gustXpCost", 16, 0, 10000);
         AUTO_GUIDE_QUESTS = b.comment("With QuestLog: automatically guide toward unfinished 'visit structure/biome' objectives of active quests.")
                 .define("autoGuideQuests", true);
+        b.pop();
+        b.push("guides");
+        FREE_GUIDES = b.comment("Creatures every player may choose as a guide in survival, besides their posters (entity ids). New players get four guides to begin with. In creative, every creature can be chosen.")
+                .defineListAllowEmpty("freeGuides", List.of(), () -> "", o -> o instanceof String);
+        LOCKED_GUIDES = b.comment("Guides of resource packs that players must earn first (pack guide ids, e.g. mypack:knight). Given by /guidingwind guides give, the API or a captured creature.")
+                .defineListAllowEmpty("lockedGuides", List.of(), () -> "", o -> o instanceof String);
+        GUIDE_TWEAKS = b.comment("Players in survival may open \"Who shows the way\" from the book's settings ribbon, to tweak guides further. Creative always may.").define("guideTweaksInSurvival", true);
+        CAPTURE = b.comment("The Wind Lasso can capture creatures to make them guides.").define("capture", true);
+        CAPTURE_HEALTH = b.comment("A creature can be captured when its health is at most this part of its maximum (0.10 = 10 %).")
+                .defineInRange("captureHealth", 0.10, 0.01, 1.0);
+        CAPTURE_BLACKLIST = b.comment("Creatures that can never be captured (ids, or namespace:* for a whole mod). Bosses (tag c:bosses) and players never can.")
+                .defineListAllowEmpty("captureBlacklist", List.of(), () -> "", o -> o instanceof String);
         b.pop();
         b.push("economy");
         ECONOMY_ENABLED = b.comment("Hunting board: structures cost XP levels to hunt (paid when the hunt is taken).")
