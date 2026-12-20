@@ -1,0 +1,189 @@
+package com.repit.guidingwind.client;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.repit.guidingwind.client.wind.WindDef;
+import com.repit.guidingwind.client.wind.WindObjects;
+import com.repit.guidingwind.client.wind.WindPacks;
+import com.repit.guidingwind.client.wind.WindRules;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Who guides and how. Either a wind of a pack that has a {@code guide} part (chosen by its id), or any creature or model
+ * with the player's own settings. {@code subject} may list several choices separated by {@code |}: the first one that can be
+ * drawn here is used.
+ *
+ * @param moves      what it can do besides walking: swim, water_walk, lava_walk, glide; "walk" alone: nothing else; empty: what suits the creature
+ * @param light      around it: -1 = only if it holds something that shines, 0 = never, else how bright
+ * @param holds      the id of an item in its hand, or empty
+ * @param animations for an animated model, the animation of each motion (walk, run, swim, glide, water_walk, lava_walk, jump, idle)
+ * @param effects    the particles of each motion, written like those of a wind
+ */
+public record GuideDef(String subject, List<String> moves, double nearest, double farthest, double faster, double liveliness, double size,
+                       boolean ghost, boolean across, int light, String holds, Map<String, String> animations, Map<String, List<String>> effects) {
+    public static final List<String> MOVES = List.of("swim", "water_walk", "lava_walk", "glide");
+    /** Set by the server for one journey (a quest): who guides, instead of the player's choice; null: the player's choice. */
+    static @Nullable String imposed;
+
+    /** The choice in force: the server's for this journey, else the player's. Empty: the wind. */
+    public static String chosen() {
+        return (imposed != null ? imposed : ClientConfig.GUIDE.get()).trim();
+    }
+
+    /** The guide of this choice, or null for the wind (also when nothing of it can be drawn). */
+    public static @Nullable GuideDef of(String choice) {
+        if (choice.isEmpty() || choice.equals("wind")) return null;
+        ResourceLocation id = ResourceLocation.tryParse(choice);
+        WindDef pack = id == null ? null : WindPacks.all().get(id);
+        GuideDef d = pack != null && pack.guide() != null ? parse(pack.subject(), pack.guide()) : mine(choice);
+        return banned(choice) || d.usable() == null || banned(d.usable()) ? null : d;
+    }
+
+    /** The server's banned winds also name guides: by id, or "guide" for all of them. */
+    private static boolean banned(String id) {
+        return WindRules.blacklist.contains("guide") || WindRules.blacklist.contains(id);
+    }
+
+    /** The guide of a pack, as its file says. */
+    static GuideDef packed(String id) {
+        WindDef w = WindPacks.all().get(ResourceLocation.parse(id));
+        return parse(w.subject(), w.guide());
+    }
+
+    GuideDef with(Map<String, String> animations, Map<String, List<String>> effects) {
+        return new GuideDef(subject, moves, nearest, farthest, faster, liveliness, size, ghost, across, light, holds, animations, effects);
+    }
+
+    /** Its settings become the player's, to be changed on the page. */
+    void toConfig() {
+        ClientConfig.GUIDE.set(subject);
+        ClientConfig.GUIDE_MOVES.set(String.join(",", moves));
+        ClientConfig.GUIDE_NEAREST.set(nearest);
+        ClientConfig.GUIDE_FARTHEST.set(farthest);
+        ClientConfig.GUIDE_FASTER.set(faster);
+        ClientConfig.GUIDE_LIVELINESS.set(liveliness);
+        ClientConfig.GUIDE_SIZE.set(size);
+        ClientConfig.GUIDE_GHOST.set(ghost);
+        ClientConfig.GUIDE_ACROSS.set(across);
+        ClientConfig.GUIDE_LIGHT.set(light);
+        ClientConfig.GUIDE_HOLDS.set(holds);
+    }
+
+    /** A creature or a model with the player's own settings. */
+    public static GuideDef mine(String subject) {
+        List<String> moves = new ArrayList<>();
+        for (String m : ClientConfig.GUIDE_MOVES.get().split(",")) if (!m.isBlank()) moves.add(m.trim()); 
+        return new GuideDef(subject, moves, ClientConfig.GUIDE_NEAREST.get(), ClientConfig.GUIDE_FARTHEST.get(), ClientConfig.GUIDE_FASTER.get(), ClientConfig.GUIDE_LIVELINESS.get(),
+                ClientConfig.GUIDE_SIZE.get(), ClientConfig.GUIDE_GHOST.get(), ClientConfig.GUIDE_ACROSS.get(), ClientConfig.GUIDE_LIGHT.get(), ClientConfig.GUIDE_HOLDS.get().trim(), Map.of(), Map.of());
+    }
+
+    public static GuideDef parse(String subject, JsonObject j) {
+        List<String> moves = new ArrayList<>();
+        if (j.has("moves")) for (var e : j.getAsJsonArray("moves")) {
+            String m = e.getAsString();
+            if (MOVES.contains(m) || m.equals("walk")) moves.add(m); // "walk" alone: nothing else
+            else com.repit.guidingwind.GuidingWind.LOGGER.warn("Guide {}: unknown move {}, ignored", subject, m);
+        }
+        Map<String, String> animations = new LinkedHashMap<>();
+        if (j.has("animations")) j.getAsJsonObject("animations").entrySet().forEach(e -> animations.put(e.getKey(), e.getValue().getAsString()));
+        Map<String, List<String>> effects = new LinkedHashMap<>();
+        if (j.has("effects")) j.getAsJsonObject("effects").entrySet().forEach(e -> {
+            List<String> l = new ArrayList<>();
+            e.getValue().getAsJsonArray().forEach(x -> l.add(x.getAsString()));
+            effects.put(e.getKey(), l);
+        });
+        double near = num(j, "nearest", 4, 1.5, 32);
+        return new GuideDef(subject, moves, near, Math.max(near + 2, num(j, "farthest", 12, 4, 64)), num(j, "faster", 1.1, 1, 3), num(j, "liveliness", 1, 0, 2), num(j, "size", 1, 0.1, 5),
+                j.has("ghost") && j.get("ghost").getAsBoolean(), j.has("across") && j.get("across").getAsBoolean(), (int) num(j, "light", -1, -1, 15), j.has("holds") ? j.get("holds").getAsString().trim() : "", animations, effects);
+    }
+
+    public JsonObject toJson() {
+        JsonObject j = new JsonObject();
+        JsonArray m = new JsonArray();
+        moves.forEach(m::add);
+        if (!moves.isEmpty()) j.add("moves", m);
+        j.addProperty("nearest", nearest);
+        j.addProperty("farthest", farthest);
+        j.addProperty("faster", faster);
+        j.addProperty("liveliness", liveliness);
+        j.addProperty("size", size);
+        j.addProperty("ghost", ghost);
+        j.addProperty("across", across);
+        j.addProperty("light", light);
+        if (!holds.isEmpty()) j.addProperty("holds", holds);
+        if (!animations.isEmpty()) {
+            JsonObject a = new JsonObject();
+            animations.forEach(a::addProperty);
+            j.add("animations", a);
+        }
+        if (!effects.isEmpty()) {
+            JsonObject a = new JsonObject();
+            effects.forEach((k, v) -> {
+                JsonArray l = new JsonArray();
+                v.forEach(l::add);
+                a.add(k, l);
+            });
+            j.add("effects", a);
+        }
+        return j;
+    }
+
+    /** The item it holds (empty: none, or not installed). */
+    net.minecraft.world.item.ItemStack held() {
+        ResourceLocation id = holds.isEmpty() ? null : ResourceLocation.tryParse(holds);
+        return id == null ? net.minecraft.world.item.ItemStack.EMPTY : new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.get(id));
+    }
+
+    /** How much light an item gives once placed (lamps, torches... of any mod). */
+    public static int shines(net.minecraft.world.item.Item item) {
+        return item instanceof net.minecraft.world.item.BlockItem b ? b.getBlock().defaultBlockState().getLightEmission() : 0;
+    }
+
+    /** The light around it now: softer than the lamp itself. */
+    int glow() {
+        return light >= 0 ? light : Math.min(9, shines(held().getItem()) * 2 / 3);
+    }
+
+    private static double num(JsonObject j, String k, double d, double min, double max) {
+        return j.has(k) ? Math.max(min, Math.min(max, j.get(k).getAsDouble())) : d;
+    }
+
+    /** The first choice of the subject that works here: a model, or the id of a living creature. */
+    public @Nullable String usable() {
+        for (String c : subject.split("\\|")) {
+            String s = c.trim();
+            if (MobGuide.failed(s)) continue;
+            if (s.startsWith("gecko:") || s.startsWith("model:")) {
+                if (WindObjects.usable(WindDef.neutral("ally").withSubject(s)) != null) return s;
+            } else if (creature(s) != null) return s;
+        }
+        return null;
+    }
+
+    public static @Nullable EntityType<?> creature(String id) {
+        ResourceLocation rl = id.isEmpty() ? null : ResourceLocation.tryParse(id);
+        return rl != null && BuiltInRegistries.ENTITY_TYPE.containsKey(rl) && creature(BuiltInRegistries.ENTITY_TYPE.get(rl)) ? BuiltInRegistries.ENTITY_TYPE.get(rl) : null;
+    }
+
+    public static boolean creature(EntityType<?> t) {
+        return t != EntityType.PLAYER && t != EntityType.ARMOR_STAND && net.minecraft.world.entity.ai.attributes.DefaultAttributes.hasSupplier(t);
+    }
+
+    /** How to call this choice in the notebook. */
+    public static Component name(String choice) {
+        ResourceLocation id = choice.isEmpty() ? null : ResourceLocation.tryParse(choice);
+        WindDef pack = id == null ? null : WindPacks.all().get(id);
+        if (pack != null && pack.guide() != null) return Component.literal(pack.name());
+        if (choice.isEmpty() || choice.equals("wind")) return Component.translatable("guidingwind.wind.own");
+        var t = creature(choice.split("\\|")[0].trim());
+        return t != null ? t.getDescription() : Component.literal(choice.substring(choice.lastIndexOf('/') + 1).replaceFirst(".*:", ""));
+    }
+}

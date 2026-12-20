@@ -88,7 +88,7 @@ public class CompassScreen extends Screen {
     /** Ink colours on parchment. */
     private static final int INK = 0xFF3B2414, INK_SOFT = 0xFF7A5A3A, INK_RED = 0xFF8B1A1A, INK_GREEN = 0xFF2F5A1E, INK_HEART = 0xFFB0203A, RULE = 0x55603C1E;
     /** Layout tokens shared by every page (UI rework, see the vault's "Refonte UI - plan"). */
-    private static final int PAD = 4, GAP = 2, HEADER_H = 14, FOOTER_H = 22, ICON = 16, BTN_H = 16, BTN_PAD = 6;
+    private static final int GAP = 2, HEADER_H = 14, FOOTER_H = 22, ICON = 16, BTN_H = 16, BTN_PAD = 6;
     private static final int WAX = 0xFF8B1A1A, WAX_HOVER = 0xFFB02222, WAX_RIM = 0xFF5E0E0E, GREY = 0xFF8A7A6A, GREY_RIM = 0xFF4E4236, CREAM = 0xFFF3D9C0;
 
     /** Button styles: main action in red wax, locked/unaffordable in grey, plain ink link. */
@@ -283,6 +283,7 @@ public class CompassScreen extends Screen {
 
     @Override
     protected void init() {
+        org.lwjgl.glfw.GLFW.glfwSetInputMode(minecraft.getWindow().getWindow(), org.lwjgl.glfw.GLFW.GLFW_CURSOR, org.lwjgl.glfw.GLFW.GLFW_CURSOR_HIDDEN); // the quill is the cursor
         bx = (width - BW) / 2;
         by = (height - BH) / 2;
         baseX = bx;
@@ -565,6 +566,17 @@ public class CompassScreen extends Screen {
             String h = fit(hint, lw);
             g.drawString(font, h, lx + (lw - font.width(h)) / 2, by + BH - 28, INK_SOFT, false);
         }
+        // The wind workshop (tune and test the winds), also reachable from the mod's config screen.
+        String ws = fit(Component.translatable("screen.guidingwind.workshop.short").getString(), lw);
+        // Beside it, who shows the way: the wind or a creature.
+        String name = com.repit.guidingwind.client.GuideDef.name(com.repit.guidingwind.client.ClientConfig.GUIDE.get().trim()).getString(), who = Component.translatable("screen.guidingwind.guide", name).getString();
+        int room = lw - buttonW(ws, Style.LINK) - 8 - (buttonW("", Style.LINK));
+        if (font.width(who) > room) who = fit(name, room); // a long name: without "Guide:"
+        int both = buttonW(ws, Style.LINK) + buttonW(who, Style.LINK) + 8, bx0 = lx + Math.max(0, (lw - both) / 2);
+        button(g, bx0, by + BH - 18, ws, Style.LINK, mouseX, mouseY,
+                () -> minecraft.setScreen(new com.repit.guidingwind.client.wind.MyWindsScreen(this)));
+        button(g, bx0 + buttonW(ws, Style.LINK) + 8, by + BH - 18, who, Style.LINK, mouseX, mouseY,
+                () -> minecraft.setScreen(new com.repit.guidingwind.client.GuideScreen(this)));
 
         // ---- Right page: a sub-page (3D preview, cave map) or the list; then the layer common to every page.
         if (previewMode()) drawStructurePreview(g, mouseX, mouseY);
@@ -575,6 +587,26 @@ public class CompassScreen extends Screen {
         super.render(g, mouseX, mouseY, partialTick); // search box on top
         if (search.visible) drawSuggestions(g, mouseX, mouseY);
         if (hovered != null && suggestions.isEmpty()) g.renderTooltip(font, hovered, mouseX, mouseY);
+        drawQuill(g);
+    }
+
+    /**
+     * The book's cursor: a quill (the game's feather, warmed to the paper's ink tones, with an ink nib). Its nib sits
+     * exactly on the mouse, read in fractional GUI pixels so it never drifts by a pixel; the system cursor is hidden
+     * while the book is open.
+     */
+    private void drawQuill(GuiGraphics g) {
+        var window = minecraft.getWindow();
+        double mx = minecraft.mouseHandler.xpos() * width / window.getScreenWidth(), my = minecraft.mouseHandler.ypos() * height / window.getScreenHeight();
+        var pose = g.pose();
+        pose.pushPose();
+        pose.translate(mx - 1, my - 15, 900); // the nib pixel (1, 14) of the 16 x 16 feather lands on the mouse
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(0.86f, 0.76f, 0.62f, 1f);
+        g.blit(net.minecraft.resources.ResourceLocation.withDefaultNamespace("textures/item/feather.png"), 0, 0, 0, 0, 16, 16, 16, 16);
+        com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+        g.fill(1, 14, 2, 15, 0xFF24160C); // ink on the nib
+        g.fill(2, 13, 3, 14, 0xFF4A3220);
+        pose.popPose();
     }
 
     private boolean previewMode() {
@@ -920,6 +952,7 @@ public class CompassScreen extends Screen {
     @Override
     public void removed() {
         super.removed();
+        org.lwjgl.glfw.GLFW.glfwSetInputMode(minecraft.getWindow().getWindow(), org.lwjgl.glfw.GLFW.GLFW_CURSOR, org.lwjgl.glfw.GLFW.GLFW_CURSOR_NORMAL); // the system cursor comes back
         PreviewMesh.release(); // the preview's GPU memory goes with the book
     }
 

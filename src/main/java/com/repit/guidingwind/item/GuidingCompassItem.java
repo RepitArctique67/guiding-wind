@@ -1,13 +1,8 @@
 package com.repit.guidingwind.item;
 
-import com.repit.guidingwind.guide.GuideManager;
-import com.repit.guidingwind.network.OpenCompassPayload;
 import com.repit.guidingwind.registry.ModRegistry;
-import com.repit.guidingwind.search.TargetCatalog;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
@@ -16,7 +11,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 
@@ -52,6 +46,6 @@ public class GuidingCompassItem extends Item {
                 () -> tooltip.add(Component.translatable("tooltip.guidingwind.no_target").withStyle(ChatFormatting.GRAY)));
         tooltip.add(Component.translatable("tooltip.guidingwind.state." + data.state().name().toLowerCase(java.util.Locale.ROOT)).withStyle(ChatFormatting.DARK_GRAY));
         for (CompassFeature f : CompassFeature.values()) if (CompassFeature.has(stack, f)) tooltip.add(Component.translatable("tooltip.guidingwind.feature." + f.name().toLowerCase(java.util.Locale.ROOT)).withStyle(ChatFormatting.GOLD));
-        tooltip.add(Component.translatable("tooltip.guidingwind.usage").withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
+        tooltip.add(Component.translatable(FMLEnvironment.dist.isClient() && com.repit.guidingwind.client.ClientHooks.creatureLeads() ? "tooltip.guidingwind.usage_guide" : "tooltip.guidingwind.usage").withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
     }
 }

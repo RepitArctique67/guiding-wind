@@ -79,6 +79,11 @@ public final class ServerConfig {
         b.push("previews");
         LOCK_PREVIEWS = b.comment("3D previews of structures not visited yet show a black silhouette with a lock (no spoilers).").define("lockPreviews", true);
         REVEAL_COST = b.comment("Emeralds to reveal the preview of a structure not visited yet.").defineInRange("revealEmeralds", 10, 0, 10000);
+        MAX_BUILDS = b.comment("Multiplayer: new previews (not cached yet) each player may have built per minute; past it, requests wait their turn.").defineInRange("maxBuildsPerMinute", 30, 1, 1000);
+        WINDS_SHARED = b.comment("Wind packs: every player sees the others' guiding winds (a player without that wind sees the plain wind). Off: only the guided player sees it.").define("windsVisibleToAll", false);
+        WIND_BLACKLIST = b.comment("Wind packs this server bans, by style or id. Also guides, by the id of the creature (or \"guide\": none at all) (for example \"ally\" or \"mypack:smoke\"). A banned wind falls back to the plain wind.")
+                .defineListAllowEmpty("windBlacklist", java.util.List.of(), () -> "", o -> o instanceof String);
+        MAX_WIND_DENSITY = b.comment("Wind packs: highest density a wind may use on this server (1 = the normal wind).").defineInRange("maxWindDensity", 3.0, 0.1, 10.0);
         b.pop();
         SPEC = b.build();
     }
@@ -92,6 +97,10 @@ public final class ServerConfig {
     public static final ModConfigSpec.EnumValue<TierMode> TIER_MODE;
     public static final ModConfigSpec.IntValue TIER2_COST, TIER3_COST;
     public static final ModConfigSpec.BooleanValue LOCK_PREVIEWS;
+    public static final ModConfigSpec.BooleanValue WINDS_SHARED;
+    public static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> WIND_BLACKLIST;
+    public static final ModConfigSpec.DoubleValue MAX_WIND_DENSITY;
+    public static final ModConfigSpec.IntValue MAX_BUILDS;
     public static final ModConfigSpec.IntValue REVEAL_COST;
 
     private ServerConfig() {}

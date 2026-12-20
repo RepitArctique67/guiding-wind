@@ -55,29 +55,34 @@ public class WindStreakParticle extends TextureSheetParticle {
     }
 
     private static int live;
+    /** Who looks at the streaks being made: null for the player, set by the workshop's window for its own. */
+    public static @Nullable Vec3 viewer;
 
     private final SpriteSet sprites;
     private final Style style;
+    /** This style's wind pack (its settings multiply the built-in look; the built-in packs change nothing). */
+    private final com.repit.guidingwind.client.wind.WindDef def;
     private final int variant;
     private final float maxAlpha;
     /** Fixed half-axes of the quad: A along the wind (length), B across (height, toward the sky). */
     private float ax, ay, az, bx, by, bz;
-    private final float half, halfH, speed, clearance;
+    private final float half, halfH;
     /** Plane normal chosen at birth (toward the camera then), kept to re-orient smoothly. */
     private final Vector3f n0 = new Vector3f();
-    private final double dirX, dirZ;
+    private final WindSteer steer;
     private boolean counted = true;
-    /** Cached light (see {@link #getLightColor}) and terrain sampling state for {@link #steer}. */
+    /** Cached light (see {@link #getLightColor}). */
     private int light;
-    private int sampleAge = Integer.MIN_VALUE / 2, groundAhead;
-    private double sampleX, sampleZ;
-    private boolean skyOpen;
 
     protected WindStreakParticle(ClientLevel level, double x, double y, double z, double vx, double vy, double vz,
                                  SpriteSet sprites, Style style) {
         super(level, x, y, z);
         this.sprites = sprites;
         this.style = style;
+        this.def = com.repit.guidingwind.client.wind.WindPacks.of(style.name().toLowerCase(java.util.Locale.ROOT));
+        vx *= def.speed(); // the pack's speed
+        vy *= def.speed();
+        vz *= def.speed();
         this.xd = vx;
         this.yd = vy;
         this.zd = vz;
@@ -85,18 +90,16 @@ public class WindStreakParticle extends TextureSheetParticle {
         boolean gust = speed > 0.3;
         this.variant = random.nextInt(style.variants);
         // Slow, Windy-like animation: ambient streaks live 5.5-7.5 s, gusts 2.5-3 s.
-        this.lifetime = gust ? 50 + random.nextInt(12) : 110 + random.nextInt(40);
+        this.lifetime = WindSteer.life(speed, random);
         boolean firefly = style.small();
         float length = firefly ? style.baseLength + random.nextFloat() * 0.12f
                 : style.baseLength * (gust ? 0.8f : 1f) + random.nextFloat() * 2.0f;
         if (!firefly && !level.dimensionType().hasCeiling() && !level.canSeeSky(net.minecraft.core.BlockPos.containing(x, y, z))) length *= 0.45f; // smaller in caves (not under the Nether's roof)
         if (firefly) this.lifetime = 90 + random.nextInt(50);
-        this.speed = (float) speed;
-        this.clearance = 2.0f + random.nextFloat() * 4.0f;
-        double h = Math.sqrt(vx * vx + vz * vz);
-        this.dirX = h > 1.0E-6 ? vx / h : 1;
-        this.dirZ = h > 1.0E-6 ? vz / h : 0;
-        this.maxAlpha = (float) (ClientConfig.OPACITY.get() * (0.8 + random.nextFloat() * 0.2));
+        this.lifetime = (int) Math.max(1, Math.round(lifetime * def.lifetime()));
+        length *= (float) def.length();
+        this.steer = new WindSteer(level, x, y, z, vx, vy, vz, random);
+        this.maxAlpha = (float) Math.min(1, ClientConfig.OPACITY.get() * (0.8 + random.nextFloat() * 0.2) * def.opacity());
         this.hasPhysics = false;
         this.gravity = 0;
         this.friction = 1.0f;
@@ -106,7 +109,7 @@ public class WindStreakParticle extends TextureSheetParticle {
         Vector3f a = new Vector3f((float) vx, (float) vy, (float) vz);
         if (a.lengthSquared() < 1.0E-8f) a.set(1, 0, 0);
         a.normalize();
-        Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        Vec3 cam = viewer != null ? viewer : Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         Vector3f toCam = new Vector3f((float) (cam.x - x), (float) (cam.y - y), (float) (cam.z - z));
         if (toCam.lengthSquared() < 1.0E-6f) toCam.set(0, 1, 0);
         toCam.normalize();
@@ -121,6 +124,7 @@ public class WindStreakParticle extends TextureSheetParticle {
 
         if (style.small() && pendingTrail != null) initTrail();
         if (WindGuide.dark && !style.small()) setColor(0.12f, 0.08f, 0.14f); // divination: black wind, a hint of violet
+        else if (def.tint() != 0xFFFFFF) setColor((def.tint() >> 16 & 255) / 255f, (def.tint() >> 8 & 255) / 255f, (def.tint() & 255) / 255f);
         updateSprite();
         light = computeLight();
         live++;
@@ -128,6 +132,11 @@ public class WindStreakParticle extends TextureSheetParticle {
 
     public static int live() {
         return live;
+    }
+
+    /** One more (or one less) thing carried by the wind: they all share the maxStreaks cap. */
+    public static void count(int n) {
+        live += n;
     }
 
     /** The particle engine drops every particle on world / dimension change without calling remove(). */
@@ -210,60 +219,13 @@ public class WindStreakParticle extends TextureSheetParticle {
 
     private static final net.minecraft.core.BlockPos.MutableBlockPos PROBE = new net.minecraft.core.BlockPos.MutableBlockPos();
 
-    /**
-     * Steering, once per tick: follow the cave path when there is one, else keep "clearance"
-     * blocks above the terrain read a few blocks AHEAD (so it rises before a hill, and water counts
-     * as ground), then dodge any block or fluid right in front (up first, then sideways).
-     */
+    /** The shared wind movement ({@link WindSteer}), once per tick. */
     private void steer() {
-        double tx = dirX * speed, ty = 0, tz = dirZ * speed;
-        if (style == Style.FIREFLY) { // erratic little flight around the path
-            tx += (random.nextDouble() - 0.5) * speed * 1.2;
-            tz += (random.nextDouble() - 0.5) * speed * 1.2;
-            ty += (random.nextDouble() - 0.5) * speed * 0.8;
-        }
-        long here = net.minecraft.core.BlockPos.asLong(Mth.floor(x), Mth.floor(y), Mth.floor(z));
-        long next = WindField.nextKey(here);
-        if (next != Long.MIN_VALUE) {
-            double nx = net.minecraft.core.BlockPos.getX(next) + 0.5 - x, ny = net.minecraft.core.BlockPos.getY(next) + 0.5 - y,
-                    nz = net.minecraft.core.BlockPos.getZ(next) + 0.5 - z;
-            double l = Math.sqrt(nx * nx + ny * ny + nz * nz);
-            if (l > 1.0E-4) { tx = nx / l * speed; ty = ny / l * speed; tz = nz / l * speed; }
-        } else {
-            // Sky and terrain read every 4 ticks, or as soon as the streak has moved 1 block (fast gusts):
-            // the terrain is read 6 blocks ahead, so this never lets it hit a hill.
-            double mx = x - sampleX, mz = z - sampleZ;
-            if (age - sampleAge >= 4 || mx * mx + mz * mz > 1) {
-                sampleAge = age;
-                sampleX = x;
-                sampleZ = z;
-                skyOpen = level.canSeeSky(PROBE.set(here));
-                if (skyOpen) groundAhead = Math.max(WindField.ground(level, x, z), WindField.ground(level, x + dirX * 6, z + dirZ * 6));
-            }
-            if (skyOpen) ty = Mth.clamp((groundAhead + clearance - y) * 0.05, -0.06, 0.1);
-        }
-        // Obstacle right ahead: try up, then 45/90 degrees left and right (no array garbage).
-        if (!free(tx, ty, tz)) {
-            double a = tx, b = ty, c = tz;
-            if (free(a, b + speed, c)) { ty = b + speed; }
-            else if (free(a - c, b, c + a)) { tx = a - c; tz = c + a; }
-            else if (free(a + c, b, c - a)) { tx = a + c; tz = c - a; }
-            else if (free(-c, b, a)) { tx = -c; tz = a; }
-            else if (free(c, b, -a)) { tx = c; tz = -a; }
-            else if (free(0, speed, 0)) { tx = 0; ty = speed; tz = 0; }
-            else { tx = a * 0.2; ty = 0.02; tz = c * 0.2; lifetime = Math.min(lifetime, age + 12); } // stuck: fade out
-        }
-        xd += (tx - xd) * 0.15;
-        yd += (ty - yd) * 0.15;
-        zd += (tz - zd) * 0.15;
+        if (!steer.step(level, x, y, z, age, style == Style.FIREFLY ? random : null)) lifetime = Math.min(lifetime, age + 12); // stuck: fade out
+        xd = steer.xd;
+        yd = steer.yd;
+        zd = steer.zd;
         if ((age & 3) == 0) orient(); // re-orient every 4 ticks: smooth and cheap
-    }
-
-    private boolean free(double vx, double vy, double vz) {
-        double l = Math.sqrt(vx * vx + vy * vy + vz * vz);
-        if (l < 1.0E-5) return true;
-        PROBE.set(x + vx / l * 1.5, y + vy / l * 1.5, z + vz / l * 1.5);
-        return WindField.passable(level, PROBE);
     }
 
     /** Quad axes from the current velocity and the birth normal: A along the wind, B toward the sky. */
@@ -362,7 +324,9 @@ public class WindStreakParticle extends TextureSheetParticle {
     }
 
     private int computeLight() {
-        return style.fullBright() ? 0xF000F0 : super.getLightColor(0);
+        if (def.light() >= 15) return 0xF000F0; // glows in the dark (fireflies, embers)
+        int own = super.getLightColor(0);
+        return def.light() > 0 ? Math.max(own & 0xFFFF, def.light() << 4) | (own & 0xFFFF0000) : own;
     }
 
     private void renderBillboard(VertexConsumer buffer, Camera camera, float px, float py, float pz, float partialTicks) {

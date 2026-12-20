@@ -39,6 +39,14 @@ public final class GuidingWindApi {
         searchAndGuide(player, target, source, null);
     }
 
+    /**
+     * Chooses who will show the way on the player's next journey, whatever their own choice: {@code wind}, the id of a
+     * creature, a model ({@code gecko:...}, {@code model:...}) or a guide of a resource pack. Only an image, on the player's side.
+     */
+    public static void guideWith(ServerPlayer player, String who) {
+        GuideManager.NEXT.put(player.getUUID(), who);
+    }
+
     /** Searches the nearest target around the player, then starts the wind guide toward it. */
     public static void searchAndGuide(ServerPlayer player, CompassTarget target, Source source, @Nullable ResourceLocation questId) {
         searchAndGuide(player, target, source, questId, null);
@@ -48,6 +56,7 @@ public final class GuidingWindApi {
     public static void searchAndGuide(ServerPlayer player, CompassTarget target, Source source, @Nullable ResourceLocation questId, @Nullable Runnable onNotFound) {
         SearchJob job = createJob(player.serverLevel(), player.blockPosition(), target);
         if (job == null) {
+            GuideManager.NEXT.remove(player.getUUID());
             player.displayClientMessage(Component.translatable("message.guidingwind.unknown", target.id().toString()), true);
             return;
         }
@@ -66,6 +75,7 @@ public final class GuidingWindApi {
         SearchScheduler.submit(player.getUUID(), job, pos -> {
             if (player.hasDisconnected()) return;
             if (pos == null) {
+                GuideManager.NEXT.remove(player.getUUID()); // it was asked for this journey only
                 if (onNotFound != null) onNotFound.run();
                 updateCompasses(player, d -> new CompassData(target, CompassData.State.NOT_FOUND, Optional.empty()));
                 player.displayClientMessage(Component.translatable("message.guidingwind.not_found", name), true);

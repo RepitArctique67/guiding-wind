@@ -22,7 +22,6 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Spectrogram of a soul lantern (M8): the last passage through its zone drawn as a row of see-through,

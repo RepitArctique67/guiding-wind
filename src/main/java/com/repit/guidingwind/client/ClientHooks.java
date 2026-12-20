@@ -13,7 +13,7 @@ public final class ClientHooks {
 
     public static void onGuide(GuidePayload payload) {
         switch (payload.action()) {
-            case START -> { WindGuide.dark = payload.dark(); WindGuide.start(payload.pos(), payload.tracks()); }
+            case START -> { GuideDef.imposed = payload.who().isEmpty() ? null : payload.who(); WindGuide.dark = payload.dark(); WindGuide.start(payload.pos(), payload.tracks()); }
             case STOP -> WindGuide.stop();
             case ARRIVED -> WindGuide.arrived(payload.pos());
             case GUST -> WindGuide.playGust();
@@ -29,6 +29,11 @@ public final class ClientHooks {
     public static void onExitRoute(java.util.List<net.minecraft.core.BlockPos> route) {
         WindField.setRoute(route);
         if (!WindGuide.exitMode()) WindGuide.setEntrance(route.isEmpty() ? null : route.get(0));
+    }
+
+    /** A creature shows the way instead of the wind. */
+    public static boolean creatureLeads() {
+        return MobGuide.on();
     }
 
     private ClientHooks() {}

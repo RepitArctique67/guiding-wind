@@ -89,6 +89,11 @@ public final class WindField {
         return BlockPos.of(PATH.getLong(r.nextInt(PATH.size())));
     }
 
+    /** The far end of the cave path, or null. */
+    static @Nullable BlockPos pathEnd() {
+        return PATH.isEmpty() ? null : BlockPos.of(PATH.getLong(PATH.size() - 1));
+    }
+
     /** Next cell along the cave path from this packed block position, or {@link Long#MIN_VALUE} (no allocation). */
     public static long nextKey(long pos) {
         return FLOW.get(pos);

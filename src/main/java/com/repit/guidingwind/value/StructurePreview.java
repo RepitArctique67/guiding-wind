@@ -8,7 +8,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.block.Block;
@@ -47,13 +46,30 @@ public final class StructurePreview {
         if (cached != null) return cached;
         // Built outside the map (it can take seconds): structures and biomes are built on two threads side by side.
         String id = structureId;
-        List<Long> v = PreviewDiskCache.load(id); // built once, ever (shared by all worlds)
+        String key = id + "#" + definition(server, id); // a datapack that redefines this id in another world gets its own entry
+        List<Long> v = PreviewDiskCache.load(key); // built once, ever (shared by all worlds)
         if (v == null) {
             v = id.startsWith(BiomePreview.PREFIX) ? BiomePreview.build(server, id.substring(BiomePreview.PREFIX.length())) : build(server, id);
-            if (!v.isEmpty()) PreviewDiskCache.save(id, v);
+            if (!v.isEmpty()) PreviewDiskCache.save(key, v);
         }
         List<Long> prev = CACHE.putIfAbsent(id, v);
         return prev != null ? prev : v;
+    }
+
+    /** A short hash of the structure's or biome's definition in this world (its JSON as the registry holds it). */
+    private static String definition(MinecraftServer server, String id) {
+        try {
+            var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+            boolean biome = id.startsWith(BiomePreview.PREFIX);
+            ResourceLocation rl = ResourceLocation.tryParse(biome ? id.substring(BiomePreview.PREFIX.length()) : id);
+            if (rl == null) return "0";
+            Object json = biome
+                    ? server.registryAccess().registryOrThrow(Registries.BIOME).getOptional(rl).flatMap(b -> net.minecraft.world.level.biome.Biome.DIRECT_CODEC.encodeStart(ops, b).result()).orElse(null)
+                    : server.registryAccess().registryOrThrow(Registries.STRUCTURE).getOptional(rl).flatMap(s -> Structure.DIRECT_CODEC.encodeStart(ops, s).result()).orElse(null);
+            return json == null ? "0" : Integer.toHexString(json.toString().hashCode());
+        } catch (RuntimeException e) {
+            return "0";
+        }
     }
 
     public static void clear() {
@@ -530,15 +546,43 @@ public final class StructurePreview {
         });
     }
 
+    private static final java.util.concurrent.ScheduledExecutorService DELAY = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "GuidingWind-preview-queue");
+        t.setDaemon(true);
+        return t;
+    });
+    private static final Map<java.util.UUID, java.util.ArrayDeque<Long>> BUILDS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** One more new build for this player, if their last minute allows it. */
+    private static boolean takeBuild(java.util.UUID player) {
+        var times = BUILDS.computeIfAbsent(player, k -> new java.util.ArrayDeque<>());
+        synchronized (times) {
+            long now = System.currentTimeMillis();
+            while (!times.isEmpty() && now - times.peekFirst() > 60_000) times.pollFirst();
+            int max;
+            try { max = com.repit.guidingwind.config.ServerConfig.MAX_BUILDS.get(); } catch (IllegalStateException e) { max = 30; }
+            if (times.size() >= max) return false;
+            times.addLast(now);
+            return true;
+        }
+    }
+
     /** A player left: forget their latest request. */
     public static void forget(java.util.UUID player) {
         LATEST.remove(player);
+        BUILDS.remove(player);
     }
 
     /** Builds a preview off the server thread, then answers on the server thread. {@code player} may be null (no dropping). */
     public static void request(MinecraftServer server, String id, java.util.UUID player, java.util.function.Consumer<List<Long>> done) {
         if (player != null) LATEST.put(player, id);
-        (id.startsWith(BiomePreview.PREFIX) ? BIOME_WORKER : WORKER).execute(() -> {
+        var exec = id.startsWith(BiomePreview.PREFIX) ? BIOME_WORKER : WORKER;
+        // Per-player quota of new builds per minute: past it the request waits (a page left meanwhile is dropped).
+        if (player != null && !CACHE.containsKey(id) && !takeBuild(player)) {
+            DELAY.schedule(() -> request(server, id, player, done), 2, java.util.concurrent.TimeUnit.SECONDS);
+            return;
+        }
+        exec.execute(() -> {
             if (player != null && !id.equals(LATEST.get(player)) && !CACHE.containsKey(id)) return; // the player moved on
             List<Long> v;
             try {

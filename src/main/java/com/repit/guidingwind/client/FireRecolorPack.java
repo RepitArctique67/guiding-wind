@@ -36,7 +36,7 @@ import java.util.Set;
  * disk: Windy's textures stay Windy's (LGPL), the player already has them. If anything fails
  * (Windy changed its files), {@link #ready()} stays false and the Nether uses our own fire art.
  */
-final class FireRecolorPack extends AbstractPackResources {
+public final class FireRecolorPack extends AbstractPackResources {
     private static final Logger LOG = LogUtils.getLogger();
     private static final int FRAMES = 31; // keep in sync with Style.WINDY_FIRE and windy_streak_fire.json
     private static final String PREFIX = "textures/particle/windy_fire/";
@@ -48,7 +48,7 @@ final class FireRecolorPack extends AbstractPackResources {
     private static final Map<String, byte[]> PNGS = new LinkedHashMap<>();
     private static boolean ready;
 
-    static boolean ready() {
+    public static boolean ready() {
         return ready;
     }
 

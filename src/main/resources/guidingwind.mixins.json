@@ -3,6 +3,17 @@
   "minVersion": "0.8",
   "package": "com.repit.guidingwind.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": ["EntityGlowMixin"],
-  "injectors": { "defaultRequire": 1 }
+  "mixins": [
+    "EntityGlowMixin",
+    "PathTypeAccess"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "client": [
+    "ClientLevelWindMixin",
+    "ParticleAccess",
+    "ParticleEngineAccess",
+    "ParticleEngineWindMixin"
+  ]
 }

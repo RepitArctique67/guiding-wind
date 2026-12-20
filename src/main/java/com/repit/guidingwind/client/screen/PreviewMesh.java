@@ -52,7 +52,7 @@ final class PreviewMesh {
     }
 
     /** All block models of the preview into one mesh, with the usual face shading (top light, sides darker, bottom darkest). */
-    private static VertexBuffer build(List<Long> v) {
+    static VertexBuffer build(List<Long> v) {
         ByteBufferBuilder bytes = new ByteBufferBuilder(1 << 18);
         BufferBuilder builder = new BufferBuilder(bytes, VertexFormat.Mode.QUADS, DefaultVertexFormat.BLOCK);
         VertexConsumer shaded = new Shaded(builder);

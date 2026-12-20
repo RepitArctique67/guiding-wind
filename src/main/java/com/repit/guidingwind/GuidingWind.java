@@ -53,6 +53,12 @@ public final class GuidingWind {
             if (QUESTLOG) QuestlogCompat.tick(e.getServer());
             com.repit.guidingwind.guide.XpEconomy.tick(e.getServer());
         });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> { // the server's wind pack rules
+            if (e.getEntity() instanceof ServerPlayer p)
+                net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(p, new com.repit.guidingwind.network.WindRulesPayload(
+                        com.repit.guidingwind.config.ServerConfig.WINDS_SHARED.get(), java.util.List.copyOf(com.repit.guidingwind.config.ServerConfig.WIND_BLACKLIST.get()),
+                        com.repit.guidingwind.config.ServerConfig.MAX_WIND_DENSITY.get()));
+        });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
             com.repit.guidingwind.value.StructurePreview.forget(e.getEntity().getUUID());
             if (e.getEntity() instanceof ServerPlayer p) {

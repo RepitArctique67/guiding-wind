@@ -1,5 +1,9 @@
 package com.repit.guidingwind.client;
 
+import com.repit.guidingwind.client.wind.WindPacks;
+import com.repit.guidingwind.client.wind.WindSkin;
+import com.repit.guidingwind.client.wind.WindSpawner;
+import com.repit.guidingwind.client.wind.WindTest;
 import com.repit.guidingwind.registry.ModRegistry;
 import com.repit.guidingwind.item.CompassFeature;
 import net.minecraft.client.Minecraft;
@@ -8,7 +12,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -82,6 +85,7 @@ public final class WindGuide {
         }
         target = GlobalPos.of(mc.player.level().dimension(), mc.player.blockPosition());
         exitMode = true;
+        GuideDef.imposed = null;
         dark = false;
         tracks = false;
         requestRoute(mc.player.blockPosition());
@@ -105,6 +109,7 @@ public final class WindGuide {
     }
 
     static void stop() {
+        GuideDef.imposed = null; // chosen for that journey only
         entrance = null;
         exitMode = false;
         target = null;
@@ -118,13 +123,18 @@ public final class WindGuide {
         target = null;
         gustTicks = 0;
         arrivalPos = pos.pos();
-        arrivalTicks = tracks ? 0 : 80; // the whirl of wind only ends a wind guide
+        boolean led = MobGuide.leads();
+        if (!tracks) MobGuide.arrived();
+        GuideDef.imposed = null; // chosen for that journey only
+        arrivalTicks = tracks || led ? 0 : 80; // the whirl of wind only ends a wind guide
         if (tracks && net.minecraft.client.Minecraft.getInstance().level != null) HuntReveal.start(net.minecraft.client.Minecraft.getInstance().level, pos.pos()); // M4: ring, crimson climb, glow
         if (dark) HuntReveal.darkRing(pos.pos()); // divination: a black line circling the sensed area
         tracks = false;
     }
 
     static void reset() {
+        MobGuide.forget();
+        GuideDef.imposed = null;
         FireflyLights.forget();
         dark = false;
         if (net.neoforged.fml.ModList.get().isLoaded("spyglass_astronomy")) SpyglassBridge.reset();
@@ -141,7 +151,7 @@ public final class WindGuide {
 
     /** Wind is only shown while the player holds a Guiding Compass (main or off hand). */
     public static boolean visible() {
-        return visible;
+        return visible || WindTest.running(); // the workshop's test needs no compass
     }
 
     private static boolean caveHintShown;
@@ -165,6 +175,7 @@ public final class WindGuide {
         if (!com.repit.guidingwind.config.CommonConfig.GUSTS.get()) return;
         if (target == null || gustCooldown > 0 || mc.player == null || !holdsCompass(mc.player)) return;
         if (exitMode) { gustCooldown = 30; playGust(); return; } // cave exit: local and free
+        if (MobGuide.leads()) { gustCooldown = 30; MobGuide.recall(); return; } // a creature leads: called back ahead, free
         if (tracks) { gustCooldown = 30; FootprintTrail.reset(); return; } // a track: a fresh walk from here, free
         gustCooldown = 30;
         net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.repit.guidingwind.network.GustPayload());
@@ -193,7 +204,7 @@ public final class WindGuide {
         if (gustCooldown > 0) gustCooldown--;
 
         ParticleStatus ps = mc.options.particles().get();
-        double density = ClientConfig.DENSITY.get() * (ps == ParticleStatus.DECREASED ? 0.5 : 1.0);
+        double density = ClientConfig.DENSITY.get() * (ps == ParticleStatus.DECREASED ? 0.5 : 1.0) * WindPacks.of(styleNow(level)).density();
         RandomSource rand = level.random;
         boolean room = WindStreakParticle.live() < ClientConfig.MAX_STREAKS.get();
 
@@ -245,6 +256,14 @@ public final class WindGuide {
         if (!inside) caveHintShown = false;
         if (tracks) { // Bestiary: red footprints on the ground instead of wind
             if (ps != ParticleStatus.MINIMAL) FootprintTrail.tick(level, player, aim, dx, dz);
+            return;
+        }
+
+        if (MobGuide.leads()) { // a creature instead of the wind: never both
+            gustTicks = 0;
+            BlockPos cave = WindField.underground() && !WindField.water() ? WindField.pathEnd() : null; // in a cave: the end of the path found through the air
+            if (cave != null) MobGuide.lead(level, player, cave, true);
+            else if (!exitMode) MobGuide.lead(level, player, aim, h < 40);
             return;
         }
 
@@ -324,9 +343,10 @@ public final class WindGuide {
 
     /** Underground: spawn on the cave path found by {@link WindField}, flowing to the next cell. */
     private static void spawnCave(ClientLevel level, RandomSource rand, double speed) {
-        ClientConfig.WindStyle style = ClientConfig.WIND_STYLE.get();
         net.minecraft.world.phys.Vec3[] trail = WindField.trail();
-        if (style != ClientConfig.WindStyle.WIND && !level.dimensionType().hasCeiling() && trail != null && trail.length >= 4) {
+        String chosen = WindPacks.chosen(place(level)); // a wind picked for this place flows along the same path
+        boolean beam = chosen == null || chosen.equals("firefly") || chosen.equals("bubble");
+        if (beam && !level.dimensionType().hasCeiling() && trail != null && trail.length >= 4) {
             // Firefly beam: born near the start of the path, they flow along it (see WindStreakParticle).
             double s0 = rand.nextDouble() * Math.min(3, trail.length - 2);
             net.minecraft.world.phys.Vec3 p = trail[(int) s0];
@@ -367,22 +387,50 @@ public final class WindGuide {
         return level.getMinBuildHeight();
     }
 
+    /** Where the player is, for the wind choice: water, hot (ultrawarm dimension), cave (underground) or outdoor. */
+    public static String place(ClientLevel level) {
+        if (WindField.water()) return "water";
+        if (level.dimensionType().ultraWarm()) return "hot";
+        return WindField.underground() ? "cave" : "outdoor";
+    }
+
+    /** The style the guide draws here and now (its wind pack gives the density). */
+    public static String styleNow(ClientLevel level) {
+        return styleIn(level, place(level));
+    }
+
+    /** What the mod picks in this kind of place when the player chose nothing (in an ordinary dimension). */
+    public static String automatic(String place) {
+        if (place.equals("hot")) return WindSkin.draw("own_fire");
+        return place.equals("water") ? "bubble" : place.equals("cave") ? "firefly" : WindSkin.draw("own");
+    }
+
+    /** The kind of place where this player is. */
+    public static String placeNow(ClientLevel level, LocalPlayer player) {
+        if (target != null && visible) return place(level);
+        BlockPos eye = BlockPos.containing(player.getEyePosition());
+        return player.isEyeInFluid(net.minecraft.tags.FluidTags.WATER) ? "water" : level.dimensionType().ultraWarm() ? "hot"
+                : !level.dimensionType().hasCeiling() && !level.canSeeSky(eye) ? "cave" : "outdoor";
+    }
+
+    private static String styleIn(ClientLevel level, String place) {
+        boolean water = place.equals("water"), below = water || place.equals("cave");
+        String chosen = WindPacks.chosen(place); // the player's wind for this place
+        if (chosen != null && !chosen.equals("footprint")) return chosen;
+        if (below && !level.dimensionType().hasCeiling()) return water ? "bubble" : "firefly";
+        return WindSkin.draw(level.dimensionType().ultraWarm() ? "own_fire" : "own");
+    }
+
     private static boolean spawn(ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
         CHECK.set(x, y, z);
-        if (!level.getBlockState(CHECK).isAir()) return false; // only in open air: the wind is part of the world
-        ClientConfig.WindStyle style = ClientConfig.WIND_STYLE.get();
+        String chosen = WindPacks.chosen(place(level));
+        // Only in open air: the wind is part of the world (under water, the wind picked for water).
+        if (!level.getBlockState(CHECK).isAir() && !(chosen != null && WindField.water() && WindField.swimmable(level, CHECK))) return false;
+        if (chosen != null && !chosen.equals("footprint")) return WindSpawner.spawn(level, chosen, x, y, z, vx, vy, vz);
         // Never fireflies under a ceiling (the Nether): there the guide is always the wind.
-        boolean firefly = !level.dimensionType().hasCeiling()
-                && (style == ClientConfig.WindStyle.FIREFLY || (style == ClientConfig.WindStyle.AUTO && WindField.underground()));
-        boolean windy = ModRegistry.WINDY_STREAK != null && ClientConfig.USE_WINDY_SPRITES.get();
+        if (!level.dimensionType().hasCeiling() && WindField.underground()) return WindSpawner.spawn(level, "firefly", x, y, z, vx * 0.6, vy * 0.6, vz * 0.6); // fireflies drift gently
         // Hot dimensions (ultrawarm: the Nether, and any modded one that sets it): the wind is ablaze.
-        var type = firefly ? ModRegistry.FIREFLY.get()
-                : level.dimensionType().ultraWarm()
-                ? (windy && FireRecolorPack.ready() ? ModRegistry.WINDY_STREAK_FIRE.get() : ModRegistry.WIND_STREAK_FIRE.get())
-                : windy ? ModRegistry.WINDY_STREAK.get() : ModRegistry.WIND_STREAK.get();
-        if (firefly) { vx *= 0.6; vy *= 0.6; vz *= 0.6; } // fireflies drift gently
-        level.addParticle(type, x, y, z, vx, vy, vz);
-        return true;
+        return WindSpawner.spawn(level, level.dimensionType().ultraWarm() ? "own_fire" : "own", x, y, z, vx, vy, vz);
     }
 
     private WindGuide() {}

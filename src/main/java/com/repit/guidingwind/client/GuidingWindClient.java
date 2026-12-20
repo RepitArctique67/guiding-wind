@@ -27,9 +27,19 @@ public final class GuidingWindClient {
             InputConstants.Type.KEYSYM, InputConstants.KEY_G, "key.categories.guidingwind");
 
     public GuidingWindClient(IEventBus modBus, ModContainer container) {
+        ClientConfig.readFormer();
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         // "Config" button in the NeoForge mod list: every setting (client + server, in singleplayer) editable in game.
-        container.registerExtensionPoint(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class, net.neoforged.neoforge.client.gui.ConfigurationScreen::new);
+        container.registerExtensionPoint(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class, com.repit.guidingwind.client.wind.WindPacksConfigScreen::new); // wind packs first, then every setting
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent e) -> e.registerReloadListener(com.repit.guidingwind.client.wind.WindPacks.INSTANCE)); // wind packs
+        modBus.addListener(com.repit.guidingwind.client.wind.WindFolder::addPack); // the player's wind folder, always on
+        modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional e) -> { // imported Blockbench models of wind packs
+            net.minecraft.client.Minecraft.getInstance().getResourceManager().listResources("models/guidingwind", p -> p.getPath().endsWith(".json")).keySet().forEach(f -> {
+                String path = f.getPath();
+                e.register(net.minecraft.client.resources.model.ModelResourceLocation.standalone(
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(f.getNamespace(), path.substring("models/".length(), path.length() - 5))));
+            });
+        });
         modBus.addListener((RegisterParticleProvidersEvent e) -> {
             e.registerSpriteSet(ModRegistry.WIND_STREAK.get(), s -> new WindStreakParticle.Provider(s, WindStreakParticle.Style.OWN));
             e.registerSpriteSet(ModRegistry.FIREFLY.get(), s -> new WindStreakParticle.Provider(s, WindStreakParticle.Style.FIREFLY));
@@ -39,6 +49,8 @@ public final class GuidingWindClient {
             }
             e.registerSpriteSet(ModRegistry.WIND_STREAK_FIRE.get(), s -> new WindStreakParticle.Provider(s, WindStreakParticle.Style.OWN_FIRE));
             e.registerSpriteSet(ModRegistry.FOOTPRINT.get(), FootprintParticle.Provider::new);
+            e.registerSpriteSet(ModRegistry.DUST_BALL.get(), s -> new com.repit.guidingwind.client.wind.GroundWindParticle.Provider(s, false));
+            e.registerSpriteSet(ModRegistry.MIST.get(), s -> new com.repit.guidingwind.client.wind.GroundWindParticle.Provider(s, true));
             if (ModRegistry.WINDY_STREAK_FIRE != null) {
                 e.registerSpriteSet(ModRegistry.WINDY_STREAK_FIRE.get(), s -> new WindStreakParticle.Provider(s, WindStreakParticle.Style.WINDY_FIRE));
             }

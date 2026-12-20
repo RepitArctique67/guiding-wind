@@ -148,7 +148,15 @@ public final class BiomePreview {
         if (is(b, net.minecraft.tags.BiomeTags.IS_OCEAN) || is(b, net.minecraft.tags.BiomeTags.IS_RIVER) || is(b, AQUATIC)) return true;
         var mobs = b.value().getMobSettings();
         boolean water = !mobs.getMobs(net.minecraft.world.entity.MobCategory.WATER_CREATURE).isEmpty() || !mobs.getMobs(net.minecraft.world.entity.MobCategory.WATER_AMBIENT).isEmpty();
-        return water && mobs.getMobs(net.minecraft.world.entity.MobCategory.CREATURE).isEmpty() && !is(b, net.minecraft.tags.BiomeTags.IS_NETHER) && !is(b, net.minecraft.tags.BiomeTags.IS_END);
+        if (!water || !mobs.getMobs(net.minecraft.world.entity.MobCategory.CREATURE).isEmpty() || is(b, net.minecraft.tags.BiomeTags.IS_NETHER) || is(b, net.minecraft.tags.BiomeTags.IS_END)) return false;
+        // And it really is under water: it grows water plants (seagrass, kelp, coral, sea pickles), not only fish in a marsh.
+        var steps = b.value().getGenerationSettings().features();
+        for (var set : steps) for (var h : set) {
+            var f = h.value().feature().value().feature();
+            if (f instanceof net.minecraft.world.level.levelgen.feature.SeagrassFeature || f instanceof net.minecraft.world.level.levelgen.feature.KelpFeature
+                    || f instanceof net.minecraft.world.level.levelgen.feature.CoralFeature || f instanceof net.minecraft.world.level.levelgen.feature.SeaPickleFeature) return true;
+        }
+        return false;
     }
 
     /** The dimension's own noise generator; a flat or custom dimension borrows the vanilla one of its kind. */

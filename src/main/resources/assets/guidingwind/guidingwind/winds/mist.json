@@ -1,0 +1,8 @@
+{
+  "name": "Low mist",
+  "family": "hover",
+  "style": "mist",
+  "contexts": ["outdoor", "cave"],
+  "motion": { "length": 1.0, "lifetime": 1.0, "density": 1.0, "speed": 1.0 },
+  "look": { "opacity": 1.0, "tint": "#FFFFFF", "light": 0 }
+}

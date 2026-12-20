@@ -13,6 +13,17 @@ public final class Network {
 
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar r = event.registrar("1");
+        r.playToClient(WindRulesPayload.TYPE, WindRulesPayload.STREAM_CODEC, (p, ctx) -> com.repit.guidingwind.client.wind.WindRules.apply(p.shared(), p.blacklist(), p.maxDensity()));
+        r.playBidirectional(WindSharePayload.TYPE, WindSharePayload.STREAM_CODEC, (p, ctx) -> {
+            if (ctx.player() instanceof net.minecraft.server.level.ServerPlayer sp) { // a guided player shares their wind: relay it nearby
+                if (!com.repit.guidingwind.config.ServerConfig.WINDS_SHARED.get() || com.repit.guidingwind.config.ServerConfig.WIND_BLACKLIST.get().contains(p.style())) return;
+                var out = new WindSharePayload(sp.getUUID(), p.style(), p.x(), p.y(), p.z());
+                for (var other : sp.serverLevel().players())
+                    if (other != sp && other.distanceToSqr(sp) < 64 * 64) net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(other, out);
+            } else {
+                com.repit.guidingwind.client.wind.WindRules.remote(p.player(), p.style(), new net.minecraft.world.phys.Vec3(p.x(), p.y(), p.z()));
+            }
+        });
         r.playToClient(OpenCompassPayload.TYPE, OpenCompassPayload.STREAM_CODEC,
                 (p, ctx) -> com.repit.guidingwind.client.ClientHooks.openCompass(p));
         r.playToClient(GuidePayload.TYPE, GuidePayload.STREAM_CODEC,

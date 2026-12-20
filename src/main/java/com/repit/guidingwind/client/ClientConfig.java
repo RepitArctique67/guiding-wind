@@ -10,25 +10,61 @@ public final class ClientConfig {
     public static final ModConfigSpec.IntValue MAX_STREAKS;
     public static final ModConfigSpec.BooleanValue GUST_SOUND;
     public static final ModConfigSpec.BooleanValue FIREFLY_LIGHT;
+    public static final ModConfigSpec.BooleanValue STEER_WINDY;
     public static final ModConfigSpec.BooleanValue USE_WINDY_SPRITES;
-    public enum WindStyle { AUTO, WIND, FIREFLY }
-    public static final ModConfigSpec.EnumValue<WindStyle> WIND_STYLE;
+    public static final ModConfigSpec.ConfigValue<String> GUIDE;
+    public static final ModConfigSpec.DoubleValue GUIDE_NEAREST, GUIDE_FARTHEST, GUIDE_FASTER, GUIDE_LIVELINESS, GUIDE_SIZE;
+    public static final ModConfigSpec.IntValue GUIDE_LIGHT;
+    public static final ModConfigSpec.ConfigValue<String> GUIDE_HOLDS;
+    public static final ModConfigSpec.ConfigValue<String> GUIDE_MOVES;
+    public static final ModConfigSpec.BooleanValue GUIDE_GHOST, GUIDE_ACROSS;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
         AMBIENT = b.comment("Show the gentle ambient wind toward the target (the gust is always available).")
                 .define("ambientWind", true);
-        DENSITY = b.comment("Wind density multiplier.").defineInRange("density", 1.0, 0.1, 3.0);
-        OPACITY = b.comment("Maximum opacity of a wind streak.").defineInRange("opacity", 0.8, 0.1, 1.0);
+        DENSITY = b.comment("All winds together: how many, on top of each wind's own density (My winds in the book).").defineInRange("density", 1.0, 0.1, 3.0);
+        OPACITY = b.comment("Plain wind streaks: how visible at most, on top of the wind's own opacity (My winds in the book).").defineInRange("opacity", 0.8, 0.1, 1.0);
         MAX_STREAKS = b.comment("Hard cap on live wind streaks (performance).").defineInRange("maxStreaks", 60, 4, 200);
         GUST_SOUND = b.define("gustSound", true);
         FIREFLY_LIGHT = b.comment("Fireflies light up the cave around them (a few invisible client-side light blocks, very cheap).")
                 .define("fireflyLight", true);
+        STEER_WINDY = b.comment("If the Windy mod is installed, its ambient wind blows toward the target you are tracking, so it never contradicts the guide.",
+                "Read live: no restart needed.").define("steerWindyWind", true);
         USE_WINDY_SPRITES = b.comment("If the Windy mod is installed, draw the guiding wind with Windy's own sprites.")
                 .define("useWindySprites", true);
-        WIND_STYLE = b.comment("Look of the guide: AUTO = fireflies underground and wind outdoors, WIND = always wind, FIREFLY = always fireflies.")
-                .defineEnum("windStyle", WindStyle.AUTO);
+        GUIDE = b.comment("Who shows the way: empty = the wind, the id of any living creature (e.g. minecraft:fox), a model (gecko:<id> or model:<id>),",
+                "or the id of a wind of a pack made to guide. It then walks ahead of the player.",
+                "Only an image: it cannot be touched or hurt.").define("guide", "");
+        GUIDE_NEAREST = b.comment("The guide always walks ahead. When the player comes closer than this (blocks), it speeds up, however fast the player is.")
+                .defineInRange("guideNearest", 4.0, 1.5, 32);
+        GUIDE_FARTHEST = b.comment("How far ahead the guide may get (blocks): there it goes at the player's own speed, or waits if the player has stopped.")
+                .defineInRange("guideFarthest", 12.0, 4, 64);
+        GUIDE_FASTER = b.comment("How much faster than the player the guide walks between the two (1.1: a tenth faster), so that the player has to keep up.")
+                .defineInRange("guideFaster", 1.1, 1, 3);
+        GUIDE_LIVELINESS = b.comment("How much the guide wanders and varies its pace, to look alive (0: perfectly regular).").defineInRange("guideLiveliness", 1.0, 0, 2);
+        GUIDE_MOVES = b.comment("What the guide can do besides walking, separated by commas: swim, water_walk, lava_walk, glide. Empty: what suits the creature.",
+                "Walking on water or lava may lead where the player has to find their own way across.").define("guideMoves", "");
+        GUIDE_SIZE = b.comment("Size of the guide (1: its own, giants being brought down to two blocks).").defineInRange("guideSize", 1.0, 0.1, 5);
+        GUIDE_HOLDS = b.comment("An item the guide holds, by its id (e.g. minecraft:lantern), if the creature can be seen holding things. Empty: nothing.").define("guideHolds", "");
+        GUIDE_LIGHT = b.comment("Light around the guide: -1 = only if it holds something that shines (a lantern, a torch...), softly; 0 = never; 1 to 15 = always, this bright.",
+                "Seen by this player only; it changes nothing in the world.").defineInRange("guideLight", -1, -1, 15);
+        GUIDE_GHOST = b.comment("The guide is see-through, like a ghost.").define("guideGhost", false);
+        GUIDE_ACROSS = b.comment("When there is no way on, the guide vanishes and waits on the other side, instead of stopping at the edge.").define("guideAcross", false);
         SPEC = b.build();
+    }
+
+    /** What the former "windStyle" option asked for (WIND or FIREFLY), read before the file is rewritten without it; null: nothing. */
+    public static String formerStyle;
+
+    static void readFormer() {
+        try {
+            var file = net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("guidingwind-client.toml");
+            if (!java.nio.file.Files.isRegularFile(file)) return;
+            var m = java.util.regex.Pattern.compile("windStyle\\s*=\\s*\"(WIND|FIREFLY)\"").matcher(java.nio.file.Files.readString(file));
+            if (m.find()) formerStyle = m.group(1);
+        } catch (java.io.IOException ignored) {
+        }
     }
 
     private ClientConfig() {}

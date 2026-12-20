@@ -47,6 +47,8 @@ public final class GuideManager {
         private @Nullable BoundingBox box;
         /** A living mob being tracked (Bestiary): the target follows it while it is loaded. */
         private @Nullable UUID entity;
+        /** Who shows the way on this journey (see {@link GuidingWindApi#guideWith}); empty: the player's choice. */
+        private String who = "";
 
         Guide(GlobalPos pos, GuidingWindApi.Source source, @Nullable ResourceLocation questId, @Nullable ResourceKey<Structure> structure) {
             this.pos = pos;
@@ -68,7 +70,7 @@ public final class GuideManager {
     private static final double MOB_ARRIVAL = 4.5;
 
     private static GuidePayload payload(GuidePayload.Action action, Guide g) {
-        return new GuidePayload(action, g.pos, g.tracks(), g.source == GuidingWindApi.Source.DIVINATION);
+        return new GuidePayload(action, g.pos, g.tracks(), g.source == GuidingWindApi.Source.DIVINATION, g.who);
     }
 
     /** Tracks a living mob: the guide follows it (positions refreshed twice a second while it is loaded). */
@@ -79,6 +81,8 @@ public final class GuideManager {
         PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.START, g));
     }
 
+    /** Who will lead the next journey of a player (asked just before its search). */
+    static final Map<UUID, String> NEXT = new ConcurrentHashMap<>();
     private static final Map<UUID, Guide> GUIDES = new ConcurrentHashMap<>();
     private static int tickCounter;
 
@@ -89,6 +93,8 @@ public final class GuideManager {
     public static void start(ServerPlayer player, GlobalPos pos, GuidingWindApi.Source source,
                              @Nullable ResourceLocation questId, @Nullable ResourceKey<Structure> structure) {
         Guide g = new Guide(pos, source, questId, structure);
+        String who = NEXT.remove(player.getUUID());
+        if (who != null) g.who = who;
         GUIDES.put(player.getUUID(), g);
         PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.START, g));
     }
@@ -119,6 +125,7 @@ public final class GuideManager {
 
     public static void forget(UUID player) {
         GUIDES.remove(player);
+        NEXT.remove(player);
     }
 
     public static void clear() {

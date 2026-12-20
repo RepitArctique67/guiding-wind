@@ -31,7 +31,8 @@ import java.util.*;
 /**
  * QuestLog integration. Only loaded when QuestLog is installed.
  * <ol>
- *   <li>Reward type {@code guidingwind:guide}: {"type": "guidingwind:guide", "target": "minecraft:village_plains", "target_type": "structure"}.</li>
+ *   <li>Reward type {@code guidingwind:guide}: {"type": "guidingwind:guide", "target": "minecraft:village_plains", "target_type": "structure"}.
+ *       Optional {@code "guide"}: who shows the way, e.g. "minecraft:fox" (else the player's own choice).</li>
  *   <li>A guide started for a quest stops when that quest completes.</li>
  *   <li>Auto-guide toward unfinished questlog:visit_structure / visit_biome objectives of active quests.</li>
  * </ol>
@@ -162,6 +163,8 @@ public final class QuestlogCompat {
 
     public static final class GuideReward extends Reward {
         private final CompassTarget target;
+        /** Who shows the way (optional): wind, a creature's id, a model, or a guide of a pack. */
+        private final String guide;
 
         public GuideReward(JsonObject json) {
             super(json);
@@ -173,10 +176,12 @@ public final class QuestlogCompat {
                     ? (tag ? CompassTarget.Kind.BIOME_TAG : CompassTarget.Kind.BIOME)
                     : (tag ? CompassTarget.Kind.STRUCTURE_TAG : CompassTarget.Kind.STRUCTURE);
             this.target = new CompassTarget(kind, id);
+            this.guide = json.has("guide") ? json.get("guide").getAsString() : "";
         }
 
         @Override
         public void applyReward(ServerPlayer player) {
+            if (!guide.isEmpty()) GuidingWindApi.guideWith(player, guide);
             GuidingWindApi.searchAndGuide(player, target, GuidingWindApi.Source.QUEST);
             super.applyReward(player);
         }

@@ -77,6 +77,11 @@ public final class ModRegistry {
     /** Vanilla bubble sprites, for guides under water. */
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> BUBBLE =
             PARTICLES.register("bubble", () -> new SimpleParticleType(true));
+    /** Wind pack families: a dust ball rolling on the ground, a low mist wisp hovering over it. */
+    public static final DeferredHolder<ParticleType<?>, SimpleParticleType> DUST_BALL =
+            PARTICLES.register("dust_ball", () -> new SimpleParticleType(true));
+    public static final DeferredHolder<ParticleType<?>, SimpleParticleType> MIST =
+            PARTICLES.register("mist", () -> new SimpleParticleType(true));
 
     /** Same streak drawn with Windy's own sprites. Registered only when Windy is installed (null otherwise). */
     public static final DeferredHolder<ParticleType<?>, SimpleParticleType> WINDY_STREAK =

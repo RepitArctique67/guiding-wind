@@ -150,6 +150,8 @@ dependencies {
     localRuntime "maven.modrinth:immersive-overlays:RHNCVivh" // Immersive Overlays 1.8.9, required by Field Guide
     localRuntime "maven.modrinth:asphodel-api:4LBSnhrb"       // Asphodel API 1.4.3, required by Immersive Overlays (uses YACL)
     localRuntime "maven.modrinth:item-descriptions:OrkSfQ0u"  // Item Descriptions 2.8.0, required by Field Guide
+    // GeckoLib 4.9.6 (MIT): optional, for animated models in wind packs (compat/geckolib/GeckoWinds). API only: never shipped, never required.
+    compileOnly "maven.modrinth:geckolib:k7D9pAsm"
     // JEI 19.76.1.484: optional compat (item/JeiCompat). API to compile; the full mod only in the dev client, never published as a dependency.
     compileOnly "mezz.jei:jei-1.21.1-common-api:19.76.1.484"
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:19.76.1.484"
