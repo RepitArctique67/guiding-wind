@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
 public final class ClientHooks {
 
     public static void openCompass(OpenCompassPayload payload) {
-        Minecraft.getInstance().setScreen(new com.repit.guidingwind.client.screen.CompassScreen(payload.entries(), payload.missions(), payload.progress(), payload.divination(), payload.atlas()));
+        Minecraft.getInstance().setScreen(new com.repit.guidingwind.client.screen.CompassScreen(payload.entries(), payload.missions(), payload.progress(), payload.divination(), payload.atlas(), payload.extra()));
     }
 
     public static void onGuide(GuidePayload payload) {

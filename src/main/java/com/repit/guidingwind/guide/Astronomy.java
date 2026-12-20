@@ -31,7 +31,7 @@ public final class Astronomy {
         ItemStack compass = compass(player);
         if (compass == null) return;
         player.getPersistentData().putLong(LAST_NIGHT, day + 1);
-        compass.set(ModRegistry.ECHO.get(), compass.getOrDefault(ModRegistry.ECHO.get(), 0) + 1);
+        give(compass, RUNE);
         player.displayClientMessage(Component.translatable("message.guidingwind.echo_gained", compass.get(ModRegistry.ECHO.get())), true);
     }
 
@@ -50,7 +50,7 @@ public final class Astronomy {
         names.add(net.minecraft.nbt.StringTag.valueOf(name));
         data.put("guidingwind:constellations", names);
         data.putLong("guidingwind:echo_last", now);
-        compass.set(ModRegistry.ECHO.get(), compass.getOrDefault(ModRegistry.ECHO.get(), 0) + 1);
+        give(compass, name);
         player.displayClientMessage(Component.translatable("message.guidingwind.echo_constellation", name, compass.get(ModRegistry.ECHO.get())), true);
     }
 
@@ -59,7 +59,38 @@ public final class Astronomy {
         return c == null ? 0 : c.getOrDefault(ModRegistry.ECHO.get(), 0);
     }
 
-    public static void use(ServerPlayer player) {
+    /** The name kept for a fragment won with the rune of the wind (the book translates it). */
+    public static final String RUNE = "guidingwind:rune";
+
+    /** One more fragment; without a name if there is none to give. */
+    public static void give(ItemStack compass, String name) {
+        compass.set(ModRegistry.ECHO.get(), compass.getOrDefault(ModRegistry.ECHO.get(), 0) + 1);
+        if (name.isEmpty()) return;
+        List<String> names = new ArrayList<>(compass.getOrDefault(ModRegistry.ECHO_NAMES.get(), List.of()));
+        names.add(name);
+        compass.set(ModRegistry.ECHO_NAMES.get(), List.copyOf(names));
+    }
+
+    /** Takes the fragment of this name; if there is none, one without a name, else any. The name of the one taken, null: none left. */
+    public static String take(ItemStack compass, String name) {
+        int count = compass.getOrDefault(ModRegistry.ECHO.get(), 0);
+        if (count <= 0) return null;
+        List<String> names = new ArrayList<>(compass.getOrDefault(ModRegistry.ECHO_NAMES.get(), List.of()));
+        String taken = name;
+        if (name.isEmpty() || !names.remove(name)) taken = names.size() < count ? "" : names.remove(0);
+        compass.set(ModRegistry.ECHO.get(), count - 1);
+        compass.set(ModRegistry.ECHO_NAMES.get(), List.copyOf(names));
+        return taken;
+    }
+
+    /** The names of the fragments on the compass, never more than there are fragments. */
+    public static List<String> names(ServerPlayer player) {
+        ItemStack c = compass(player);
+        List<String> l = c == null ? List.of() : c.getOrDefault(ModRegistry.ECHO_NAMES.get(), List.of());
+        return l.subList(0, Math.min(l.size(), echoes(player)));
+    }
+
+    public static void use(ServerPlayer player, String name) {
         if (!CommonConfig.ASTRONOMY.get()) return;
         if (!com.repit.guidingwind.item.CompassFeature.STARS.allowedFor(player)) {
             player.displayClientMessage(Component.translatable("message.guidingwind.need_stars"), true);
@@ -76,10 +107,10 @@ public final class Astronomy {
         if (structures.isEmpty()) return;
         structures.sort(Comparator.comparingInt((CompassTarget t) -> XpEconomy.cost(level, t)).reversed());
         CompassTarget pick = structures.get(player.getRandom().nextInt(Math.min(5, structures.size())));
-        c.set(ModRegistry.ECHO.get(), c.get(ModRegistry.ECHO.get()) - 1);
+        String taken = take(c, name);
         player.displayClientMessage(Component.translatable("message.guidingwind.echo_used"), true);
         GuidingWindApi.searchAndGuide(player, pick, GuidingWindApi.Source.COMPASS, null,
-                () -> c.set(ModRegistry.ECHO.get(), c.getOrDefault(ModRegistry.ECHO.get(), 0) + 1)); // nothing found: the fragment comes back
+                () -> give(c, taken)); // nothing found: the fragment comes back
     }
 
     private static ItemStack compass(ServerPlayer p) {

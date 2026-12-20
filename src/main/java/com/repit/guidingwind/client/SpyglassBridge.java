@@ -110,6 +110,44 @@ final class SpyglassBridge {
         }
     }
 
+    /** The stars as the mod made them: direction (x, y, z), brightness, colour. */
+    static List<Sky.Star> stars() throws ReflectiveOperationException {
+        List<Sky.Star> out = new java.util.ArrayList<>();
+        Method position = null, alpha = null, color = null;
+        Object l = Class.forName("com.nettakrim.spyglass_astronomy.SpyglassAstronomyClient").getField("stars").get(null);
+        if (l instanceof List<?> all) for (Object s : all) {
+            if (position == null) {
+                position = s.getClass().getMethod("getPosition");
+                alpha = s.getClass().getMethod("getAlpha");
+                color = s.getClass().getMethod("getColor");
+            }
+            float[] p = (float[]) position.invoke(s);
+            int[] c = (int[]) color.invoke(s);
+            out.add(new Sky.Star(p[0], p[1], p[2], (float) alpha.invoke(s), c[0] << 16 | c[1] << 8 | c[2]));
+        }
+        return out;
+    }
+
+    /** The constellations the player drew, with their lines. */
+    static List<Sky.Figure> figures() throws ReflectiveOperationException {
+        List<Sky.Figure> out = new java.util.ArrayList<>();
+        Method lines = null, ends = null, position = null;
+        for (Object c : list()) {
+            if (lines == null) lines = c.getClass().getMethod("getLines");
+            List<float[]> drawn = new java.util.ArrayList<>();
+            for (Object line : (List<?>) lines.invoke(c)) {
+                if (ends == null) ends = line.getClass().getMethod("getStars");
+                Object[] two = (Object[]) ends.invoke(line);
+                if (two == null || two.length < 2 || two[0] == null || two[1] == null) continue;
+                if (position == null) position = two[0].getClass().getMethod("getPosition");
+                float[] a = (float[]) position.invoke(two[0]), b = (float[]) position.invoke(two[1]);
+                drawn.add(new float[]{a[0], a[1], a[2], b[0], b[1], b[2]});
+            }
+            if (!drawn.isEmpty()) out.add(new Sky.Figure((boolean) isUnnamed.invoke(c) ? "" : String.valueOf(name.get(c)), drawn));
+        }
+        return out;
+    }
+
     static void reset() {
         KNOWN.clear();
         primed = false;

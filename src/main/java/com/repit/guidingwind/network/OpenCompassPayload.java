@@ -22,7 +22,7 @@ import java.util.List;
  * Server → client: the hunting board, every target available in the dimension with its price in
  * levels, and the player's active missions with their deduced routes.
  */
-public record OpenCompassPayload(List<Entry> entries, List<MissionEntry> missions, Progress progress, DivinationInfo divination, List<AtlasMark> atlas) implements CustomPacketPayload {
+public record OpenCompassPayload(List<Entry> entries, List<MissionEntry> missions, Progress progress, DivinationInfo divination, List<AtlasMark> atlas, Extra extra) implements CustomPacketPayload {
 
     /** A target with its price in levels and its tier in its chapter (1..3). */
     public record Entry(CompassTarget target, int cost, int tier) {
@@ -104,6 +104,12 @@ public record OpenCompassPayload(List<Entry> entries, List<MissionEntry> mission
                 ByteBufCodecs.STRING_UTF8, AtlasMark::id, ByteBufCodecs.STRING_UTF8, AtlasMark::name, net.minecraft.core.BlockPos.STREAM_CODEC, AtlasMark::pos, AtlasMark::new);
     }
 
+    /** The names of the echo fragments that have one. */
+    public record Extra(List<String> echoNames) {
+        public static final StreamCodec<RegistryFriendlyByteBuf, Extra> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), Extra::echoNames, Extra::new);
+    }
+
     public static final Type<OpenCompassPayload> TYPE = new Type<>(GuidingWind.id("open_compass"));
     public static final StreamCodec<RegistryFriendlyByteBuf, OpenCompassPayload> STREAM_CODEC = StreamCodec.composite(
             Entry.STREAM_CODEC.apply(ByteBufCodecs.list()), OpenCompassPayload::entries,
@@ -111,6 +117,7 @@ public record OpenCompassPayload(List<Entry> entries, List<MissionEntry> mission
             Progress.STREAM_CODEC, OpenCompassPayload::progress,
             DivinationInfo.STREAM_CODEC, OpenCompassPayload::divination,
             AtlasMark.STREAM_CODEC.apply(ByteBufCodecs.list()), OpenCompassPayload::atlas,
+            Extra.STREAM_CODEC, OpenCompassPayload::extra,
             OpenCompassPayload::new);
 
     public static OpenCompassPayload create(ServerPlayer player, ServerLevel level, TargetCatalog catalog) {
@@ -119,7 +126,8 @@ public record OpenCompassPayload(List<Entry> entries, List<MissionEntry> mission
                 Missions.entries(player), Progress.of(player), new DivinationInfo(com.repit.guidingwind.guide.Divination.carried(player),
                         com.repit.guidingwind.guide.Divination.radius(com.repit.guidingwind.guide.Divination.carried(player)), com.repit.guidingwind.guide.Divination.targets(player)),
                 java.util.stream.Stream.concat(com.repit.guidingwind.compat.surveyor.SurveyorCompat.marks(player).stream().map(m -> new AtlasMark(m.id(), m.name(), m.pos())),
-                        com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.marks(player).stream()).toList()); // + remembered aircraft (M10)
+                        com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.marks(player).stream()).toList(),
+                new Extra(com.repit.guidingwind.guide.Astronomy.names(player))); // + remembered aircraft (M10)
     }
 
     @Override

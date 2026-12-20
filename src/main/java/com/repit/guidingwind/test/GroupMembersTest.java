@@ -45,4 +45,17 @@ public final class GroupMembersTest {
         }
         helper.succeed();
     }
+
+    /** Fragments won before they had names are kept, and spent like the others. */
+    @GameTest(template = "empty")
+    public static void oldEchoFragmentsAreKept(GameTestHelper helper) {
+        var compass = new net.minecraft.world.item.ItemStack(com.repit.guidingwind.registry.ModRegistry.GUIDING_COMPASS.get());
+        compass.set(com.repit.guidingwind.registry.ModRegistry.ECHO.get(), 2); // as an older version left it
+        com.repit.guidingwind.guide.Astronomy.give(compass, "Orion");
+        helper.assertTrue(compass.get(com.repit.guidingwind.registry.ModRegistry.ECHO.get()) == 3, "3 fragments");
+        helper.assertTrue("Orion".equals(com.repit.guidingwind.guide.Astronomy.take(compass, "Orion")), "the named one first, when asked");
+        helper.assertTrue("".equals(com.repit.guidingwind.guide.Astronomy.take(compass, "Orion")) && "".equals(com.repit.guidingwind.guide.Astronomy.take(compass, "")), "then the two old ones");
+        helper.assertTrue(com.repit.guidingwind.guide.Astronomy.take(compass, "") == null, "then none");
+        helper.succeed();
+    }
 }

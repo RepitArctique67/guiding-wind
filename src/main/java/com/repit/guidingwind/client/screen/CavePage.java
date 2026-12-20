@@ -181,7 +181,7 @@ final class CavePage extends SplitPage {
         BlockPos at = BlockPos.containing(p.getEyePosition());
         var look = p.getDirection();
         int here = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ());
-        int px = here - at.getY() > 30 ? 1 : 2, w = CUT_W / px, h = CUT_H / px; // deep: the whole way up, in smaller blocks
+        int px = 2, w = CUT_W / px, h = CUT_H / px;
         int high = Math.min(at.getY() + h * 2 / 3, Math.max(here + 8, at.getY() + h / 3));
         if (here + 8 - at.getY() > h * 2 / 3) high = at.getY() + h * 2 / 3;
         boolean[][] open = new boolean[w][h];

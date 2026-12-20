@@ -272,12 +272,6 @@ abstract class ListPage extends BookPage {
         }
     }
 
-    @Override
-    void draw(GuiGraphics g, int mouseX, int mouseY) {
-        drawAbout(g, mouseX, mouseY);
-        drawList(g, mouseX, mouseY);
-    }
-
     /** The text of an empty list. */
     String emptyKey() {
         return "screen.guidingwind.empty";

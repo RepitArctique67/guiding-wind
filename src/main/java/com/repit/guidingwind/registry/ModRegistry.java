@@ -57,6 +57,10 @@ public final class ModRegistry {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> ECHO =
             COMPONENTS.register("echo", () -> DataComponentType.<Integer>builder().persistent(com.mojang.serialization.Codec.INT)
                     .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.VAR_INT).build());
+    /** The constellations that gave those fragments, oldest first. A fragment won before they were written has none: {@link #ECHO} is the count. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<java.util.List<String>>> ECHO_NAMES =
+            COMPONENTS.register("echo_names", () -> DataComponentType.<java.util.List<String>>builder().persistent(com.mojang.serialization.Codec.STRING.listOf())
+                    .networkSynchronized(net.minecraft.network.codec.ByteBufCodecs.STRING_UTF8.apply(net.minecraft.network.codec.ByteBufCodecs.list())).build());
     public static final DeferredItem<net.minecraft.world.item.SwordItem> RITUAL_KNIFE = ITEMS.register("ritual_knife",
             () -> new net.minecraft.world.item.SwordItem(net.minecraft.world.item.Tiers.IRON, new Item.Properties()
                     .attributes(net.minecraft.world.item.SwordItem.createAttributes(net.minecraft.world.item.Tiers.IRON, 1, -1.8f))));

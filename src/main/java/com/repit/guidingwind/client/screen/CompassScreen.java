@@ -204,12 +204,14 @@ public class CompassScreen extends Screen {
     final OpenCompassPayload.DivinationInfo divination;
     /** M1: the player's map landmarks (Antique Atlas / Surveyor). */
     final List<OpenCompassPayload.AtlasMark> atlas;
+    final OpenCompassPayload.Extra extra;
 
     public CompassScreen(List<OpenCompassPayload.Entry> entries, List<OpenCompassPayload.MissionEntry> missions, OpenCompassPayload.Progress progress,
-                         OpenCompassPayload.DivinationInfo divination, List<OpenCompassPayload.AtlasMark> atlas) {
+                         OpenCompassPayload.DivinationInfo divination, List<OpenCompassPayload.AtlasMark> atlas, OpenCompassPayload.Extra extra) {
         super(Component.translatable("screen.guidingwind.title"));
         PreviewView.forget();
         this.atlas = atlas;
+        this.extra = extra;
         this.entries = entries;
         this.progress = progress;
         this.divination = divination;

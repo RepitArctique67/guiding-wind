@@ -71,15 +71,6 @@ abstract class BookPage {
         return false;
     }
 
-    /** Until a chapter has its own left page (the list is still on the right): what it is for, and the gear. */
-    final void drawAbout(GuiGraphics g, int mouseX, int mouseY) {
-        int x = listX - 150, y = listY + 36;
-        figure(g, chapter.key(), x + 8, listY + 46, 0.4f);
-        var lines = font.split(Component.translatable("screen.guidingwind.about." + chapter.key()), 128);
-        for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), x, y + i * 11, INK_SOFT, false);
-        book.gearButton(g, x + 112, listY + 138, mouseX, mouseY);
-    }
-
     private static final ResourceLocation FIGURES = com.repit.guidingwind.GuidingWind.id("textures/gui/grimoire_figures.png");
     private static final List<String> DRAWN = List.of("structures", "biomes", "groups", "missions", "bestiary", "atlas", "divination", "cave_map", "astronomy", "aircraft");
     static final int FRAME_W = 128, FRAME_H = 117;

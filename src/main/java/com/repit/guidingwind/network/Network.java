@@ -79,7 +79,7 @@ public final class Network {
             if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.guide.Astronomy.observed(player);
         });
         r.playToServer(UseEchoPayload.TYPE, UseEchoPayload.STREAM_CODEC, (p, ctx) -> {
-            if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.guide.Astronomy.use(player);
+            if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.guide.Astronomy.use(player, p.name());
         });
         r.playToServer(AtlasRoutePayload.TYPE, AtlasRoutePayload.STREAM_CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer player) || !netherAllowed(player)) return;
