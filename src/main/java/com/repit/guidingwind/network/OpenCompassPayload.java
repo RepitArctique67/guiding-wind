@@ -64,12 +64,12 @@ public record OpenCompassPayload(List<Entry> entries, List<MissionEntry> mission
     }
 
 
-    /** One way to a mission: label and price in levels (0 = free). */
+    /** One way to a mission: label, price in levels (0 = free), and what the book draws: a preview id, "mob:<entity id>", or nothing. */
     /** {@code hearts}: the price is in health points (1 = half a heart) instead of XP levels (Bestiary). */
-    public record RouteEntry(Component label, int cost, boolean hearts) {
+    public record RouteEntry(Component label, int cost, boolean hearts, String view) {
         public static final StreamCodec<RegistryFriendlyByteBuf, RouteEntry> STREAM_CODEC = StreamCodec.composite(
                 ComponentSerialization.STREAM_CODEC, RouteEntry::label, ByteBufCodecs.VAR_INT, RouteEntry::cost,
-                ByteBufCodecs.BOOL, RouteEntry::hearts, RouteEntry::new);
+                ByteBufCodecs.BOOL, RouteEntry::hearts, ByteBufCodecs.STRING_UTF8, RouteEntry::view, RouteEntry::new);
     }
 
     /** An active mission (key = how the server finds it again), its source mod and its routes. */

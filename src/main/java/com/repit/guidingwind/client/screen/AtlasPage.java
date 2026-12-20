@@ -16,49 +16,89 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** The player's map (Antique Atlas, Surveyor), or the list of its landmarks. */
-final class AtlasPage extends ListPage {
+final class AtlasPage extends SplitPage {
     AtlasPage(CompassScreen book, Category chapter) {
         super(book, chapter);
     }
 
     @Override
     void build(String q, List<String> modTokens) {
-        var me = minecraft.player;
-        for (var m : book.atlas) {
+        for (var m : marks()) {
             if (!q.isEmpty() && !m.name().toLowerCase(Locale.ROOT).contains(q)) continue;
-            int dist = me == null ? 0 : (int) Math.sqrt(me.distanceToSqr(m.pos().getX() + 0.5, me.getY(), m.pos().getZ() + 0.5));
-            String id = m.id();
-            shown.add(new Row(Kind.ACTION, null, 0, Component.literal(m.name()), Component.translatable("screen.guidingwind.atlas.row", dist).getString(),
-                    new ItemStack(Items.MAP), "", () -> PacketDistributor.sendToServer(new com.repit.guidingwind.network.AtlasRoutePayload(id)), "", null, -1));
+            shown.add(new Row(Kind.ACTION, null, 0, Component.literal(m.name()), wayTo(m.pos()), new ItemStack(Items.MAP), "", null, "", m.id(), -1));
         }
     }
 
-    /** View centre (world x, z) and zoom (pixels per block); the map is painted again when the page opens or the player went far. */
-    static double atlasX, atlasZ, atlasZoom = 1;
+    /** The landmarks, nearest first. */
+    private List<OpenCompassPayload.AtlasMark> marks() {
+        return book.atlas.stream().sorted(Comparator.comparingInt(m -> blocksTo(m.pos()))).toList();
+    }
 
-    static BlockPos atlasBuiltAt;
+    private OpenCompassPayload.AtlasMark mark(Row r) {
+        for (var m : book.atlas) if (m.id().equals(r.missionKey())) return m;
+        return null;
+    }
 
-    static boolean atlasShown;
+    /** The middle of the view (world x, z), its zoom (pixels per block), and where the map was painted: again when the view goes far. */
+    private static double atlasX, atlasZ, atlasZoom = 1;
+    private BlockPos builtAt;
+    private boolean painted;
+    private long movedAt;
 
-    /** The map replaces the list when Surveyor knows terrain here; otherwise the list of landmarks stays. */
-    boolean atlasMode() {
+    /** The map is drawn when Surveyor knows terrain; otherwise a needle shows the way. */
+    private boolean mapped() {
         if (!com.repit.guidingwind.client.AtlasMap.available() || minecraft.player == null) return false;
-        BlockPos here = minecraft.player.blockPosition();
-        if (atlasBuiltAt == null || atlasBuiltAt.distManhattan(here) > 96) {
-            atlasShown = com.repit.guidingwind.client.AtlasMap.build(minecraft.level, here);
-            atlasBuiltAt = here;
-            atlasX = here.getX();
-            atlasZ = here.getZ();
+        if (builtAt == null) {
+            atlasX = minecraft.player.getX();
+            atlasZ = minecraft.player.getZ();
         }
-        return atlasShown;
+        BlockPos middle = BlockPos.containing(atlasX, 0, atlasZ);
+        if (builtAt == null || Math.max(Math.abs(builtAt.getX() - atlasX), Math.abs(builtAt.getZ() - atlasZ)) > 96 && System.currentTimeMillis() - movedAt > 200) {
+            painted = com.repit.guidingwind.client.AtlasMap.build(minecraft.level, middle);
+            builtAt = middle;
+        }
+        return painted;
     }
 
-    /** The explored land in the book's inks; landmarks as red marks (hover: name, click: the wind takes you there); you, a cross. */
-    void drawAtlas(GuiGraphics g, int mouseX, int mouseY) {
-        int bottom = footerTop(), cx = listX + listW / 2, cy = (listY + bottom) / 2;
-        g.enableScissor(listX, listY, listX + listW, bottom);
+    @Override
+    void opened() {
+        super.opened();
+        builtAt = null; // the map is painted again when its page opens
+    }
+
+    /** Centred on the line chosen. */
+    @Override
+    void changed() {
+        var m = chosen == null ? null : mark(chosen);
+        if (m == null || !mapped()) return;
+        atlasX = m.pos().getX() + 0.5;
+        atlasZ = m.pos().getZ() + 0.5;
+        movedAt = System.currentTimeMillis();
+    }
+
+    @Override
+    void draw(GuiGraphics g, int mouseX, int mouseY) {
+        super.draw(g, mouseX, mouseY);
+        if (chosen == null && !shown.isEmpty() && mapped()) { // the map can be explored before anything is chosen
+            drawMap(g, mouseX, mouseY);
+            frame(g, rx, top);
+        }
+    }
+
+    @Override
+    void drawView(GuiGraphics g, int mouseX, int mouseY) {
+        if (mapped()) { drawMap(g, mouseX, mouseY); return; }
+        var m = mark(chosen);
+        if (m != null) drawBearing(g, m.pos());
+    }
+
+    /** The explored land in the book's inks; landmarks as red marks, the chosen one ringed; you, a cross. */
+    private void drawMap(GuiGraphics g, int mouseX, int mouseY) {
+        boolean atlasMod = ModList.get().isLoaded("antique_atlas");
+        int end = atlasMod ? bottom - 17 : bottom, cx = rx + RW / 2, cy = (top + end) / 2;
+        g.enableScissor(rx + 1, top + 1, rx + RW - 1, end);
         // Antique Atlas's own hand-drawn tiles when it is installed; else Surveyor's terrain in the book's inks.
-        if (!com.repit.guidingwind.client.AtlasMap.drawTiles(g, minecraft.level, atlasX, atlasZ, atlasZoom, cx, cy, listW, bottom - listY)) {
+        if (!com.repit.guidingwind.client.AtlasMap.drawTiles(g, minecraft.level, atlasX, atlasZ, atlasZoom, cx, cy, RW, end - top)) {
             var pose = g.pose();
             pose.pushPose();
             pose.translate(cx - (atlasX - com.repit.guidingwind.client.AtlasMap.originX) * atlasZoom, cy - (atlasZ - com.repit.guidingwind.client.AtlasMap.originZ) * atlasZoom, 0);
@@ -67,19 +107,18 @@ final class AtlasPage extends ListPage {
             g.blit(com.repit.guidingwind.client.AtlasMap.TEXTURE, 0, 0, 0, 0, s, s, s, s);
             pose.popPose();
         }
-        Component tip = null;
-        for (var m : book.atlas) {
+        for (int i = 0; i < shown.size(); i++) {
+            var m = mark(shown.get(i));
+            if (m == null) continue;
             int sx = cx + (int) Math.round((m.pos().getX() + 0.5 - atlasX) * atlasZoom), sy = cy + (int) Math.round((m.pos().getZ() + 0.5 - atlasZ) * atlasZoom);
-            if (sx < listX || sx >= listX + listW || sy < listY || sy >= bottom) continue;
-            boolean hover = Math.abs(mouseX - sx) <= 3 && Math.abs(mouseY - sy) <= 3;
+            if (sx < rx + 2 || sx >= rx + RW - 2 || sy < top + 2 || sy >= end - 2) continue;
+            boolean hover = over(mouseX, mouseY, sx - 4, sy - 4, 9, 9), on = shown.get(i) == chosen;
             g.fill(sx - 2, sy - 1, sx + 3, sy + 2, hover ? INK : INK_RED); // a little wax mark
             g.fill(sx - 1, sy - 2, sx + 2, sy + 3, hover ? INK : INK_RED);
-            String id = m.id();
-            book.hits.add(new Hit(sx - 3, sy - 3, sx + 4, sy + 4, () -> {
-                PacketDistributor.sendToServer(new com.repit.guidingwind.network.AtlasRoutePayload(id));
-                book.onClose();
-            }, m.name()));
-            if (hover) tip = Component.literal(m.name());
+            if (on) outline(g, sx - 5, sy - 5, sx + 6, sy + 6, INK_RED);
+            int k = i;
+            book.hits.add(new Hit(sx - 4, sy - 4, sx + 5, sy + 5, () -> pick(k), m.name() + " (" + shown.get(i).subtitle() + ")"));
+            if (hover) book.tooltip(List.of(Component.literal(m.name()), Component.literal(shown.get(i).subtitle()).withStyle(net.minecraft.ChatFormatting.GRAY)));
         }
         var p = minecraft.player;
         if (p != null) { // you are here
@@ -88,57 +127,39 @@ final class AtlasPage extends ListPage {
             g.fill(px, py - 3, px + 1, py + 4, INK);
         }
         g.disableScissor();
-        boolean aa = net.neoforged.fml.ModList.get().isLoaded("antique_atlas");
-        pageFooter(g, Component.translatable("screen.guidingwind.atlas.hint").getString(), aa ? Component.translatable("screen.guidingwind.atlas.open").getString() : null,
-                Style.WAX, aa ? com.repit.guidingwind.client.AtlasMap::openAtlas : null, mouseX, mouseY);
-        if (tip != null) g.renderTooltip(font, tip, mouseX, mouseY);
+        if (!atlasMod) return;
+        String open = Component.translatable("screen.guidingwind.atlas.open").getString();
+        boolean hover = over(mouseX, mouseY, rx + 3, end, RW - 6, 16);
+        g.fill(rx + 3, end, rx + RW - 3, end + 1, RULE);
+        g.drawString(font, fit(open, RW - 10), rx + (RW - Math.min(RW - 10, font.width(open))) / 2, end + 4, hover ? INK_RED : INK, false);
+        book.hits.add(new Hit(rx + 3, end, rx + RW - 3, end + 16, com.repit.guidingwind.client.AtlasMap::openAtlas, open));
     }
 
     @Override
-    void draw(GuiGraphics g, int mouseX, int mouseY) {
-        if (atlasMode()) {
-            drawAbout(g, mouseX, mouseY);
-            drawAtlas(g, mouseX, mouseY);
-        } else super.draw(g, mouseX, mouseY);
-    }
-
-    @Override
-    void opened() {
-        atlasBuiltAt = null; // the map is painted again when its page opens
-    }
-
-    @Override
-    boolean key(int key) {
-        return !atlasMode() && super.key(key);
-    }
-
-    @Override
-    boolean searchable() {
-        return !atlasMode();
+    String note(Row r) {
+        var m = mark(r);
+        return m == null ? "" : String.valueOf(blocksTo(m.pos()));
     }
 
     @Override
     String emptyKey() {
-        return ModList.get().isLoaded("surveyor") ? "screen.guidingwind.atlas.empty" : "screen.guidingwind.atlas.missing";
+        return !book.atlas.isEmpty() ? "screen.guidingwind.empty" : ModList.get().isLoaded("surveyor") ? "screen.guidingwind.atlas.empty" : "screen.guidingwind.atlas.missing";
     }
 
     @Override
-    boolean clicked(double mx, double my, int button) {
-        return atlasMode() ? inList(mx, my) : super.clicked(mx, my, button); // the map: its marks are areas of their own, the rest is for dragging
+    void leave() {
+        PacketDistributor.sendToServer(new com.repit.guidingwind.network.AtlasRoutePayload(chosen.missionKey()));
     }
 
     @Override
-    boolean dragged(double mx, double my, double dx, double dy) {
-        if (!atlasMode()) return super.dragged(mx, my, dx, dy);
-        if (!inList(mx, my)) return false;
+    void dragView(double dx, double dy) {
         atlasX -= dx / atlasZoom;
         atlasZ -= dy / atlasZoom;
-        return true;
+        movedAt = System.currentTimeMillis();
     }
 
     @Override
-    void scrolled(double mx, double my, double sy) {
-        if (atlasMode()) atlasZoom = Mth.clamp(atlasZoom * (sy > 0 ? 1.2 : 1 / 1.2), 0.35, 4);
-        else super.scrolled(mx, my, sy);
+    void zoomView(double sy) {
+        atlasZoom = Mth.clamp(atlasZoom * (sy > 0 ? 1.2 : 1 / 1.2), 0.35, 4);
     }
 }

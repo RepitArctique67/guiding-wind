@@ -74,9 +74,53 @@ abstract class BookPage {
     /** Until a chapter has its own left page (the list is still on the right): what it is for, and the gear. */
     final void drawAbout(GuiGraphics g, int mouseX, int mouseY) {
         int x = listX - 150, y = listY + 36;
+        figure(g, chapter.key(), x + 8, listY + 46, 0.4f);
         var lines = font.split(Component.translatable("screen.guidingwind.about." + chapter.key()), 128);
         for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), x, y + i * 11, INK_SOFT, false);
         book.gearButton(g, x + 112, listY + 138, mouseX, mouseY);
+    }
+
+    private static final ResourceLocation FIGURES = com.repit.guidingwind.GuidingWind.id("textures/gui/grimoire_figures.png");
+    private static final List<String> DRAWN = List.of("structures", "biomes", "groups", "missions", "bestiary", "atlas", "divination", "cave_map", "astronomy", "aircraft");
+    static final int FRAME_W = 128, FRAME_H = 117;
+
+    /** The chapter's own drawing (tools/GrimoireArt.java), 128 x 128: pale ink on the paper, behind everything. */
+    final void figure(GuiGraphics g, String key, int x, int y, float ink) {
+        int i = DRAWN.indexOf(key);
+        picture(g, x, y, i < 0 ? DRAWN.size() : i, 128, ink); // a chapter added by another mod: the wind
+    }
+
+    /** The frame around the view, drawn by hand. */
+    final void frame(GuiGraphics g, int x, int y) {
+        picture(g, x, y, 11, FRAME_H, 1);
+    }
+
+    private static void picture(GuiGraphics g, int x, int y, int cell, int h, float ink) {
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        g.setColor(1, 1, 1, ink);
+        g.blit(FIGURES, x, y, cell % 4 * 128, cell / 4 * 128, 128, h, 512, 512);
+        g.setColor(1, 1, 1, 1);
+    }
+
+    static boolean moves() {
+        return com.repit.guidingwind.client.ClientConfig.BOOK_MOTION.get();
+    }
+
+    /** A text too long for its place: cut, or (the line one is on) sliding gently to its end and back. */
+    final void slide(GuiGraphics g, String text, int x, int y, int room, int color, boolean on) {
+        int over = font.width(text) - room;
+        if (over <= 0 || !on || !moves()) {
+            g.drawString(font, fit(text, room), x, y, color, false);
+            return;
+        }
+        double go = over / 22.0, t = System.currentTimeMillis() / 1000.0 % (2 * go + 2.4); // 22 pixels a second, a rest at each end
+        double at = t < 1.2 ? 0 : t < 1.2 + go ? (t - 1.2) / go : t < 2.4 + go ? 1 : 1 - (t - 2.4 - go) / go;
+        g.enableScissor(x, y - 1, x + room, y + 10);
+        g.pose().pushPose();
+        g.pose().translate(-over * at, 0, 0);
+        g.drawString(font, text, x, y, color, false);
+        g.pose().popPose();
+        g.disableScissor();
     }
 
     final boolean inList(double mx, double my) {

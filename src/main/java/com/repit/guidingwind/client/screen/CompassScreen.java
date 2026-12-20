@@ -54,7 +54,6 @@ public class CompassScreen extends Screen {
     public record Special(String key, ItemStack icon, Runnable action) {}
 
     static final String MISSIONS = "missions", BESTIARY = "bestiary";
-    private static final int PROFILE_H = 104;
     /** Fold key of the favourites section (cannot clash with a mod namespace). */
     static final String FAV_KEY = "\u2605favorites";
     /** Mission keys of the Bestiary rows (see Missions.BESTIARY on the server). */
@@ -175,8 +174,6 @@ public class CompassScreen extends Screen {
     private static int lastCategory;
     /** Folded mod sections and missions, kept while the game runs. */
     static final Set<String> FOLDED_MODS = new HashSet<>(), FOLDED_MISSIONS = new HashSet<>();
-    /** Bestiary mobs are folded by default (there can be dozens): these ones were unfolded. */
-    static final Set<String> OPEN_BEASTS = new HashSet<>();
 
     /** A mod present in the list: namespace, display name, lower-case words of the name (for #search). */
     record Mod(String ns, String name, List<String> words) {
@@ -211,6 +208,7 @@ public class CompassScreen extends Screen {
     public CompassScreen(List<OpenCompassPayload.Entry> entries, List<OpenCompassPayload.MissionEntry> missions, OpenCompassPayload.Progress progress,
                          OpenCompassPayload.DivinationInfo divination, List<OpenCompassPayload.AtlasMark> atlas) {
         super(Component.translatable("screen.guidingwind.title"));
+        PreviewView.forget();
         this.atlas = atlas;
         this.entries = entries;
         this.progress = progress;
@@ -240,6 +238,7 @@ public class CompassScreen extends Screen {
     Mod mod(String ns) {
         return mods.computeIfAbsent(ns, n -> {
             String name = ModList.get().getModContainerById(n).map(c -> c.getModInfo().getDisplayName()).orElse(n);
+            if (n.equals("c")) name = Component.translatable("screen.guidingwind.common").getString(); // the tags mods agree on
             return new Mod(n, name, Arrays.stream(name.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+")).filter(w -> !w.isEmpty()).toList());
         });
     }
@@ -460,6 +459,10 @@ public class CompassScreen extends Screen {
 
     void tooltip(List<Component> lines) {
         if (!menuOpen) tip = lines;
+    }
+
+    int left() {
+        return bx;
     }
 
     boolean menuOpen() {

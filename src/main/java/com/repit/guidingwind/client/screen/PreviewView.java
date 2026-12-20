@@ -17,9 +17,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /** The 3D view of a structure or a biome: its blocks, a lock when it was never visited, a porthole on the sea. */
 public final class PreviewView extends BookPage {
-    private final TargetPage page;
-    /** The line shown, and what is drawn for it: itself, or one by one what a group holds. */
-    private static ListPage.Row row;
+    /** The group shown (one by one, what it holds), null for a single thing; and what is drawn. */
+    private static CompassTarget group;
     private static String previewFor;
     private static List<Long> previewVoxels;
     /** Not visited yet: drawn as a black silhouette with a lock (no spoilers), until paid for. */
@@ -45,37 +44,43 @@ public final class PreviewView extends BookPage {
     private static long memberSince;
     private static final int MEMBER_MS = 5000, MAX_TURNS = 8;
 
-    PreviewView(TargetPage page) {
+    PreviewView(BookPage page) {
         super(page.book, page.chapter);
-        this.page = page;
+    }
+
+    /** The book was opened again: places may have been visited since. */
+    static void forget() {
         SEEN.clear();
-        row = null;
+        clear();
     }
 
-    /** The right page. */
-    @Override
-    void place(int bx, int by) {
-        listX = bx + 170;
-        listY = by + 19;
-        listW = 128;
-        listH = 160;
-    }
-
-    ListPage.Row row() {
-        return row;
-    }
-
-    void show(ListPage.Row r) {
-        if (r == row) return;
-        row = r;
+    private static void clear() {
+        group = null;
+        previewFor = null;
+        previewVoxels = null;
         members = List.of();
         member = turns = 0;
-        if (r == null) return;
-        if (r.target().kind().isTag()) {
-            previewFor = null;
-            previewVoxels = null;
+        askAt = 0;
+    }
+
+    void show(CompassTarget t) {
+        clear();
+        if (t == null) return;
+        if (t.kind().isTag()) {
+            group = t;
             askAt = System.currentTimeMillis() + PAUSE;
-        } else see((r.target().kind().isBiome() ? com.repit.guidingwind.value.BiomePreview.PREFIX : "") + r.target().id());
+        } else see((t.kind().isBiome() ? com.repit.guidingwind.value.BiomePreview.PREFIX : "") + t.id());
+    }
+
+    /** A single thing, by the name the server knows its preview by. */
+    void show(String id) {
+        clear();
+        if (id != null) see(id);
+    }
+
+    /** The server answered that there is nothing to draw. */
+    static boolean nothing() {
+        return previewVoxels != null && previewVoxels.isEmpty();
     }
 
     private static void see(String id) {
@@ -97,8 +102,8 @@ public final class PreviewView extends BookPage {
     }
 
     /** Network: what a group holds. */
-    public static void onMembers(CompassTarget group, List<String> ids) {
-        if (row == null || !group.equals(row.target())) return;
+    public static void onMembers(CompassTarget of, List<String> ids) {
+        if (!of.equals(group)) return;
         members = ids;
         member = 0;
         if (ids.isEmpty()) previewVoxels = List.of();
@@ -117,96 +122,54 @@ public final class PreviewView extends BookPage {
                 ResourceLocation.parse(biome ? id.substring(com.repit.guidingwind.value.BiomePreview.PREFIX.length()) : id)).displayName();
     }
 
-    private static boolean moves() {
-        return com.repit.guidingwind.client.ClientConfig.BOOK_MOTION.get();
+    /** The right page of the book, where the frame is. */
+    @Override
+    void place(int bx, int by) {
+        listX = bx + 170;
+        listW = FRAME_W;
     }
 
     @Override
-    void draw(GuiGraphics g, int mouseX, int mouseY) {
+    void draw(GuiGraphics g, int mouseX, int mouseY) {}
+
+    /** In the frame of the page, between these two lines; a group keeps the last one for its arrows. */
+    void draw(GuiGraphics g, int top, int bottom, int mouseX, int mouseY) {
+        place(book.left(), 0);
         long now = System.currentTimeMillis();
-        if (row != null && askAt != 0 && now >= askAt) {
+        if (askAt != 0 && now >= askAt) {
             askAt = 0;
             if (previewFor != null) PacketDistributor.sendToServer(new StructurePreviewPayload(previewFor, List.of(), false, 0));
-            else PacketDistributor.sendToServer(new GroupMembersPayload(row.target(), List.of()));
+            else PacketDistributor.sendToServer(new GroupMembersPayload(group, List.of()));
         }
         if (previewVoxels != null && memberSince == 0) memberSince = now;
-        if (members.size() > 1 && moves() && turns < MAX_TURNS && memberSince != 0 && now - memberSince > MEMBER_MS && !inList(mouseX, mouseY)) turnTo(member + 1, true);
-
-        int foot = listY + listH - BTN_H; // the buttons' line
-        book.gearButton(g, listX + listW - 16, foot, mouseX, mouseY);
-        if (row == null) { // nothing chosen yet
-            int y = listY + 50;
-            for (String key : new String[]{"screen.guidingwind.preview.choose", "screen.guidingwind.preview.keys"}) {
-                for (var line : font.split(Component.translatable(key), listW - 12)) {
-                    g.drawString(font, line, listX + 6, y, key.endsWith("keys") ? INK_SOFT : INK, false);
-                    y += 11;
-                }
-                y += 6;
-            }
-            return;
-        }
-        // Its name, its mod, and a star to keep it at the top of the list.
-        ListPage.Row r = row;
-        boolean fav = com.repit.guidingwind.client.Favorites.has(r.target()), overStar = !book.menuOpen() && mouseX >= listX + listW - 14 && mouseX < listX + listW + 2 && mouseY >= listY - 3 && mouseY < listY + 13;
-        String title = r.title().getString();
-        g.drawString(font, fit(title, listW - 16), listX, listY + 1, INK, false);
-        if (font.width(title) > listW - 16 && mouseX >= listX && mouseX < listX + listW - 16 && mouseY >= listY - 2 && mouseY < listY + 10) book.tooltip(List.of(r.title()));
-        g.drawString(font, fit(r.subtitle(), listW), listX, listY + 12, INK_SOFT, false);
-        star(g, listX + listW - 11, listY, fav ? 0xFF8A5A00 : overStar ? INK : INK_SOFT);
-        if (fav) g.fill(listX + listW - 9, listY + 3, listX + listW - 4, listY + 6, 0xFFE0B020); // gold when kept
-        Component starLabel = Component.translatable(fav ? "screen.guidingwind.favorites.remove" : "screen.guidingwind.favorites.add");
-        if (overStar) book.tooltip(List.of(starLabel, Component.translatable("screen.guidingwind.favorites.hint").withStyle(net.minecraft.ChatFormatting.GRAY)));
-        book.hits.add(new Hit(listX + listW - 14, listY - 3, listX + listW + 2, listY + 13, () -> page.favorite(r), starLabel.getString()));
-
-        int top = listY + 23, bottom = foot - 4;
-        g.fill(listX, top, listX + listW, bottom, 0x14603C1E);
+        boolean over = mouseX >= listX && mouseX < listX + listW && mouseY >= top && mouseY < bottom;
+        if (members.size() > 1 && moves() && turns < MAX_TURNS && memberSince != 0 && now - memberSince > MEMBER_MS && !over) turnTo(member + 1, true);
         drawStructurePreview(g, top, members.size() > 1 ? bottom - 16 : bottom, mouseX, mouseY);
         if (members.size() > 1) { // which one of the group, and the two arrows
             int y = bottom - 16;
             g.fill(listX, y, listX + listW, y + 1, RULE);
             String count = (member + 1) + "/" + members.size();
-            arrow(g, "\u2039", listX, y, "screen.guidingwind.group.previous", member - 1, mouseX, mouseY);
-            arrow(g, "\u203A", listX + listW - 16, y, "screen.guidingwind.group.next", member + 1, mouseX, mouseY);
-            String n = fit(nameOf(members.get(member)), listW - 40 - font.width(count)) + "  " + count;
-            g.drawString(font, n, listX + (listW - font.width(n)) / 2, y + 5, INK, false);
+            arrow(g, "\u2039", listX + 2, y, "screen.guidingwind.group.previous", member - 1, mouseX, mouseY);
+            arrow(g, "\u203A", listX + listW - 18, y, "screen.guidingwind.group.next", member + 1, mouseX, mouseY);
+            int room = listW - 38 - font.width(count);
+            String n = nameOf(members.get(member)).getString();
+            slide(g, n, listX + 17 + Math.max(0, room - font.width(n)) / 2, y + 3, room, INK, true);
+            g.drawString(font, count, listX + listW - 18 - font.width(count), y + 3, INK_SOFT, false);
         }
-        outline(g, listX, top, listX + listW, bottom, 0xAA603C1E);
-
-        // The way there: its price, with a cross when it is too much.
-        int tier = page.lockedTier(r);
-        boolean can = tier == 0 && canPay(r.cost());
-        String label = tier > 0 ? Component.translatable("screen.guidingwind.tier.short", tier).getString()
-                : Component.translatable("screen.guidingwind.preview.go").getString() + (r.cost() > 0 ? "  " + price(r.cost()).text() : "");
-        int w = listW - 20;
-        if (tier == 0 && r.cost() > 0 && font.width(label) > w - 4) // a long word in some languages: the price is never cut
-            label = Component.translatable("screen.guidingwind.preview.go").getString() + "  " + (can ? "" : CROSS) + r.cost();
-        book.button(g, listX, foot, w, fit(label, w - 4), can ? Style.WAX : Style.LOCKED, mouseX, mouseY, can ? this::go : null);
-        if (!can && !book.menuOpen() && mouseX >= listX && mouseX < listX + w && mouseY >= foot && mouseY < foot + BTN_H)
-            book.tooltip(List.of(Component.translatable(tier > 0 ? "screen.guidingwind.preview.tier" : "screen.guidingwind.preview.poor", tier > 0 ? tier : r.cost())));
     }
 
     private void arrow(GuiGraphics g, String sign, int x, int y, String key, int to, int mouseX, int mouseY) {
         boolean hover = !book.menuOpen() && mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16;
-        g.drawString(font, sign, x + 6, y + 5, hover ? INK_RED : INK, false);
+        g.drawString(font, sign, x + 6, y + 3, hover ? INK_RED : INK, false);
         book.hits.add(new Hit(x, y, x + 16, y + 16, () -> turnTo(to, false), Component.translatable(key).getString()));
     }
 
-    /** Off it goes: the wind, or the guide, leads there. */
-    void go() {
-        if (row == null || page.lockedTier(row) > 0 || !canPay(row.cost())) return;
-        PacketDistributor.sendToServer(new SelectTargetPayload(row.target()));
-        book.onClose();
-    }
-
-    @Override
-    boolean dragged(double mx, double my, double dx, double dy) {
+    void turn(double dx, double dy) {
         previewTurn += dx * 0.02;
         previewPitch = Mth.clamp(previewPitch + dy * 0.01, -0.2, 1.4);
-        return true;
     }
 
-    @Override
-    void scrolled(double mx, double my, double sy) {
+    void zoom(double sy) {
         previewZoom = Mth.clamp(previewZoom * (sy > 0 ? 1.15 : 1 / 1.15), 0.5, 8);
     }
 

@@ -61,9 +61,13 @@ public final class Missions {
      * Server-side route: label, price, and what to do (receives the refund, or null). The price is in
      * XP levels, or in health points (1 = half a heart) when {@code hearts} (Bestiary tracking).
      */
-    record Route(Component label, int cost, Consumer<@Nullable Runnable> run, boolean hearts) {
+    record Route(Component label, int cost, Consumer<@Nullable Runnable> run, boolean hearts, String view) {
         Route(Component label, int cost, Consumer<@Nullable Runnable> run) {
-            this(label, cost, run, false);
+            this(label, cost, run, false, "");
+        }
+
+        Route showing(String view) {
+            return new Route(label, cost, run, hearts, view);
         }
     }
 
@@ -92,7 +96,7 @@ public final class Missions {
         List<OpenCompassPayload.MissionEntry> out = new ArrayList<>();
         for (Mission m : missions) {
             out.add(new OpenCompassPayload.MissionEntry(m.key(), m.title(), m.icon(), m.source(),
-                    m.routes().stream().map(r -> new OpenCompassPayload.RouteEntry(r.label(), r.cost(), r.hearts())).toList(), tierOf(m.key())));
+                    m.routes().stream().map(r -> new OpenCompassPayload.RouteEntry(r.label(), r.cost(), r.hearts(), r.view())).toList(), tierOf(m.key())));
         }
         return out;
     }
@@ -237,13 +241,13 @@ public final class Missions {
                     }
                     player.displayClientMessage(Component.translatable("message.guidingwind.found", name, (int) Math.sqrt(player.distanceToSqr(alive))), true);
                     com.repit.guidingwind.guide.GuideManager.startEntity(player, alive, GuidingWindApi.Source.BESTIARY);
-                }));
+                }).showing("mob:" + BuiltInRegistries.ENTITY_TYPE.getKey(type)));
             }
             mobRoutes(player, level, type, type.getDescription(), routes, GuidingWindApi.Source.BESTIARY);
             // Tracking a mob is paid in health, by the value of what it drops (same for every route);
             // "it lives right here" stays free.
             int hp = com.repit.guidingwind.value.RouteIndex.trackingCost(type);
-            routes.replaceAll(r -> isHereRoute(r) ? r : new Route(r.label(), hp, r.run(), true));
+            routes.replaceAll(r -> isHereRoute(r) ? r : new Route(r.label(), hp, r.run(), true, r.view()));
             SpawnEggItem egg = SpawnEggItem.byId(type);
             ItemStack icon = egg != null ? new ItemStack(egg) : new ItemStack(Items.SPYGLASS);
             out.add(new Mission(BESTIARY + BuiltInRegistries.ENTITY_TYPE.getKey(type), type.getDescription(), icon, source, routes));
@@ -357,7 +361,7 @@ public final class Missions {
             List<Route> routes = new ArrayList<>();
             if (catalog.contains(q.target())) { // reachable from this dimension
                 routes.add(new Route(Component.translatable("screen.guidingwind.route.quest", q.target().displayName()), 0,
-                        refund -> GuidingWindApi.searchAndGuide(player, q.target(), GuidingWindApi.Source.QUEST, q.id(), refund)));
+                        refund -> GuidingWindApi.searchAndGuide(player, q.target(), GuidingWindApi.Source.QUEST, q.id(), refund)).showing(view(q.target())));
             }
             out.add(new Mission("questlog:" + q.id() + ":" + q.target(), q.title(), new ItemStack(Items.WRITABLE_BOOK), source, routes));
         }
@@ -412,14 +416,14 @@ public final class Missions {
         int price = cost == Integer.MAX_VALUE ? 0 : cost;
         return new Route(Component.translatable("screen.guidingwind.route.structure", list), price, refund ->
                 GuidingWindApi.searchAndGuide(player, new StructureSearchJob(level, player.blockPosition(), structures, ServerConfig.STRUCTURE_MAX_RADIUS.get()),
-                        Optional.empty(), list, src, null, refund));
+                        Optional.empty(), list, src, null, refund)).showing(viewOf(CompassTarget.Kind.STRUCTURE, structures));
     }
 
     /** "Toward the nearest biome where it lives": free and instant if the player already stands in one. */
     private static Route biomeRoute(ServerPlayer player, ServerLevel level, List<Holder<Biome>> biomes, Component mobName, GuidingWindApi.Source src) {
         if (biomes.contains(level.getBiome(player.blockPosition()))) {
             return new Route(Component.translatable("screen.guidingwind.route.here", mobName), 0,
-                    refund -> player.displayClientMessage(Component.translatable("message.guidingwind.mission_here", mobName), true));
+                    refund -> player.displayClientMessage(Component.translatable("message.guidingwind.mission_here", mobName), true)).showing(viewOf(CompassTarget.Kind.BIOME, List.of(level.getBiome(player.blockPosition()))));
         }
         int cost = Integer.MAX_VALUE;
         List<Component> names = new ArrayList<>();
@@ -436,7 +440,17 @@ public final class Missions {
         return new Route(label, price, refund ->
                 GuidingWindApi.searchAndGuide(player, new BiomeSearchJob(level, player.blockPosition(), set::contains,
                                 ServerConfig.BIOME_SAMPLE_STEP.get(), ServerConfig.BIOME_MAX_RADIUS.get()),
-                        Optional.empty(), Component.translatable("screen.guidingwind.route.biome_short", mobName), src, null, refund));
+                        Optional.empty(), Component.translatable("screen.guidingwind.route.biome_short", mobName), src, null, refund)).showing(viewOf(CompassTarget.Kind.BIOME, biomes));
+    }
+
+    /** What the book draws for a place, as {@link com.repit.guidingwind.value.StructurePreview} names it; nothing for a group. */
+    private static String view(CompassTarget t) {
+        return t.kind().isTag() ? "" : (t.kind().isBiome() ? com.repit.guidingwind.value.BiomePreview.PREFIX : "") + t.id();
+    }
+
+    /** The first of several places: the one its label names first. */
+    private static <T> String viewOf(CompassTarget.Kind kind, List<Holder<T>> places) {
+        return places.stream().flatMap(h -> h.unwrapKey().stream()).findFirst().map(k -> view(new CompassTarget(kind, k.location()))).orElse("");
     }
 
     /** Back to the nearest bounty board this player used in this dimension: free, the way is known. */

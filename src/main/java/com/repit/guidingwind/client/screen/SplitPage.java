@@ -1,0 +1,381 @@
+package com.repit.guidingwind.client.screen;
+
+import static com.repit.guidingwind.client.screen.Ink.*;
+
+import com.repit.guidingwind.client.screen.CompassScreen.*;
+import com.repit.guidingwind.network.*;
+import com.repit.guidingwind.target.CompassTarget;
+import java.util.*;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.*;
+import net.minecraft.world.item.*;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/**
+ * The book's template: the list on the left page; on the right one what is chosen, its name, a view in a frame, the way there
+ * and the gear. A click or the arrows choose, Enter or a double click leaves.
+ */
+abstract class SplitPage extends ListPage {
+    /** The line chosen in each chapter, kept while the game runs. */
+    private static final Map<String, Row> CHOSEN = new HashMap<>();
+    static final int LINE = 18;
+    /** The right page: its text, the frame of the view, the line of the buttons. */
+    static final int RW = FRAME_W;
+    int rx, ry, top, bottom, foot;
+    Row chosen;
+    private long clickedAt;
+    /** How a creature was turned by hand. */
+    private double turn;
+
+    SplitPage(CompassScreen book, Category chapter) {
+        super(book, chapter);
+    }
+
+    // ---- what each chapter says about a line
+
+    /** It can be shown on the right. */
+    boolean shows(Row r) {
+        return r.kind() != Kind.HEADER && r.kind() != Kind.UNLOCK;
+    }
+
+    /** Another line is chosen. */
+    void changed() {}
+
+    /** The chapter whose drawing lies in the frame. */
+    String figureOf() {
+        return chapter.key();
+    }
+
+    /** Inside the frame. */
+    abstract void drawView(GuiGraphics g, int mouseX, int mouseY);
+
+    /** The small text under the name. */
+    String under() {
+        return chosen.subtitle();
+    }
+
+    /** Why one cannot leave, null if one can. */
+    Component hindrance() {
+        int tier = lockedTier(chosen);
+        return tier > 0 ? Component.translatable("screen.guidingwind.preview.tier", tier) : price() != 0 && !canPay(price()) ? Component.translatable(price() < 0 ? "screen.guidingwind.preview.hurt" : "screen.guidingwind.preview.poor", price()) : null;
+    }
+
+    int price() {
+        return chosen.cost();
+    }
+
+    String goKey() {
+        return "screen.guidingwind.preview.go";
+    }
+
+    /** Leaves for what is chosen; only called when nothing hinders it. */
+    abstract void leave();
+
+    /** The end of a line of the list: its price unless the chapter has better to say. */
+    String note(Row r) {
+        return r.cost() == 0 ? "" : (canPay(r.cost()) ? "" : CROSS) + (r.cost() < 0 ? price(r.cost()).text() : String.valueOf(r.cost()));
+    }
+
+    // ---- the template
+
+    @Override
+    void place(int bx, int by) {
+        listX = bx + 20;
+        listY = by + 50;
+        listW = 126;
+        listH = 132;
+        rx = bx + 170;
+        ry = by + 19;
+        top = ry + 23;
+        bottom = top + FRAME_H;
+        foot = bottom + 4;
+    }
+
+    @Override
+    void opened() {
+        choose(null, false); // the line kept for this chapter comes back with its list
+        cursor = -1;
+    }
+
+    @Override
+    int height(Row r) {
+        return compact(r) ? LINE : super.height(r);
+    }
+
+    boolean compact(Row r) {
+        return r.kind() == Kind.ENTRY || r.kind() == Kind.ACTION;
+    }
+
+    @Override
+    void layout() {
+        super.layout();
+        if (chosen != null) return;
+        Row kept = CHOSEN.get(chapter.key()); // what was looked at last time
+        for (int i = 0; kept != null && chosen == null && i < shown.size(); i++) if (same(kept, shown.get(i))) {
+            choose(shown.get(i), false);
+            cursor = i;
+            if (tops[i] + LINE > scroll + listH) scroll = Mth.clamp(tops[i] - listH / 2.0, 0, maxScroll());
+        }
+    }
+
+    private void choose(Row r, boolean keep) {
+        if (keep) CHOSEN.put(chapter.key(), r);
+        if (r != null && chosen != null && (r == chosen || same(r, chosen))) { chosen = r; return; }
+        chosen = r;
+        turn = 0;
+        changed();
+    }
+
+    @Override
+    Row lit() {
+        return chosen;
+    }
+
+    final boolean inView(double mx, double my) {
+        return mx >= rx && mx < rx + RW && my >= top && my < bottom;
+    }
+
+    @Override
+    void draw(GuiGraphics g, int mouseX, int mouseY) {
+        drawList(g, mouseX, mouseY);
+        book.gearButton(g, rx + RW - 16, foot, mouseX, mouseY);
+        g.fill(rx, top, rx + RW, bottom, 0x12482A12);
+        g.enableScissor(rx, top, rx + RW, bottom);
+        figure(g, figureOf(), rx, top - 5, chosen == null ? 0.95f : 0.6f);
+        g.disableScissor();
+        if (chosen == null) {
+            frame(g, rx, top);
+            if (shown.stream().noneMatch(this::shows)) return; // nothing to choose: the list says what to do
+            text(g, Component.translatable("screen.guidingwind.choose." + chapter.key()), rx, ry + 1, RW, 2, INK);
+            text(g, Component.translatable("screen.guidingwind.preview.keys"), rx, foot - 1, RW - 20, 2, INK_SOFT);
+            return;
+        }
+        drawName(g, mouseX, mouseY);
+        drawView(g, mouseX, mouseY);
+        frame(g, rx, top);
+        Component why = hindrance();
+        int tier = lockedTier(chosen), w = RW - 20;
+        String go = Component.translatable(goKey()).getString(), label = tier > 0 ? Component.translatable("screen.guidingwind.tier.short", tier).getString() : go + (price() == 0 ? "" : "  " + price(price()).text());
+        if (tier == 0 && price() > 0 && font.width(label) > w - 4) label = go + "  " + (why == null ? "" : CROSS) + price(); // the price is never cut
+        book.button(g, rx, foot, w, fit(label, w - 4), why == null ? Style.WAX : Style.LOCKED, mouseX, mouseY, why == null ? this::go : null);
+        if (why != null && over(mouseX, mouseY, rx, foot, w, BTN_H)) book.tooltip(List.of(why));
+    }
+
+    final boolean over(int mouseX, int mouseY, int x, int y, int w, int h) {
+        return !book.menuOpen() && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+    }
+
+    /** Lines of text, at most so many. */
+    final int text(GuiGraphics g, Component c, int x, int y, int w, int most, int color) {
+        var lines = font.split(c, w);
+        for (int i = 0; i < Math.min(most, lines.size()); i++) g.drawString(font, lines.get(i), x, y + i * 10, color, false);
+        return Math.min(most, lines.size()) * 10;
+    }
+
+    /** Room kept at the right of the name. */
+    int nameEnd() {
+        return 0;
+    }
+
+    /** The whole name: on two lines when it needs them, the mod or the kind under it otherwise. */
+    void drawName(GuiGraphics g, int mouseX, int mouseY) {
+        int w = RW - nameEnd();
+        var lines = font.split(chosen.title(), w);
+        g.drawString(font, lines.get(0), rx, ry + 1, INK, false);
+        if (lines.size() == 1) slide(g, under(), rx, ry + 12, RW, INK_SOFT, true);
+        else {
+            StringBuilder rest = new StringBuilder();
+            for (var l : lines.subList(1, lines.size())) rest.append(rest.isEmpty() ? "" : " ").append(toText(l).trim());
+            slide(g, rest.toString(), rx, ry + 12, RW, INK, true);
+        }
+        if ((lines.size() > 1 || font.width(under()) > RW) && over(mouseX, mouseY, rx, ry, w, 22)) book.tooltip(List.of(chosen.title(), Component.literal(under()).withStyle(net.minecraft.ChatFormatting.GRAY)));
+    }
+
+    /** One line: icon, name, and its price. The line shown on the right has a mark of wax. */
+    @Override
+    void drawEntry(GuiGraphics g, Row r, int ry, boolean hover) {
+        mark(g, r, ry);
+        if (!compact(r)) { super.drawEntry(g, r, ry, hover); return; }
+        int tier = lockedTier(r);
+        if (hover && r != chosen) g.fill(listX, ry, listX + listW, ry + LINE - 1, 0x1C603C1E);
+        g.renderItem(r.icon(), listX + 1, ry);
+        int end = listX + listW - 1;
+        if (tier > 0) { // not yet in the book: its tier, after a little padlock
+            String n = String.valueOf(tier);
+            end -= font.width(n);
+            g.drawString(font, n, end, ry + 5, INK_SOFT, false);
+            end -= 8;
+            outline(g, end + 1, ry + 5, end + 5, ry + 9, INK_SOFT);
+            g.fill(end, ry + 8, end + 6, ry + 12, INK_SOFT);
+        } else {
+            String n = note(r);
+            end -= font.width(n);
+            g.drawString(font, n, end, ry + 5, r.cost() == 0 ? INK_SOFT : canPay(r.cost()) ? r.cost() < 0 ? INK_HEART : INK_GREEN : INK_RED, false);
+        }
+        if (r.target() != null && com.repit.guidingwind.client.Favorites.has(r.target())) {
+            g.pose().pushPose();
+            g.pose().translate(0, 0, 200); // above the item icon
+            g.drawString(font, "\u2605", listX + 11, ry + 9, 0xFFE0B020, true);
+            g.pose().popPose();
+        }
+        int room = end - listX - 24;
+        slide(g, r.title().getString(), listX + 20, ry + 5, room, tier > 0 ? INK_SOFT : INK, hover || r == chosen);
+        if (hover && font.width(r.title()) > room) book.tooltip(List.of(r.title()));
+        rule(g, listX + 4, ry + LINE - 1, listW - 8);
+    }
+
+    @Override
+    void drawRoute(GuiGraphics g, Row r, int ry, boolean hover) {
+        mark(g, r, ry);
+        super.drawRoute(g, r, ry, hover);
+    }
+
+    private void mark(GuiGraphics g, Row r, int ry) {
+        if (r != chosen) return;
+        if (cursor < 0 || cursor >= shown.size() || shown.get(cursor) != r) g.fill(listX, ry, listX + listW, ry + height(r) - 1, 0x3A603C1E);
+        g.fill(listX - 3, ry, listX - 1, ry + height(r) - 1, WAX);
+    }
+
+    @Override
+    void move(int by) {
+        super.move(by);
+        if (cursor >= 0 && shows(shown.get(cursor))) choose(shown.get(cursor), true);
+    }
+
+    final void go() {
+        if (chosen == null || hindrance() != null) return;
+        leave();
+        book.onClose();
+    }
+
+    /** Enter: the first line found is chosen, then one goes there; a heading folds. */
+    @Override
+    boolean key(int key) {
+        if (key != org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER && key != org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER) return super.key(key);
+        Row r = cursor >= 0 && cursor < shown.size() ? shown.get(cursor) : null;
+        if (r != null && r == chosen && r.kind() != Kind.MISSION) go();
+        else if (r != null) choose(r);
+        else for (int i = 0; i < shown.size(); i++) if (shows(shown.get(i))) {
+            cursor = i;
+            choose(shown.get(i), true);
+            book.speak(narrate(shown.get(i)));
+            break;
+        }
+        return true;
+    }
+
+    /** A click shows it on the right; a double click goes there. */
+    @Override
+    void choose(Row r) {
+        if (!shows(r)) { super.choose(r); return; }
+        long now = System.currentTimeMillis();
+        boolean twice = r == chosen && now - clickedAt < 300;
+        clickedAt = now;
+        choose(r, true);
+        if (twice) go();
+    }
+
+    /** Chosen from the view (a mark on the map). */
+    final void pick(int i) {
+        cursor = i;
+        double at = tops[i];
+        if (at < scroll || at + LINE > scroll + listH) scroll = Mth.clamp(at - listH / 2.0, 0, maxScroll());
+        choose(shown.get(i));
+    }
+
+    @Override
+    boolean dragged(double mx, double my, double dx, double dy) {
+        if (super.dragged(mx, my, dx, dy)) return true;
+        if (!inView(mx, my)) return false;
+        dragView(dx, dy);
+        return true;
+    }
+
+    void dragView(double dx, double dy) {
+        turn += dx * 0.02;
+    }
+
+    @Override
+    void scrolled(double mx, double my, double sy) {
+        if (inView(mx, my)) zoomView(sy);
+        else super.scrolled(mx, my, sy);
+    }
+
+    void zoomView(double sy) {}
+
+    // ---- things several chapters draw
+
+    private final Map<String, net.minecraft.world.entity.LivingEntity> models = new HashMap<>();
+
+    /** A copy of the creature, for the view only; none if it cannot be built or is not alive. */
+    private net.minecraft.world.entity.LivingEntity model(String id) {
+        if (models.containsKey(id)) return models.get(id);
+        net.minecraft.world.entity.LivingEntity e = null;
+        try {
+            var type = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.tryParse(id)).orElse(null);
+            if (type != null && minecraft.level != null && type.create(minecraft.level) instanceof net.minecraft.world.entity.LivingEntity le) e = le;
+        } catch (RuntimeException ignored) {
+        }
+        models.put(id, e);
+        return e;
+    }
+
+    /** A creature turning on a plinth, down to {@code base}; its icon if it has no model. */
+    final void drawMob(GuiGraphics g, String id, ItemStack icon, int base) {
+        int cx = rx + RW / 2, room = base - top - 10;
+        g.fill(cx - 26, base, cx + 26, base + 3, 0x66603C1E); // plinth
+        g.fill(cx - 22, base - 1, cx + 22, base, 0xAA603C1E);
+        var e = model(id);
+        if (e == null) { drawIcon(g, icon, cx, base - 26); return; }
+        float scale = Math.min(40, Math.min(room / Math.max(0.4f, e.getBbHeight()), 84 / Math.max(0.4f, e.getBbWidth() * 1.3f)));
+        float angle = (float) ((moves() ? System.currentTimeMillis() % 12000L / 12000.0 * Math.PI * 2 : 2.6) + turn);
+        var rot = new org.joml.Quaternionf().rotateZ((float) Math.PI).rotateX(-0.25f).rotateY(angle);
+        g.enableScissor(rx + 1, top + 1, rx + RW - 1, base + 4);
+        net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventory(g, cx, base, scale, new org.joml.Vector3f(0, 0, 0), rot, null, e);
+        g.disableScissor();
+    }
+
+    /** An item, twice its size. */
+    final void drawIcon(GuiGraphics g, ItemStack icon, int cx, int cy) {
+        g.pose().pushPose();
+        g.pose().translate(cx - 16, cy - 16, 0);
+        g.pose().scale(2, 2, 2);
+        g.renderItem(icon, 0, 0);
+        g.pose().popPose();
+    }
+
+    /** Where a known place is from here: north at the top, a red needle toward it, a small one where the player looks. */
+    final void drawBearing(GuiGraphics g, BlockPos to) {
+        var p = minecraft.player;
+        if (p == null) return;
+        int cx = rx + RW / 2, cy = top + 59;
+        double a = Math.atan2(to.getX() + 0.5 - p.getX(), p.getZ() - to.getZ() - 0.5), look = Math.toRadians(p.getYRot() + 180);
+        for (int i = 8; i <= 42; i++) for (int w = -1; w <= 1; w++) if (Math.abs(w) * 12 <= 42 - i) // the needle, thinner at its tip
+            dot(g, cx + Math.sin(a) * i + Math.cos(a) * w, cy - Math.cos(a) * i + Math.sin(a) * w, INK_RED);
+        for (int i = 46; i <= 53; i++) dot(g, cx + Math.sin(look) * i, cy - Math.cos(look) * i, INK);
+        g.fill(cx - 2, cy - 2, cx + 3, cy + 3, INK);
+        String n = Component.translatable("screen.guidingwind.north").getString();
+        g.drawString(font, n, cx - font.width(n) / 2, top + 5, INK_RED, false);
+    }
+
+    private static void dot(GuiGraphics g, double x, double y, int color) {
+        int ix = (int) Math.round(x), iy = (int) Math.round(y);
+        g.fill(ix, iy, ix + 1, iy + 1, color);
+    }
+
+    final int blocksTo(BlockPos to) {
+        var p = minecraft.player;
+        return p == null ? 0 : (int) Math.hypot(to.getX() + 0.5 - p.getX(), to.getZ() + 0.5 - p.getZ());
+    }
+
+    /** "146 blocks, north-east". */
+    final String wayTo(BlockPos to) {
+        var p = minecraft.player;
+        int d = p == null ? 0 : Math.floorMod((int) Math.round(Math.atan2(to.getX() + 0.5 - p.getX(), p.getZ() - to.getZ() - 0.5) / (Math.PI / 4)), 8);
+        return Component.translatable("screen.guidingwind.way", blocksTo(to), Component.translatable("screen.guidingwind.way." + d)).getString();
+    }
+}

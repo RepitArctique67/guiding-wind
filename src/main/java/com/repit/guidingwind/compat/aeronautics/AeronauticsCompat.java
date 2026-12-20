@@ -230,6 +230,43 @@ public final class AeronauticsCompat {
         return out;
     }
 
+    private static final Map<UUID, Long> PLANNED = new HashMap<>();
+
+    /** The blocks of a remembered aircraft, for the book; empty if it is not loaded (or asked again at once). */
+    public static java.util.List<Long> plan(ServerPlayer player, String mark) {
+        if (!enabled()) return java.util.List.of();
+        Long last = PLANNED.put(player.getUUID(), player.serverLevel().getGameTime());
+        if (last != null && last == player.serverLevel().getGameTime()) return java.util.List.of();
+        try {
+            CompoundTag t = aircraft(player).getCompound(Integer.parseInt(mark.substring(AIRCRAFT_MARK.length() + 1)));
+            ResourceLocation dim = ResourceLocation.tryParse(t.getString("dim"));
+            ServerLevel level = dim == null ? null : player.server.getLevel(ResourceKey.create(Registries.DIMENSION, dim));
+            BlockPos table = NbtUtils.readBlockPos(t, "table").orElse(null);
+            return level == null || table == null || !level.isLoaded(table) || !isTable(level.getBlockEntity(table)) ? java.util.List.of() : blocksAround(level, table);
+        } catch (RuntimeException e) {
+            return java.util.List.of();
+        }
+    }
+
+    private static final int PLAN_BLOCKS = 6000, PLAN_REACH = 60;
+
+    /** Every block that holds to this one, packed as the previews are (an aircraft flies alone: nothing else touches it). */
+    public static java.util.List<Long> blocksAround(Level level, BlockPos from) {
+        java.util.ArrayDeque<BlockPos> next = new java.util.ArrayDeque<>(java.util.List.of(from));
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>(next);
+        java.util.List<Long> out = new java.util.ArrayList<>();
+        while (!next.isEmpty() && out.size() < PLAN_BLOCKS) {
+            BlockPos p = next.poll();
+            var state = level.getBlockState(p);
+            if (state.isAir()) continue;
+            BlockPos d = p.subtract(from).offset(PLAN_REACH, PLAN_REACH, PLAN_REACH);
+            out.add(d.getX() | (long) d.getY() << 8 | (long) d.getZ() << 16 | (long) net.minecraft.world.level.block.Block.getId(state) << 24);
+            for (BlockPos n : BlockPos.betweenClosed(p.offset(-1, -1, -1), p.offset(1, 1, 1)))
+                if (Math.max(Math.abs(n.getX() - from.getX()), Math.max(Math.abs(n.getY() - from.getY()), Math.abs(n.getZ() - from.getZ()))) < PLAN_REACH && level.isLoaded(n) && seen.add(n.immutable())) next.add(n.immutable());
+        }
+        return out;
+    }
+
     /**
      * The book's Aircraft page: the wind takes the player to that aircraft and follows it; the compasses (in the
      * inventory and in a Navigation Table) point to it too, live, so a table steers toward another aircraft in flight.

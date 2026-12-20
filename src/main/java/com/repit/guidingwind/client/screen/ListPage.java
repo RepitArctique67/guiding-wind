@@ -21,7 +21,7 @@ abstract class ListPage extends BookPage {
         super(book, chapter);
     }
 
-    enum Kind { HEADER, ENTRY, ACTION, MISSION, ROUTE, UNLOCK, PROFILE }
+    enum Kind { HEADER, ENTRY, ACTION, MISSION, ROUTE, UNLOCK }
 
     /** The row reached with the arrows or the mouse, -1: none. */
     int cursor = -1;
@@ -29,7 +29,7 @@ abstract class ListPage extends BookPage {
     record Row(Kind kind, CompassTarget target, int cost, Component title, String subtitle, ItemStack icon,
                        String haystack, Runnable action, String ns, String missionKey, int route) {
         int height() {
-            return kind == Kind.HEADER ? HEAD_H : kind == Kind.PROFILE ? BestiaryPage.PROFILE_H : kind == Kind.UNLOCK ? UNLOCK_H : ROW_H;
+            return kind == Kind.HEADER ? HEAD_H : kind == Kind.UNLOCK ? UNLOCK_H : ROW_H;
         }
     }
 
@@ -60,7 +60,6 @@ abstract class ListPage extends BookPage {
             switch (r.kind) {
                 case HEADER -> drawHeader(g, r, ry, hover);
                 case ROUTE -> drawRoute(g, r, ry, hover);
-                case PROFILE -> drawProfile(g, r, ry, mouseX, mouseY);
                 case UNLOCK -> drawUnlock(g, r, ry, mouseX, mouseY);
                 default -> drawEntry(g, r, ry, hover);
             }
@@ -95,8 +94,11 @@ abstract class ListPage extends BookPage {
                 : r.cost > 0 ? price(r.cost).text() : "";
         String fold = r.kind == Kind.MISSION && lockedTier == 0 ? (r.route == 1 ? "▸ " : "▾ ") : "";
         int titleW = listW - 22 - font.width(fold) - (price.isEmpty() ? 0 : font.width(price) + 4);
-        g.drawString(font, fold + fit(r.title, titleW), listX + 20, ry + 3, lockedTier > 0 ? INK_SOFT : INK, false);
-        g.drawString(font, fit(r.subtitle, listW - 22), listX + 20, ry + 13, INK_SOFT, false);
+        boolean on = hover || r == lit();
+        g.drawString(font, fold, listX + 20, ry + 3, lockedTier > 0 ? INK_SOFT : INK, false);
+        slide(g, r.title.getString(), listX + 20 + font.width(fold), ry + 3, titleW, lockedTier > 0 ? INK_SOFT : INK, on);
+        slide(g, r.subtitle, listX + 20, ry + 13, listW - 22, INK_SOFT, on);
+        if (hover && (font.width(r.title) > titleW || font.width(r.subtitle) > listW - 22)) book.tooltip(List.of(r.title, Component.literal(r.subtitle)));
         if (!price.isEmpty()) g.drawString(font, price, listX + listW - font.width(price), ry + 3,
                 lockedTier > 0 ? INK_SOFT : canPay(r.cost) ? INK_GREEN : INK_RED, false);
         if (lockedTier > 0) g.fill(listX, ry, listX + listW, ry + ROW_H - 1, 0x33E9D9B5); // faded ink: not yet in the grimoire
@@ -140,7 +142,8 @@ abstract class ListPage extends BookPage {
         String mark = r.route == 1 ? "▸" : "▾";
         g.drawString(font, mark, listX, ry + 4, INK_RED, false);
         int nameW = listW - 14 - font.width(r.subtitle) - 6;
-        g.drawString(font, fit(r.title, nameW), listX + 9, ry + 4, hover ? INK_RED : INK, false);
+        slide(g, r.title.getString(), listX + 9, ry + 4, nameW, hover ? INK_RED : INK, hover);
+        if (hover && font.width(r.title) > nameW) book.tooltip(List.of(r.title));
         g.drawString(font, r.subtitle, listX + listW - font.width(r.subtitle), ry + 4, INK_SOFT, false);
         g.fill(listX, ry + HEAD_H - 2, listX + listW, ry + HEAD_H - 1, 0x99603C1E);
     }
@@ -155,13 +158,19 @@ abstract class ListPage extends BookPage {
         int textW = listW - 22 - font.width(price) - 4;
         List<FormattedCharSequence> lines = font.split(r.title, textW);
         if (!lines.isEmpty()) g.drawString(font, lines.get(0), x + 10, ry + 3, INK, false);
-        if (lines.size() > 1) {
-            String second = net.minecraft.util.StringUtil.stripColor(toText(lines.get(1)));
-            if (lines.size() > 2) second = font.plainSubstrByWidth(second, textW - font.width("…")) + "…";
-            g.drawString(font, second, x + 10, ry + 13, INK, false);
+        if (lines.size() > 1) { // the rest on the second line
+            StringBuilder rest = new StringBuilder();
+            for (var l : lines.subList(1, lines.size())) rest.append(rest.isEmpty() ? "" : " ").append(net.minecraft.util.StringUtil.stripColor(toText(l)).trim());
+            slide(g, rest.toString(), x + 10, ry + 13, textW, INK, hover || r == lit());
+            if (hover && lines.size() > 2) book.tooltip(List.of(r.title));
         }
         g.drawString(font, price, listX + listW - font.width(price), ry + 3, pr.color(), false);
         rule(g, x + 4, ry + ROW_H - 1, listW - 14);
+    }
+
+    /** The line the keyboard is on, or the one shown on the right. */
+    Row lit() {
+        return cursor >= 0 && cursor < shown.size() ? shown.get(cursor) : null;
     }
 
     Row rowAt(double my) {
@@ -209,7 +218,7 @@ abstract class ListPage extends BookPage {
             i += way;
             if (i < 0 || i >= shown.size()) break;
             Kind k = shown.get(i).kind();
-            if (k == Kind.UNLOCK || k == Kind.PROFILE) continue;
+            if (k == Kind.UNLOCK) continue;
             last = i;
             left--;
         }
@@ -268,9 +277,6 @@ abstract class ListPage extends BookPage {
         drawAbout(g, mouseX, mouseY);
         drawList(g, mouseX, mouseY);
     }
-
-    /** A creature's profile (Bestiary). */
-    void drawProfile(GuiGraphics g, Row r, int ry, int mouseX, int mouseY) {}
 
     /** The text of an empty list. */
     String emptyKey() {

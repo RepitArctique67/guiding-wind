@@ -15,25 +15,43 @@ import net.minecraft.world.item.*;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-/** Divination: who the souls carried can sense. */
-final class DivinationPage extends ListPage {
+/** Divination: who the souls carried can sense. Their place stays unknown until one leaves. */
+final class DivinationPage extends SplitPage {
     DivinationPage(CompassScreen book, Category chapter) {
         super(book, chapter);
     }
 
     @Override
     void build(String q, List<String> modTokens) {
-        if (book.divination.soul() > 0) for (var t : book.divination.targets()) {
+        if (book.divination.soul() <= 0) return;
+        for (var t : book.divination.targets()) {
             if (!q.isEmpty() && !t.name().toLowerCase(Locale.ROOT).contains(q)) continue;
-            var uuid = t.uuid();
-            shown.add(new Row(Kind.ACTION, null, 0, Component.literal(t.name()),
-                    Component.translatable("screen.guidingwind.divination.row", book.divination.soul(), book.divination.radius()).getString(),
-                    new ItemStack(Items.SOUL_LANTERN), "", () -> PacketDistributor.sendToServer(new com.repit.guidingwind.network.DivinePayload(uuid)), "", null, -1));
+            shown.add(new Row(Kind.ACTION, null, 0, Component.literal(t.name()), Component.translatable("screen.guidingwind.divination.soul", book.divination.soul()).getString(),
+                    new ItemStack(Items.SOUL_LANTERN), "", null, "", t.uuid().toString(), -1));
         }
+    }
+
+    /** Their face inside the circle that the offering buys. */
+    @Override
+    void drawView(GuiGraphics g, int mouseX, int mouseY) {
+        int cx = rx + RW / 2, cy = top + 59;
+        var info = minecraft.getConnection() == null ? null : minecraft.getConnection().getPlayerInfo(UUID.fromString(chosen.missionKey()));
+        if (info == null) drawIcon(g, chosen.icon(), cx, cy);
+        else {
+            g.fill(cx - 17, cy - 17, cx + 17, cy + 17, INK);
+            net.minecraft.client.gui.components.PlayerFaceRenderer.draw(g, info.getSkin(), cx - 16, cy - 16, 32);
+        }
+        Component circle = Component.translatable("screen.guidingwind.divination.circle", book.divination.radius());
+        g.drawString(font, fit(circle, RW - 10), cx - Math.min(RW - 10, font.width(circle)) / 2, bottom - 13, INK, false);
+    }
+
+    @Override
+    void leave() {
+        PacketDistributor.sendToServer(new com.repit.guidingwind.network.DivinePayload(UUID.fromString(chosen.missionKey())));
     }
 
     @Override
     String emptyKey() {
-        return book.divination.soul() <= 0 ? "screen.guidingwind.divination.nosoul" : "screen.guidingwind.divination.nobody";
+        return book.divination.soul() <= 0 ? "screen.guidingwind.divination.nosoul" : book.divination.targets().isEmpty() ? "screen.guidingwind.divination.nobody" : "screen.guidingwind.empty";
     }
 }

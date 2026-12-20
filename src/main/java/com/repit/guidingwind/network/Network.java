@@ -96,6 +96,10 @@ public final class Network {
         });
         r.playBidirectional(StructurePreviewPayload.TYPE, StructurePreviewPayload.STREAM_CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer player) { // request from a client: answer with the voxels
+                if (p.structure().startsWith(com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.AIRCRAFT_MARK)) { // it changes as it is built: never kept
+                    net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, new StructurePreviewPayload(p.structure(), com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.plan(player, p.structure()), false, 0));
+                    return;
+                }
                 com.repit.guidingwind.value.StructurePreview.request(player.server, p.structure(), player.getUUID(), v -> { // built off the server thread
                     if (!player.hasDisconnected()) net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, new StructurePreviewPayload(p.structure(), v,
                             com.repit.guidingwind.guide.StructureVisits.locked(player, p.structure()), com.repit.guidingwind.guide.StructureVisits.revealCost()));

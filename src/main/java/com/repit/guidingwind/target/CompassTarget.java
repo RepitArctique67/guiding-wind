@@ -42,14 +42,27 @@ public record CompassTarget(Kind kind, ResourceLocation id) {
             ResourceLocation.STREAM_CODEC, CompassTarget::id,
             CompassTarget::new);
 
-    /** Human-readable name: translation key when it exists, else a prettified path. */
+    /**
+     * Human-readable name: its translation when there is one, else its id made readable. A group (a tag) follows the usual key,
+     * "tag.worldgen.biome.<namespace>.<path>", which any mod or resource pack can translate.
+     */
     public Component displayName() {
-        String key = switch (kind) {
-            case BIOME -> "biome." + id.getNamespace() + "." + id.getPath();
-            default -> "structure." + id.getNamespace() + "." + id.getPath().replace('/', '.');
-        };
-        Component name = Component.translatableWithFallback(key, pretty(id.getPath()));
-        return kind.isTag() ? Component.literal("#").append(name) : name;
+        String path = id.getPath().replace('/', '.');
+        if (!kind.isTag()) return Component.translatableWithFallback((kind == Kind.BIOME ? "biome." : "structure.") + id.getNamespace() + "." + path, pretty(id.getPath()));
+        String key = "tag.worldgen." + (kind.isBiome() ? "biome." : "structure.") + id.getNamespace() + "." + path;
+        if (kind.isBiome() && id.getPath().startsWith("has_structure/") && !net.minecraft.locale.Language.getInstance().has(key))
+            return Component.translatable("guidingwind.tag.has_structure", new CompassTarget(Kind.STRUCTURE, id.withPath(id.getPath().substring(14))).displayName());
+        return Component.translatableWithFallback(key, clean(id.getPath()));
+    }
+
+    /** "is_cold/overworld" becomes "Cold: Overworld", "has_big_trees" becomes "Big Trees". */
+    public static String clean(String path) {
+        StringBuilder sb = new StringBuilder();
+        for (String part : path.split("/")) {
+            String p = pretty(part.replaceFirst("^(is|has|are|in|on)_(?=.)", ""));
+            if (!p.isEmpty()) sb.append(sb.isEmpty() ? "" : ": ").append(p);
+        }
+        return sb.isEmpty() ? pretty(path) : sb.toString();
     }
 
     public static String pretty(String path) {
