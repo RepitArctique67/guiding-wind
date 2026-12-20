@@ -1,0 +1,58 @@
+---
+title: Guides and capture
+hide_meta: true
+---
+
+## The Guides tab
+
+The last bookmark of the book chooses who shows you the way, like picking a character. A switch at the top shows two boards of posters pinned on cork:
+
+- **Winds**: the wind of the mod, fireflies, bubbles, embers, mist and the winds you made in the workshop. **Automatic** picks the right one for each place.
+- **Creatures**: your guides. Each poster shows the creature as it looked when you got it.
+
+Click a poster to open it on the right page: the guide turning slowly, its **name**, its **price** (not used yet), what it **holds** and its **story**. All of them can be written on.
+
+- **All** makes it your guide everywhere it may lead.
+- **Where** opens the four places (outside, under a roof, under water, the Nether) so you can choose them one by one. A wind that Automatic already uses somewhere shows that place pressed.
+- The **gear** opens how the guide moves: swimming, walking on water or lava, gliding, how close and how far ahead it goes, its pace, its size and its light, and **where it may lead**.
+- The **bin** deletes a guide or a wind you made, after a second click.
+- The **star** (or a right-click on a poster) keeps it first on its board. Drop a poster on another to swap them; starred posters stay first and swap among themselves.
+
+## Your first guides
+
+Every new player gets four guides to begin with, one for each kind of place:
+
+| Guide | Creature | Leads |
+|---|---|---|
+| Rusty | Fox | Outside |
+| Glimmer | Allay, glowing | Under a roof |
+| Brine | Dolphin, swimming | Under water |
+| Ember | Strider, on lava | In the Nether |
+
+They are on the board but not chosen: the wind stays your guide until you pick one.
+
+## Capturing creatures
+
+Craft a **Wind Lasso** (a lead, a wind charge and a glass bottle). Use it on a creature with 10 % of its health or less: it is taken away in a whirl of wind and you get a note, **Captured Rusty** or the name of its kind. The lasso is used up.
+
+Bosses, players, someone else's pet and creatures the server forbids can never be captured.
+
+The note keeps the creature's look (its colour, its variant, its name). Hover it to see the creature. Give it, trade it, or use it: its poster appears on your board and the note is gone.
+
+## Packaging a guide
+
+Hold a poster on the board, then drop it on the bar at the bottom: it is packaged into a note in your inventory, with its name, story, settings and held item. Using the note puts the poster back exactly as it was. Holding an item from your inventory gives it to the guide; the item it held before comes back to you.
+
+## Survival and creative
+
+In **survival**, a creature can lead you only once it is on your board (captured, given, or one of the first four). Guides of resource packs work unless the server locks them. In **creative**, every creature and model can be chosen, and the **+** poster makes a new guide or a new wind.
+
+## Swimming
+
+When you dive, a swimming guide dives with you: it goes down to your depth, stays in the water, keeps leading you around obstacles and comes back up when you do. Dolphins, squids and fish lean the way they swim.
+
+## For modpack makers
+
+- Server settings `guides.freeGuides`, `guides.lockedGuides`, `guides.capture`, `guides.captureHealth`, `guides.captureBlacklist`, `guides.guideTweaksInSurvival`: see [Configuration](configuration).
+- `/guidingwind guides give|take|list <players> <guide>` gives or takes a guide.
+- A pack guide can say where it may lead with `"places": ["water"]` and tell its story with `"lore"` in its `guide` block.

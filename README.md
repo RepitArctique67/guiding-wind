@@ -19,13 +19,16 @@ Minecraft 1.21.1 · NeoForge · Client and server
   - **Structures, biomes and groups.** Every structure and biome of the game and of all your mods is detected automatically and priced in XP levels.
   - **3D previews.** Each structure is shown in real blocks, turning in the book. A structure you have never visited stays a locked black silhouette until you set foot in it, or until you pay emeralds to reveal it.
   - **Biome previews.** Each biome is shown as a floating island grown by its own generation; caves as an open rock bubble, seas as a slice seen through a porthole, with their fish.
+  - **Guides.** Pick who shows the way, like a character: a wind, or a creature on a poster with its own name, story and held item. Capture creatures with the Wind Lasso, keep each guide to some places, trade them as items. Four guides to begin with: a fox, a glowing allay, a dolphin and a strider.
+  - **Dimensions.** Every dimension of every mod, hidden until you visit it, each page in its own colours.
   - **Bestiary** (with Field Guide). Track any creature you have scanned, by glowing footprints.
   - **Missions** (with Bountiful or QuestLog). Bounties and quests, with routes worked out for you.
   - **Atlas** (with Antique Atlas). Your hand-drawn map inside the book, your landmarks one click away.
   - **Caves.** A 3D ink map of the cave around you, and a way out.
   - **Divination, soul lanterns and astronomy.** Darker arts for finding players and treasure. (Still in progress)
   - **Aircraft** (with Create: Aeronautics). Put the compass in a Navigation Table: the table steers toward any destination of the book, even another aircraft in flight.
-- **Tiers and upgrades.** Chapters unlock with emeralds, and the compass gains Nether, Bestiary, Cave and Star upgrades.
+- **Bookmarks.** Chapters are leather bookmarks to find or craft and slip into the book. Slide them to any edge of the book.
+- **Creature guides that swim.** A guide dives with you under water and comes back up when you do.
 - **Automatic compatibility.** Nothing is hard-coded per mod. Modded structures, biomes and creatures work out of the box.
 
 ## Dependencies

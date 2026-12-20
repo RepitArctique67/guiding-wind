@@ -8,7 +8,7 @@ Everything can be changed in game: **Mods > Guiding Wind > Config**. You can als
 | File | Contents |
 |---|---|
 | `config/guidingwind-common.toml` | Turns each feature on or off: Nether guidance, Bestiary, caves, missions, gusts, soul lantern, divination, astronomy, the Atlas and Aeronautics integrations, and whether upgrades are required |
-| `serverconfig/guidingwind-server.toml` (per world) | Search radius and blacklist, XP prices and automatic pricing, tiers and their emerald costs, preview locking and reveal cost, soul lantern |
+| `serverconfig/guidingwind-server.toml` (per world) | Search radius and blacklist, XP prices and automatic pricing, preview locking and reveal cost, guides and capture, soul lantern |
 | `config/guidingwind-client.toml` | Look and density of the wind, sounds |
 
 The defaults are made for normal survival play.
@@ -22,8 +22,13 @@ The defaults are made for normal survival play.
 | `guide.gustXpCost` | 16 | XP points per gust (0 = free) |
 | `economy.costMultiplier` | 1.0 | Multiplies every structure price |
 | `economy.costOverrides` | empty | Fixed prices, for example `minecraft:end_city=40` |
-| `tiers.enabled` | true | Splits chapters into three tiers |
-| `tiers.mode` | EMERALDS | `EMERALDS`, `QUESTS` or `BOTH` |
+| `search.dimensionBlacklist` | empty | Dimensions hidden from the Dimensions page |
+| `guides.freeGuides` | empty | Creatures anyone may choose in survival, besides their own guides |
+| `guides.lockedGuides` | empty | Resource-pack guides players must earn first |
+| `guides.capture` | true | The Wind Lasso can capture creatures |
+| `guides.captureHealth` | 0.10 | Part of its health a creature must be down to |
+| `guides.captureBlacklist` | empty | Creatures never captured (bosses never are) |
+| `guides.guideTweaksInSurvival` | true | *Who shows the way* opens in survival |
 | `previews.lockPreviews` | true | Locks previews of structures not visited yet |
 | `previews.revealEmeralds` | 10 | Emeralds to reveal a locked preview |
 
@@ -40,7 +45,6 @@ In `config/guidingwind-client.toml`, each player can change these for themselves
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `windStyle` | AUTO | `AUTO` = fireflies underground and wind outdoors, `WIND` = always wind, `FIREFLY` = always fireflies |
 | `density` | 1.0 | More or fewer wind streaks (0.1 to 3) |
 | `opacity` | 0.8 | How visible a wind streak is at most |
 | `maxStreaks` | 60 | Cap on wind streaks shown at once (performance) |
@@ -48,6 +52,9 @@ In `config/guidingwind-client.toml`, each player can change these for themselves
 | `gustSound` | true | Sound of the gust |
 | `fireflyLight` | true | Fireflies light up the cave around them |
 | `useWindySprites` | true | With the Windy mod, the wind is drawn in Windy's style |
+| `bookTabs` | empty | Order and edge of the bookmarks, as you moved them |
+| `guidePlaces` | empty | The guide chosen for each kind of place |
+| `guideFavourites`, `guideOrder` | empty | Starred posters and their order on the Guides boards |
 
 ## Commands
 
@@ -60,3 +67,6 @@ All commands need operator permission (level 2).
 | `/guidingwind guide <players> pos <x y z>` | Guides players to a position |
 | `/guidingwind stop <players>` | Stops the guidance |
 | `/guidingwind prices [filter]` | Lists the computed structure prices |
+| `/guidingwind guides give <players> <guide>` | Gives a guide (a creature id, or a pack guide) |
+| `/guidingwind guides take <players> <guide>` | Takes it back |
+| `/guidingwind guides list <players>` | Lists their guides |
