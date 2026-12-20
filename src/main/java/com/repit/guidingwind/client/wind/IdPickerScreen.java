@@ -70,7 +70,7 @@ public class IdPickerScreen extends Screen {
         search.setValue(had);
         search.setResponder(s -> filter());
         setInitialFocus(search);
-        addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose()).bounds(width - 70, 24, 60, 18).build());
+        addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose()).bounds(width - 70, 24, 60, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         filter();
     }
 
@@ -129,5 +129,10 @@ public class IdPickerScreen extends Screen {
     @Override
     public void onClose() {
         minecraft.setScreen(parent);
+    }
+
+    @Override
+    public void renderBackground(net.minecraft.client.gui.GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        com.repit.guidingwind.client.screen.Leather.panel(g, 0, 0, width, height);
     }
 }

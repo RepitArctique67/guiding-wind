@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -44,8 +43,8 @@ public class WindWorkshopScreen extends Screen {
     protected void init() {
         d = WindPacks.of(style());
         int x = 10, w = 120, x2 = x + w + 6, y0 = 28, y = y0 + 24, row = 20;
-        addRenderableWidget(Button.builder(Component.literal("<"), b -> pick(-1)).bounds(x, y0, 20, 18).build());
-        addRenderableWidget(Button.builder(Component.literal(">"), b -> pick(1)).bounds(x2 + w - 20, y0, 20, 18).build());
+        addRenderableWidget(Button.builder(Component.literal("<"), b -> pick(-1)).bounds(x, y0, 20, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.literal(">"), b -> pick(1)).bounds(x2 + w - 20, y0, 20, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         if (WindPacks.custom(style())) { // its maker names it
             var name = new net.minecraft.client.gui.components.EditBox(font, x + 24, y0, w * 2 + 6 - 48, 18, Component.translatable("screen.guidingwind.workshop.name"));
             name.setMaxLength(24);
@@ -67,9 +66,9 @@ public class WindWorkshopScreen extends Screen {
         slider(x, y, w, "light", 0, 15, () -> d.light(), v -> set(d.length(), d.lifetime(), d.density(), d.speed(), d.opacity(), d.tint(), (int) Math.round(v))); y += row;
         boolean settings = mix && ParticleSettingsScreen.useful(style()); // only for a mix whose particles have some
         if (mix) addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.particles"), b -> minecraft.setScreen(new ParticleBrowserScreen(this)))
-                .bounds(x, y, settings ? w / 2 - 2 : w, 18).build());
+                .bounds(x, y, settings ? w / 2 - 2 : w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         if (settings) addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.settings"), b -> minecraft.setScreen(new ParticleSettingsScreen(this, style())))
-                .bounds(x + w / 2 + 2, y, w / 2 - 2, 18).build());
+                .bounds(x + w / 2 + 2, y, w / 2 - 2, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         y = y0 + 24;
         for (int c = 0; c < 3; c++) {
             int shift = 16 - 8 * c;
@@ -79,20 +78,20 @@ public class WindWorkshopScreen extends Screen {
         }
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.test"), b -> {
             if (!WindTest.start(style())) b.setMessage(Component.translatable("screen.guidingwind.workshop.test_unavailable"));
-        }).bounds(x2, y, w, 18).build()); y += row;
+        }).bounds(x2, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new)); y += row;
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.undo"), b -> {
             WindPacks.restore(style(), before);
             message = Component.translatable("screen.guidingwind.workshop.undone");
             rebuildWidgets();
-        }).bounds(x2, y, w, 18).build()); y += row;
+        }).bounds(x2, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new)); y += row;
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.reset"), b -> {
             WindPacks.reset(style()); // its settings and its mix; where it is used stays
             message = Component.translatable("screen.guidingwind.workshop.reset_done", WindPacks.name(WindSkin.draw(style())));
             rebuildWidgets();
-        }).bounds(x2, y, w, 18).build()); y += row;
-        addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.advanced"), b -> { advanced = !advanced; rebuildWidgets(); }).bounds(x2, y, w, 18).build());
+        }).bounds(x2, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new)); y += row;
+        addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.advanced"), b -> { advanced = !advanced; rebuildWidgets(); }).bounds(x2, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         y += row + 2;
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(WindPacks.mine(style()) ? x2 : x, y, WindPacks.mine(style()) ? w : w * 2 + 6, 18).build());
+        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(WindPacks.mine(style()) ? x2 : x, y, WindPacks.mine(style()) ? w : w * 2 + 6, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         if (WindPacks.mine(style())) addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.delete"), b -> {
             if (!sure) { // asked twice
                 sure = true;
@@ -101,7 +100,7 @@ public class WindWorkshopScreen extends Screen {
             }
             WindPacks.delete(style());
             onClose();
-        }).bounds(x, y, w, 18).build());
+        }).bounds(x, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         sure = false;
         if (!advanced) return;
         int ax = 272, aw = Math.min(150, width - ax - 6);
@@ -110,14 +109,14 @@ public class WindWorkshopScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable(WindTest.debug ? "screen.guidingwind.workshop.debug_on" : "screen.guidingwind.workshop.debug_off"), b -> {
             WindTest.debug = !WindTest.debug;
             rebuildWidgets();
-        }).bounds(ax, y, aw, 18).build());
-        addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.folder"), b -> net.minecraft.Util.getPlatform().openPath(WindFolder.ensure())).bounds(ax, y + 20, aw / 2 - 2, 18).build());
+        }).bounds(ax, y, aw, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.folder"), b -> net.minecraft.Util.getPlatform().openPath(WindFolder.ensure())).bounds(ax, y + 20, aw / 2 - 2, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.export"), b -> {
             WindPacks.save();
             var out = WindFolder.export();
             message = out != null ? Component.translatable("screen.guidingwind.workshop.exported", out.getFileName().toString()) : Component.translatable("screen.guidingwind.workshop.export_failed");
             if (out != null) net.minecraft.Util.getPlatform().openPath(out.getParent());
-        }).bounds(ax + aw / 2 + 2, y + 20, aw / 2 - 2, 18).build());
+        }).bounds(ax + aw / 2 + 2, y + 20, aw / 2 - 2, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
     }
 
     private void pick(int step) {
@@ -133,7 +132,7 @@ public class WindWorkshopScreen extends Screen {
     }
 
     private void slider(int x, int y, int w, String key, double min, double max, DoubleSupplier get, DoubleConsumer put) {
-        addRenderableWidget(new AbstractSliderButton(x, y, w, 18, Component.empty(), (get.getAsDouble() - min) / (max - min)) {
+        addRenderableWidget(new com.repit.guidingwind.client.screen.Leather.Groove(x, y, w, 18, Component.empty(), (get.getAsDouble() - min) / (max - min)) {
             {
                 updateMessage();
             }
@@ -153,7 +152,7 @@ public class WindWorkshopScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        g.fill(0, 0, 266, 242, 0xB0100C08); // a panel at the left; the world stays visible for the test
+        com.repit.guidingwind.client.screen.Leather.panel(g, 0, 0, 266, 242); // a panel at the left; the world stays visible for the test
     }
 
     /** "Used in: caves, under water": what these settings will change. */

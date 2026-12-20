@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -51,7 +50,7 @@ public class GuideScreen extends Screen {
             editing = "";
             ClientConfig.SPEC.save();
             rebuildWidgets();
-        }))).bounds(x, y, w * 2 + 6, 18).build());
+        }))).bounds(x, y, w * 2 + 6, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         y += row + 4;
         boolean mine = !choice().isEmpty() && !fromPack();
         if (mine) {
@@ -62,13 +61,13 @@ public class GuideScreen extends Screen {
                     if (!l.remove(m)) l.add(m);
                     ClientConfig.GUIDE_MOVES.set(l.isEmpty() ? "walk" : String.join(",", l));
                     rebuildWidgets();
-                }).bounds(x, y, w, 18).build());
+                }).bounds(x, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
                 y += row;
             }
             addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.auto"), b -> {
                 ClientConfig.GUIDE_MOVES.set("");
                 rebuildWidgets();
-            }).bounds(x, y, w, 18).build());
+            }).bounds(x, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
             y += row;
             toggle(x, y, w, "ghost", ClientConfig.GUIDE_GHOST);
             y += row;
@@ -89,8 +88,8 @@ public class GuideScreen extends Screen {
                 }
                 message = ok ? null : Component.translatable("screen.guidingwind.workshop.export_failed");
                 rebuildWidgets();
-            }).bounds(x2, y2 + row * 5, w, 18).build());
-            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.folder"), b -> net.minecraft.Util.getPlatform().openPath(WindFolder.ensure())).bounds(x2, y2 + row * 6, w, 18).build());
+            }).bounds(x2, y2 + row * 5, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.folder"), b -> net.minecraft.Util.getPlatform().openPath(WindFolder.ensure())).bounds(x2, y2 + row * 6, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         }
         if (mine) {
             int y8 = 28 + row * 8 + 4;
@@ -98,8 +97,8 @@ public class GuideScreen extends Screen {
             addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.holds", held.isEmpty() ? Component.translatable("screen.guidingwind.guide.nothing") : held.getHoverName()), b -> minecraft.setScreen(IdPickerScreen.items(this, id -> {
                 ClientConfig.GUIDE_HOLDS.set(id);
                 rebuildWidgets();
-            }))).bounds(x, y8, w, 18).build());
-            addRenderableWidget(new AbstractSliderButton(x2, y8, w, 18, Component.empty(), (ClientConfig.GUIDE_LIGHT.get() + 1) / 16.0) {
+            }))).bounds(x, y8, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+            addRenderableWidget(new com.repit.guidingwind.client.screen.Leather.Groove(x2, y8, w, 18, Component.empty(), (ClientConfig.GUIDE_LIGHT.get() + 1) / 16.0) {
                 {
                     updateMessage();
                 }
@@ -135,7 +134,7 @@ public class GuideScreen extends Screen {
                 rest = d;
                 d.toConfig();
                 rebuildWidgets();
-            }).bounds(x, 106, w, 18).build());
+            }).bounds(x, 106, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
             addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.delete"), b -> {
                 if (!sure) { // asked twice
                     sure = true;
@@ -146,13 +145,13 @@ public class GuideScreen extends Screen {
                 ClientConfig.GUIDE.set(subject);
                 WindFolder.deleteGuide(gone);
                 rebuildWidgets();
-            }).bounds(x2, 106, w, 18).build());
+            }).bounds(x2, 106, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         }
         int wx = 272, side = window();
         if (side > 70 && !choice().isEmpty()) {
             int by = 28 + side * 2 / 3 + 4;
-            addRenderableWidget(Button.builder(Component.literal("<"), b -> scene = Math.floorMod(scene - 1, GuideScene.NAMES.size())).bounds(wx, by, 20, 18).build());
-            addRenderableWidget(Button.builder(Component.literal(">"), b -> scene = (scene + 1) % GuideScene.NAMES.size()).bounds(wx + side - 20, by, 20, 18).build());
+            addRenderableWidget(Button.builder(Component.literal("<"), b -> scene = Math.floorMod(scene - 1, GuideScene.NAMES.size())).bounds(wx, by, 20, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+            addRenderableWidget(Button.builder(Component.literal(">"), b -> scene = (scene + 1) % GuideScene.NAMES.size()).bounds(wx + side - 20, by, 20, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         }
         if (mine) addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.reset"), b -> {
             for (var v : List.of(ClientConfig.GUIDE_NEAREST, ClientConfig.GUIDE_FARTHEST, ClientConfig.GUIDE_FASTER, ClientConfig.GUIDE_LIVELINESS, ClientConfig.GUIDE_SIZE)) v.set(v.getDefault());
@@ -163,8 +162,8 @@ public class GuideScreen extends Screen {
             ClientConfig.GUIDE_MOVES.set(ClientConfig.GUIDE_MOVES.getDefault()); // the creature decides again
             message = Component.translatable("screen.guidingwind.guide.reset_done");
             rebuildWidgets();
-        }).bounds(x, 28 + row * 9 + 6, w, 18).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(mine ? x2 : x, 28 + row * 9 + 6, mine ? w : w * 2 + 6, 18).build());
+        }).bounds(x, 28 + row * 9 + 6, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(mine ? x2 : x, 28 + row * 9 + 6, mine ? w : w * 2 + 6, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
     }
 
     private static String file() {
@@ -203,11 +202,11 @@ public class GuideScreen extends Screen {
         addRenderableWidget(Button.builder(text.get(), b -> {
             v.set(!v.get());
             b.setMessage(text.get());
-        }).bounds(x, y, w, 18).build());
+        }).bounds(x, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
     }
 
     private void slider(int x, int y, int w, String key, ModConfigSpec.DoubleValue v, double min, double max) {
-        addRenderableWidget(new AbstractSliderButton(x, y, w, 18, Component.empty(), net.minecraft.util.Mth.clamp((v.get() - min) / (max - min), 0, 1)) {
+        addRenderableWidget(new com.repit.guidingwind.client.screen.Leather.Groove(x, y, w, 18, Component.empty(), net.minecraft.util.Mth.clamp((v.get() - min) / (max - min), 0, 1)) {
             {
                 updateMessage();
             }
@@ -226,7 +225,7 @@ public class GuideScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        g.fill(0, 0, 266, 28 + 20 * 10 + 10, 0xB0100C08);
+        com.repit.guidingwind.client.screen.Leather.panel(g, 0, 0, 266, 28 + 20 * 10 + 10);
     }
 
     @Override

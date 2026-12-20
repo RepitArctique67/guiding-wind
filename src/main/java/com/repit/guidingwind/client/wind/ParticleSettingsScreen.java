@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -112,8 +111,8 @@ public class ParticleSettingsScreen extends Screen {
         int cursor = text == null ? 0 : text.getCursorPosition();
         String had = focus ? text.getValue() : value == null ? "" : value.toString();
         if (places.size() > 1) {
-            addRenderableWidget(Button.builder(Component.literal("<"), b -> go(-1)).bounds(X, 28, 20, 18).build());
-            addRenderableWidget(Button.builder(Component.literal(">"), b -> go(1)).bounds(X2 + W - 20, 28, 20, 18).build());
+            addRenderableWidget(Button.builder(Component.literal("<"), b -> go(-1)).bounds(X, 28, 20, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+            addRenderableWidget(Button.builder(Component.literal(">"), b -> go(1)).bounds(X2 + W - 20, 28, 20, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         }
         // Each control takes a place, a colour takes three; they fill the left column, then the right one, then a page.
         int place = 0, from = page * ROWS * 2;
@@ -145,10 +144,10 @@ public class ParticleSettingsScreen extends Screen {
             setFocused(null);
             text.setFocused(false);
             if (apply(v.copy())) { fields = type.fields(value); rebuildWidgets(); }
-        }).bounds(X, y, W / 2 - 2, 18).build());
+        }).bounds(X, y, W / 2 - 2, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         if (pages > 1) addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.settings.page", page + 1, pages), b -> { page = (page + 1) % pages; rebuildWidgets(); })
-                .bounds(X + W / 2 + 2, y, W / 2 - 2, 18).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(X2, y, W, 18).build());
+                .bounds(X + W / 2 + 2, y, W / 2 - 2, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(X2, y, W, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
     }
 
     private void go(int step) {
@@ -183,7 +182,7 @@ public class ParticleSettingsScreen extends Screen {
             case SWITCH -> addRenderableWidget(Button.builder(onOff(name, on(p)), b -> {
                 set(ParticleSettings.with(value, p, ByteTag.valueOf(!on(p))));
                 b.setMessage(onOff(name, on(p)));
-            }).bounds(x, y, W, 18).build());
+            }).bounds(x, y, W, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
             case NUMBER -> {
                 var box = new EditBox(font, x + W - 50, y, 50, 18, name);
                 var n = (NumericTag) ParticleSettings.get(value, p);
@@ -203,7 +202,7 @@ public class ParticleSettingsScreen extends Screen {
             default -> addRenderableWidget(Button.builder(picked(name, p), b -> minecraft.setScreen(new IdPickerScreen(this, f.kind(), id -> {
                 set(ParticleSettings.with(value, p, StringTag.valueOf(id)));
                 rebuildWidgets();
-            }))).bounds(x, y, W, 18).build());
+            }))).bounds(x, y, W, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         }
     }
 
@@ -220,7 +219,7 @@ public class ParticleSettingsScreen extends Screen {
         return ParticleSettings.get(value, p) instanceof NumericTag n && n.getAsByte() != 0;
     }
 
-    private static final class Slider extends AbstractSliderButton {
+    private static final class Slider extends com.repit.guidingwind.client.screen.Leather.Groove {
         private final Function<Integer, Component> say;
         private final java.util.function.Consumer<Float> put;
 
@@ -244,7 +243,7 @@ public class ParticleSettingsScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        g.fill(0, 0, 266, Y + (ROWS + 2) * ROW + 28, 0xB0100C08);
+        com.repit.guidingwind.client.screen.Leather.panel(g, 0, 0, 266, Y + (ROWS + 2) * ROW + 28);
     }
 
     @Override

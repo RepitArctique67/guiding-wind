@@ -56,14 +56,14 @@ public class ParticleBrowserScreen extends Screen {
     protected void init() {
         refill();
         int x = 10;
-        addRenderableWidget(Button.builder(Component.translatable(all ? "screen.guidingwind.particles.all" : "screen.guidingwind.particles.relevant"), b -> { all = !all; rebuildWidgets(); }).bounds(x, 24, 110, 18).build());
-        addRenderableWidget(Button.builder(Component.translatable(favouritesOnly ? "screen.guidingwind.particles.favs_on" : "screen.guidingwind.particles.favs_off"), b -> { favouritesOnly = !favouritesOnly; rebuildWidgets(); }).bounds(x + 114, 24, 100, 18).build());
+        addRenderableWidget(Button.builder(Component.translatable(all ? "screen.guidingwind.particles.all" : "screen.guidingwind.particles.relevant"), b -> { all = !all; rebuildWidgets(); }).bounds(x, 24, 110, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.translatable(favouritesOnly ? "screen.guidingwind.particles.favs_on" : "screen.guidingwind.particles.favs_off"), b -> { favouritesOnly = !favouritesOnly; rebuildWidgets(); }).bounds(x + 114, 24, 100, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.particles.use", picked.size()), b -> {
             WindPacks.tweak(WindPacks.of(parent.style()).withParticles(new ArrayList<>(picked)));
             WindPacks.save();
             minecraft.setScreen(parent);
-        }).bounds(x + 218, 24, 110, 18).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose()).bounds(width - 70, 24, 60, 18).build());
+        }).bounds(x + 218, 24, 110, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose()).bounds(width - 70, 24, 60, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
     }
 
     @Override
@@ -129,5 +129,10 @@ public class ParticleBrowserScreen extends Screen {
     @Override
     public void onClose() {
         minecraft.setScreen(parent);
+    }
+
+    @Override
+    public void renderBackground(net.minecraft.client.gui.GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        com.repit.guidingwind.client.screen.Leather.panel(g, 0, 0, width, height);
     }
 }

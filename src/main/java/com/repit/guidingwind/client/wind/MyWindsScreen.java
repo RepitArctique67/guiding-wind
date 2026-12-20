@@ -46,18 +46,18 @@ public class MyWindsScreen extends Screen {
     protected void init() {
         int y = TOP;
         for (String p : WindPacks.PLACES) {
-            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.winds.change"), b -> minecraft.setScreen(new PickWindScreen(this, p))).bounds(right() - 68, y + 2, 66, 18).build());
-            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.winds.adjust"), b -> minecraft.setScreen(new WindWorkshopScreen(this, WindPacks.used(p)))).bounds(right() - 68, y + 22, 66, 18).build());
+            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.winds.change"), b -> minecraft.setScreen(new PickWindScreen(this, p))).bounds(right() - 68, y + 2, 66, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.winds.adjust"), b -> minecraft.setScreen(new WindWorkshopScreen(this, WindPacks.used(p)))).bounds(right() - 68, y + 22, 66, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
             y += ROW;
         }
         int w = (right() - left() - 8) / 3;
-        addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.title"), b -> minecraft.setScreen(new GuideScreen(this))).bounds(left(), height - 22, w, 18).build());
+        addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.title"), b -> minecraft.setScreen(new GuideScreen(this))).bounds(left(), height - 22, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.winds.reset"), b -> {
             WindPacks.resetAll();
             WindPacks.save();
             message = Component.translatable("screen.guidingwind.workshop.reset_all_done");
-        }).bounds(left() + w + 4, height - 22, w, 18).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(right() - w, height - 22, w, 18).build());
+        }).bounds(left() + w + 4, height - 22, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(right() - w, height - 22, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
     }
 
     @Override
@@ -70,7 +70,7 @@ public class MyWindsScreen extends Screen {
         int y = TOP;
         for (String p : WindPacks.PLACES) {
             boolean now = p.equals(here);
-            g.fill(left(), y, right(), y + ROW - 3, now ? 0x70604828 : 0x50000000);
+            g.fill(left(), y, right() - 72, y + ROW - 3, now ? 0x70604828 : 0x50000000);
             String style = WindPacks.used(p);
             WindPreview3D.draw(g, left() + 2, y + 2, left() + 64, y + ROW - 5, style, WindPacks.of(style));
             int tx = left() + 70, tw = right() - 74 - tx;
@@ -87,7 +87,7 @@ public class MyWindsScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        g.fill(0, 0, width, height, 0xC0100C08);
+        com.repit.guidingwind.client.screen.Leather.panel(g, 0, 0, width, height);
     }
 
     @Override

@@ -27,6 +27,7 @@ public class GrimoireArt {
         new File(root, "gui").mkdirs();
         if (a.length > 1 && a[1].equals("compass")) for (int k = 0; k < 32; k++) ImageIO.write(compass(k), "png", new File(root, "item/guiding_compass_" + String.format("%02d", k) + ".png"));
         ImageIO.write(grimoire(), "png", new File(root, "gui/grimoire.png"));
+        ImageIO.write(leather(), "png", new File(root, "gui/leather.png"));
         NETHER = true;
         ImageIO.write(grimoire(), "png", new File(root, "gui/grimoire_nether.png"));
         NETHER = false;
@@ -71,6 +72,17 @@ public class GrimoireArt {
     // ------------------------------------------------------------------ grimoire
 
     static final int W = 320, H = 200;
+
+    /** The cover's leather, dark and even enough to be written on; it repeats without a seam (mirrored). */
+    static BufferedImage leather() {
+        BufferedImage img = new BufferedImage(128, 128, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 128; y++) for (int x = 0; x < 128; x++) {
+            int u = Math.min(x, 127 - x), v = Math.min(y, 127 - y);
+            double w = step(0.86 + (cloud(u, v, 26, 1) - 0.5) * 0.28 + (cloud(u, v, 6, 2) - 0.5) * 0.18 + (dot(x, y, 3) - 0.5) * 0.08, 0.06);
+            img.setRGB(x, y, rgb(0x38 * w, 0x20 * w, 0x18 * w));
+        }
+        return img;
+    }
 
     /** The pages of the Nether: blackstone and gold outside, singed paper with embers at its edges. */
     static boolean NETHER;

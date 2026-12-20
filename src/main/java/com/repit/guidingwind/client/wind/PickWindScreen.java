@@ -67,8 +67,8 @@ public class PickWindScreen extends Screen {
         addRenderableWidget(Button.builder(others(), b -> {
             everywhere = !everywhere;
             b.setMessage(others());
-        }).bounds(x0, height - 22, w, 18).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose()).bounds(x0 + w + 4, height - 22, w, 18).build());
+        }).bounds(x0, height - 22, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose()).bounds(x0 + w + 4, height - 22, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
     }
 
     private int most() {
@@ -162,7 +162,7 @@ public class PickWindScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        g.fill(0, 0, width, height, 0xC0100C08);
+        com.repit.guidingwind.client.screen.Leather.panel(g, 0, 0, width, height);
     }
 
     @Override

@@ -24,12 +24,12 @@ public class WindPacksConfigScreen extends Screen {
     protected void init() {
         int cx = width / 2;
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.windpacks.workshop"), b -> minecraft.setScreen(new MyWindsScreen(this)))
-                .bounds(cx - 120, 40, 118, 24).build());
+                .bounds(cx - 120, 40, 118, 24).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.title"), b -> minecraft.setScreen(new com.repit.guidingwind.client.GuideScreen(this)))
-                .bounds(cx + 2, 40, 118, 24).build());
+                .bounds(cx + 2, 40, 118, 24).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.windpacks.other"), b -> minecraft.setScreen(new net.neoforged.neoforge.client.gui.ConfigurationScreen(container, this)))
-                .bounds(cx - 100, height - 52, 200, 20).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(cx - 100, height - 28, 200, 20).build());
+                .bounds(cx - 100, height - 52, 200, 20).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(cx - 100, height - 28, 200, 20).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
     }
 
     @Override
@@ -48,5 +48,10 @@ public class WindPacksConfigScreen extends Screen {
     @Override
     public void onClose() {
         minecraft.setScreen(parent);
+    }
+
+    @Override
+    public void renderBackground(net.minecraft.client.gui.GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        com.repit.guidingwind.client.screen.Leather.panel(g, 0, 0, width, height);
     }
 }
