@@ -124,6 +124,11 @@ public class GuideScreen extends Screen {
 
     @Override
     protected void init() {
+        build();
+        com.repit.guidingwind.client.screen.Leather.autoTips(children()); // an explanation on every setting
+    }
+
+    private void build() {
         int x = 10, w = 120, x2 = x + w + 6, y = 28, row = 20;
         follow();
         var who = addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide", GuideDef.name(choice())), b -> minecraft.setScreen(IdPickerScreen.guides(this, id -> {

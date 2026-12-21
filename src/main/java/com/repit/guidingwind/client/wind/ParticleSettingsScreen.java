@@ -107,6 +107,15 @@ public class ParticleSettingsScreen extends Screen {
 
     @Override
     protected void init() {
+        build();
+        com.repit.guidingwind.client.screen.Leather.autoTips(children()); // an explanation on every setting
+        for (var c : children()) // the particle's own fields have no fixed name: one general explanation
+            if (c instanceof net.minecraft.client.gui.components.AbstractWidget w && w.getTooltip() == null && w.active && !w.getMessage().getString().equals(Component.translatable("gui.done").getString())
+                    && !w.getMessage().getString().matches("[<>]"))
+                w.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("screen.guidingwind.settings.field.tip")));
+    }
+
+    private void build() {
         boolean focus = text != null && text.isFocused();
         int cursor = text == null ? 0 : text.getCursorPosition();
         String had = focus ? text.getValue() : value == null ? "" : value.toString();

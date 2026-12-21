@@ -22,6 +22,11 @@ public class WindPacksConfigScreen extends Screen {
 
     @Override
     protected void init() {
+        build();
+        com.repit.guidingwind.client.screen.Leather.autoTips(children()); // an explanation on every setting
+    }
+
+    private void build() {
         int cx = width / 2;
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.windpacks.workshop"), b -> minecraft.setScreen(new MyWindsScreen(this)))
                 .bounds(cx - 120, 40, 118, 24).build(com.repit.guidingwind.client.screen.Leather.Strip::new));

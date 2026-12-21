@@ -46,6 +46,11 @@ public class WindWorkshopScreen extends Screen {
 
     @Override
     protected void init() {
+        build();
+        com.repit.guidingwind.client.screen.Leather.autoTips(children()); // an explanation on every setting
+    }
+
+    private void build() {
         d = WindPacks.of(style());
         int x = 10, w = 120, x2 = x + w + 6, y0 = 28, y = y0 + 24, row = 20;
         addRenderableWidget(Button.builder(Component.literal("<"), b -> pick(-1)).bounds(x, y0, 20, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));

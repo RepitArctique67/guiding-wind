@@ -61,6 +61,28 @@ public final class Leather {
         }
     }
 
+    /**
+     * An explanation on hover for every setting of a screen: a widget whose text comes from the key {@code k} gets the
+     * tooltip {@code k.tip}, if the language has it and the widget has none yet. Called at the end of each settings screen's init.
+     */
+    public static void autoTips(java.util.List<? extends net.minecraft.client.gui.components.events.GuiEventListener> children) {
+        for (var c : children) {
+            if (!(c instanceof net.minecraft.client.gui.components.AbstractWidget w) || w.getTooltip() != null) continue;
+            String k = key(w.getMessage());
+            if (k != null && net.minecraft.client.resources.language.I18n.exists(k + ".tip"))
+                w.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable(k + ".tip")));
+        }
+    }
+
+    private static String key(Component c) {
+        if (c.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t) return t.getKey();
+        for (Component s : c.getSiblings()) {
+            String k = key(s);
+            if (k != null) return k;
+        }
+        return null;
+    }
+
     /** Centred; too long, it slides while one is on it, and is cut otherwise. */
     private static void label(GuiGraphics g, Component text, int x0, int x1, int y, int color, boolean on, boolean shadow) {
         var font = Minecraft.getInstance().font;

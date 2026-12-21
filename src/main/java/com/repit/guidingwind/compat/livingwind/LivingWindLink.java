@@ -103,6 +103,11 @@ public final class LivingWindLink {
         }
     }
 
+    /** Living Wind's own ceiling on the strength (its server option), 2 if unknown. */
+    static double cap() {
+        return cap;
+    }
+
     /** The least strength at which Living Wind draws its own streaks (its option, 0.4 by default), with a margin; 0 if unknown. */
     static double streakFloor() {
         try {
@@ -169,7 +174,7 @@ public final class LivingWindLink {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.isPaused()) return;
         GlobalPos target = WindGuide.target();
-        boolean on = ClientConfig.LW_ENABLED.get() && target != null && target.dimension().equals(mc.level.dimension()) && WindGuide.visible() && arrivalGust == 0;
+        boolean on = ClientConfig.LW_ENABLED.get() && target != null && target.dimension().equals(mc.level.dimension()) && arrivalGust == 0; // the world's wind: during the whole journey, compass in hand or not (a creature may lead)
         double returnTicks = ClientConfig.LW_RETURN.get() * 20;
         float w = weight;
         if (on) {
