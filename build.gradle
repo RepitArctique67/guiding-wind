@@ -57,6 +57,8 @@ neoForge {
             // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
             systemProperty 'guidingwind.perf', 'true'
+            // -Pworld=gwtest opens that saved world straight away (quick checks in the dev client)
+            if (project.findProperty('world')) programArguments.addAll '--quickPlaySingleplayer', project.findProperty('world').toString()
         }
 
         server {
@@ -150,6 +152,10 @@ dependencies {
     localRuntime "maven.modrinth:immersive-overlays:RHNCVivh" // Immersive Overlays 1.8.9, required by Field Guide
     localRuntime "maven.modrinth:asphodel-api:4LBSnhrb"       // Asphodel API 1.4.3, required by Immersive Overlays (uses YACL)
     localRuntime "maven.modrinth:item-descriptions:OrkSfQ0u"  // Item Descriptions 2.8.0, required by Field Guide
+    // Living Wind 1.5.1 (All Rights Reserved): never compiled against nor shipped, only found by name at runtime
+    // (compat/livingwind). To try it in the dev client: -Plw=server (Living Wind) or -Plw=client (Client Edition), never both.
+    if (project.findProperty('lw') == 'server') localRuntime "maven.modrinth:living-wind:CS0av63P"
+    if (project.findProperty('lw') == 'client') localRuntime "maven.modrinth:living-wind-client-edition:V6FxhpdV"
     // GeckoLib 4.9.6 (MIT): optional, for animated models in wind packs (compat/geckolib/GeckoWinds). API only: never shipped, never required.
     compileOnly "maven.modrinth:geckolib:k7D9pAsm"
     // JEI 19.76.1.484: optional compat (item/JeiCompat). API to compile; the full mod only in the dev client, never published as a dependency.

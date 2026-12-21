@@ -739,9 +739,16 @@ public class CompassScreen extends Screen {
     private void drawMenu(GuiGraphics g, int mouseX, int mouseY) {
         String guide = com.repit.guidingwind.client.GuideDef.name(com.repit.guidingwind.client.ClientConfig.GUIDE.get().trim()).getString();
         boolean tweaks = com.repit.guidingwind.client.GuideAccess.creative() || com.repit.guidingwind.client.GuideAccess.tweaks();
-        int count = tweaks ? 2 : 1, mh = count * 16 + 4;
-        String[] lines = {Component.translatable("screen.guidingwind.gear.winds").getString(), Component.translatable("screen.guidingwind.guide", guide).getString()};
-        Runnable[] opens = {() -> minecraft.setScreen(new com.repit.guidingwind.client.wind.MyWindsScreen(this)), () -> minecraft.setScreen(new com.repit.guidingwind.client.GuideScreen(this))};
+        boolean lw = com.repit.guidingwind.compat.livingwind.LivingWindLink.present();
+        String[] all = {Component.translatable("screen.guidingwind.gear.winds").getString(), Component.translatable("screen.guidingwind.guide", guide).getString(),
+                Component.translatable("screen.guidingwind.livingwind.title").getString()};
+        Runnable[] allOpens = {() -> minecraft.setScreen(new com.repit.guidingwind.client.wind.MyWindsScreen(this)), () -> minecraft.setScreen(new com.repit.guidingwind.client.GuideScreen(this)),
+                () -> minecraft.setScreen(new com.repit.guidingwind.compat.livingwind.LivingWindScreen(this))};
+        int[] shown = tweaks ? lw ? new int[]{0, 1, 2} : new int[]{0, 1} : lw ? new int[]{0, 2} : new int[]{0}; // Living Wind's settings only when it is installed
+        int count = shown.length, mh = count * 16 + 4;
+        String[] lines = new String[count];
+        Runnable[] opens = new Runnable[count];
+        for (int i = 0; i < count; i++) { lines[i] = all[shown[i]]; opens[i] = allOpens[shown[i]]; }
         int w = 60;
         for (int i = 0; i < count; i++) { lines[i] = fit(lines[i], 120); w = Math.max(w, font.width(lines[i]) + 12); }
         int x, y;

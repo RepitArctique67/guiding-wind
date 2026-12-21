@@ -96,6 +96,17 @@ public final class WindGuide {
     private static double ambientAcc, gustAcc;
     private static final BlockPos.MutableBlockPos CHECK = new BlockPos.MutableBlockPos();
 
+    /** Where the wind leads now: the cave entrance of a buried structure while outside, else the target (null: none). */
+    public static @Nullable BlockPos aim() {
+        if (target == null || exitMode) return null;
+        return entrance != null && !WindField.underground() ? entrance : target.pos();
+    }
+
+    /** The gust asked with the key is blowing. */
+    public static boolean gusting() {
+        return gustTicks > 0;
+    }
+
     public static @Nullable GlobalPos target() {
         return exitMode ? null : target;
     }
@@ -149,6 +160,7 @@ public final class WindGuide {
         target = null;
         gustTicks = 0;
         arrivalPos = pos.pos();
+        com.repit.guidingwind.compat.livingwind.LivingWindLink.arrived();
         boolean led = MobGuide.leads();
         if (!tracks) MobGuide.arrived();
         GuideDef.imposed = null; // chosen for that journey only
@@ -246,7 +258,9 @@ public final class WindGuide {
         if (gustCooldown > 0) gustCooldown--;
 
         ParticleStatus ps = mc.options.particles().get();
+        com.repit.guidingwind.compat.livingwind.LivingWindLink.tick(); // Living Wind's wind toward the target, ours lighter beside it (never in caves: there only ours leads)
         double density = ClientConfig.DENSITY.get() * (ps == ParticleStatus.DECREASED ? 0.5 : 1.0) * WindPacks.of(styleNow(level)).density();
+        double ours = com.repit.guidingwind.compat.livingwind.LivingWindLink.steering() && !WindField.underground() ? com.repit.guidingwind.compat.livingwind.LivingWindLink.trailFactor() : 1;
         RandomSource rand = level.random;
         boolean room = WindStreakParticle.live() < ClientConfig.MAX_STREAKS.get();
 
@@ -311,7 +325,7 @@ public final class WindGuide {
 
         if (gustTicks > 0) {
             gustTicks--;
-            gustAcc += 0.7 * density;
+            gustAcc += 0.7 * density * ours;
             while (gustAcc >= 1 && WindStreakParticle.live() < ClientConfig.MAX_STREAKS.get()) {
                 gustAcc--;
                 if (WindField.underground()) { spawnCave(level, rand, 0.35); continue; }
@@ -332,7 +346,7 @@ public final class WindGuide {
         if (ps != ParticleStatus.MINIMAL && ClientConfig.AMBIENT.get()) {
             // Steady flow (accumulator, not dice): about 2 streaks/s standing still, 3.5/s while walking.
             boolean moving = player.getDeltaMovement().horizontalDistanceSqr() > 0.004;
-            ambientAcc += (moving ? 0.175 : 0.1) * density;
+            ambientAcc += (moving ? 0.175 : 0.1) * density * ours;
             int guard = 0;
             while (ambientAcc >= 1 && guard++ < 4 && WindStreakParticle.live() < ClientConfig.MAX_STREAKS.get()) {
                 ambientAcc--;

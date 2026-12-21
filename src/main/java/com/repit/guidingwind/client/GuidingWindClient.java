@@ -64,6 +64,7 @@ public final class GuidingWindClient {
         // Windy installed: its sprites recoloured to fire in memory (never written to disk nor shipped).
         if (ModRegistry.WINDY_STREAK_FIRE != null) modBus.addListener(FireRecolorPack::addPack);
         modBus.addListener((RegisterKeyMappingsEvent e) -> e.register(GUST_KEY));
+        modBus.addListener((FMLClientSetupEvent e) -> com.repit.guidingwind.compat.livingwind.LivingWindLink.init()); // Living Wind, either edition: found by name
         modBus.addListener((FMLClientSetupEvent e) -> e.enqueueWork(() -> {
             // Same 32-frame needle as the vanilla compass, pointing at the found target.
             for (var item : java.util.List.of(ModRegistry.GUIDING_COMPASS)) {

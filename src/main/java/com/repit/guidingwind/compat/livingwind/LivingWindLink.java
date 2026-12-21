@@ -1,0 +1,230 @@
+package com.repit.guidingwind.compat.livingwind;
+
+import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.client.ClientConfig;
+import com.repit.guidingwind.client.WindGuide;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.neoforged.fml.ModList;
+
+/**
+ * Steers Living Wind's wind (either edition) toward the target, for this player only. Both editions feed every effect
+ * (leaves, grass, sounds, streaks, shaders, the player's push) from one client class, {@code ClientWindState}: a mixin
+ * calls {@link #apply()} before its tick and after each new wind arrives, and the target values are written into its
+ * fields. The world's wind on the server (mobs, boats, windmills, clouds) is never touched. Nothing of Living Wind is
+ * shipped or compiled against: its fields are found by name, and if one is missing the link cuts itself off cleanly.
+ */
+public final class LivingWindLink {
+    public enum Edition { NONE, SERVER, CLIENT }
+
+    /** The version this link was written and tested against. */
+    public static final String TESTED = "1.5.1";
+    private static final String STATE = "com.macatmovie.livingwind.client.ClientWindState";
+
+    private static Edition edition = Edition.NONE;
+    private static String installed = "";
+    /** Why the link is off although the mod is there (Living Wind changed its classes); empty: fine. */
+    private static String broken = "";
+    private static VarHandle strength, direction, turbulence, instability, gust, windy, playerPush, exposure;
+    private static double cap = 2.0;
+
+    // Computed on the client thread, written by apply() (which may run on the network thread).
+    private static volatile boolean steering;
+    private static volatile float weight, wStrength, wDirection, wTurbulence, wInstability, wGust;
+    private static volatile boolean wWindy;
+    // The natural wind, as Living Wind last wrote it (anything that differs from what we wrote).
+    private static float nStrength, nDirection, nTurbulence, nInstability, nGust, nPush = 1;
+    private static boolean nWindy;
+    private static float lStrength = Float.NaN, lDirection = Float.NaN, lTurbulence = Float.NaN, lInstability = Float.NaN, lGust = Float.NaN, lPush = Float.NaN;
+    private static boolean lWindy;
+
+    // The journey.
+    private static GlobalPos journey;
+    private static double startDistance;
+    private static int arrivalGust;
+    private static Values last;
+
+    private record Values(float strength, float direction, float turbulence, float instability, float gust, boolean windy) {}
+
+    /** Called once at client setup. */
+    public static void init() {
+        var mods = ModList.get();
+        String id = mods.isLoaded("livingwind") ? "livingwind" : mods.isLoaded("livingwind_client") ? "livingwind_client" : null;
+        if (id == null) return;
+        edition = id.equals("livingwind") ? Edition.SERVER : Edition.CLIENT;
+        installed = mods.getModContainerById(id).map(c -> c.getModInfo().getVersion().toString()).orElse("?");
+        try {
+            Class<?> c = Class.forName(STATE, false, LivingWindLink.class.getClassLoader());
+            var look = MethodHandles.privateLookupIn(c, MethodHandles.lookup());
+            strength = look.findStaticVarHandle(c, "targetStrength", float.class);
+            direction = look.findStaticVarHandle(c, "targetDirection", float.class);
+            turbulence = look.findStaticVarHandle(c, "turbulence", float.class);
+            instability = look.findStaticVarHandle(c, "directionInstability", float.class);
+            gust = look.findStaticVarHandle(c, "gustStrength", float.class);
+            windy = look.findStaticVarHandle(c, "windyPeriod", boolean.class);
+            playerPush = optional(look, c, "entityWindPlayerMultiplier", float.class);
+            exposure = optional(look, c, "exposure", float.class);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            broken = e.getClass().getSimpleName() + ": " + e.getMessage();
+            GuidingWind.LOGGER.warn("Living Wind {} found, but its classes changed (written for {}): the wind will not be steered. {}", installed, TESTED, broken);
+            return;
+        }
+        try { // Living Wind's own ceiling, never gone past
+            Object v = Class.forName("com.macatmovie.livingwind.config.WindConfig").getField("MAX_EFFECTIVE_STRENGTH").get(null);
+            if (v instanceof net.neoforged.neoforge.common.ModConfigSpec.DoubleValue d) cap = d.get();
+        } catch (Throwable ignored) { // not loaded in this edition, or renamed: keep 2
+        }
+        GuidingWind.LOGGER.info("Living Wind {} ({} edition) found: the guiding wind steers it (written for {}).", installed, edition == Edition.SERVER ? "server" : "client", TESTED);
+    }
+
+    private static VarHandle optional(MethodHandles.Lookup look, Class<?> c, String name, Class<?> type) {
+        try {
+            return look.findStaticVarHandle(c, name, type);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
+    }
+
+    public static Edition edition() {
+        return edition;
+    }
+
+    public static boolean present() {
+        return edition != Edition.NONE;
+    }
+
+    public static boolean working() {
+        return present() && broken.isEmpty();
+    }
+
+    public static String installed() {
+        return installed;
+    }
+
+    public static String broken() {
+        return broken;
+    }
+
+    /** True while the world's wind is (or is still turning back from) the guiding wind. */
+    public static boolean steering() {
+        return steering;
+    }
+
+    /** How many of our own streaks to keep beside Living Wind's: 1 all, 0.35 light, 0 none. */
+    public static double trailFactor() {
+        if (!working() || !ClientConfig.LW_ENABLED.get()) return 1;
+        return switch (ClientConfig.LW_TRAILS.get()) {
+            case FULL -> 1;
+            case LIGHT -> 0.35;
+            case OFF -> 0;
+        };
+    }
+
+    /** The guide ended at the target: one last gust, then the natural wind comes back. */
+    public static void arrived() {
+        if (steering) arrivalGust = 30;
+    }
+
+    /** Once per client tick. */
+    public static void tick() {
+        if (!working()) return;
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player == null || mc.level == null || mc.isPaused()) return;
+        GlobalPos target = WindGuide.target();
+        boolean on = ClientConfig.LW_ENABLED.get() && target != null && target.dimension().equals(mc.level.dimension()) && WindGuide.visible() && arrivalGust == 0;
+        double returnTicks = ClientConfig.LW_RETURN.get() * 20;
+        float w = weight;
+        if (on) {
+            BlockPos aim = WindGuide.aim();
+            if (aim == null) aim = target.pos();
+            double dx = aim.getX() + 0.5 - player.getX(), dz = aim.getZ() + 0.5 - player.getZ(), d = Math.sqrt(dx * dx + dz * dz);
+            if (journey == null || !journey.dimension().equals(target.dimension()) || journey.pos().distSqr(target.pos()) > 64 * 64) startDistance = d; // a new journey
+            journey = target;
+            var preset = ClientConfig.LW_PRESET.get();
+            boolean custom = preset == LivingWindProfile.Preset.CUSTOM;
+            double p = LivingWindProfile.progress(startDistance, d, ClientConfig.LW_FULL_AT.get());
+            float heading = d < 1 && last != null ? last.direction() : LivingWindProfile.heading(dx, dz);
+            var v = LivingWindProfile.at(p, heading, custom ? ClientConfig.LW_FAR.get() : preset.far, custom ? ClientConfig.LW_NEAR.get() : preset.near,
+                    custom ? ClientConfig.LW_GUSTS.get() : preset.gusts, ClientConfig.LW_WINDY_NEAR.get(), cap);
+            float g = v.gust();
+            if (WindGuide.gusting()) g = Math.max(g, 1.0f); // the gust key: the world's wind rushes too
+            last = new Values(v.strength(), v.directionDegrees(), v.turbulence(), v.instability(), g, v.windyPeriod());
+            w = Math.min(1, w + 1 / 40f); // two seconds to turn toward the target
+            push(player, heading, v.strength(), w);
+        } else if (arrivalGust > 0 && last != null) {
+            arrivalGust--;
+            last = new Values(last.strength(), last.direction(), last.turbulence(), last.instability(), 1.2f, false);
+            if (arrivalGust == 0) journey = null;
+        } else {
+            journey = null;
+            w = (float) Math.max(0, w - 1 / returnTicks); // back to the natural wind, softly
+        }
+        if (last == null || w <= 0) {
+            if (steering) restorePush();
+            steering = false;
+            weight = 0;
+            return;
+        }
+        wStrength = last.strength();
+        wDirection = last.direction();
+        wTurbulence = last.turbulence();
+        wInstability = last.instability();
+        wGust = last.gust();
+        wWindy = last.windy();
+        weight = w;
+        steering = true;
+    }
+
+    /** A light push toward the target (our own, the same in both editions); Living Wind's own push of the player waits meanwhile. */
+    private static void push(LocalPlayer player, float heading, float windStrength, float w) {
+        double amount = ClientConfig.LW_PUSH.get();
+        if (amount <= 0 || player.isPassenger() || player.getAbilities().flying || player.isSpectator() || player.isFallFlying() || player.isShiftKeyDown()) return;
+        float shelter = exposure == null ? 1 : (float) exposure.get();
+        double a = 0.004 * amount * Math.min(windStrength, 2) * shelter * w * (player.onGround() ? 1 : 0.5);
+        double rad = Math.toRadians(heading);
+        player.setDeltaMovement(player.getDeltaMovement().add(-Math.sin(rad) * a, 0, Math.cos(rad) * a));
+    }
+
+    private static void restorePush() {
+        if (playerPush != null && !Float.isNaN(lPush) && (float) playerPush.get() == lPush) playerPush.set(nPush);
+        lPush = Float.NaN;
+    }
+
+    /** From the mixin: before Living Wind's tick and after each new wind. Writes the guiding wind over the natural one. */
+    public static void apply() {
+        if (!steering) return;
+        try {
+            float s = (float) strength.get(), d = (float) direction.get(), t = (float) turbulence.get(), i = (float) instability.get(), g = (float) gust.get();
+            boolean y = (boolean) windy.get();
+            if (s != lStrength) nStrength = s; // Living Wind wrote a new natural value
+            if (d != lDirection) nDirection = d;
+            if (t != lTurbulence) nTurbulence = t;
+            if (i != lInstability) nInstability = i;
+            if (g != lGust) nGust = g;
+            if (y != lWindy) nWindy = y;
+            float w = weight;
+            strength.set(lStrength = LivingWindProfile.mix(nStrength, wStrength, w));
+            direction.set(lDirection = LivingWindProfile.mixDegrees(nDirection, wDirection, w));
+            turbulence.set(lTurbulence = LivingWindProfile.mix(nTurbulence, wTurbulence, w));
+            instability.set(lInstability = LivingWindProfile.mix(nInstability, wInstability, w));
+            gust.set(lGust = LivingWindProfile.mix(nGust, wGust, w));
+            windy.set(lWindy = w > 0.5 ? wWindy : nWindy);
+            if (playerPush != null) {
+                float p = (float) playerPush.get();
+                if (p != lPush) nPush = p;
+                playerPush.set(lPush = nPush * (1 - w));
+            }
+        } catch (RuntimeException | LinkageError e) {
+            broken = e.getClass().getSimpleName() + ": " + e.getMessage();
+            steering = false;
+            GuidingWind.LOGGER.warn("Living Wind {}: steering its wind failed, the link is off. {}", installed, broken);
+        }
+    }
+
+    private LivingWindLink() {}
+}

@@ -1,0 +1,10 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.repit.guidingwind.mixin.livingwind",
+  "plugin": "com.repit.guidingwind.mixin.livingwind.LivingWindMixinPlugin",
+  "compatibilityLevel": "JAVA_21",
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

@@ -19,6 +19,12 @@ public final class ClientConfig {
     public static final ModConfigSpec.ConfigValue<String> GUIDE_MOVES;
     public static final ModConfigSpec.BooleanValue GUIDE_GHOST, GUIDE_ACROSS, BOOK_MOTION;
     public static final ModConfigSpec.ConfigValue<String> BOOK_TABS, GUIDE_PLACES, GUIDE_FAVOURITES, GUIDE_ORDER;
+    public enum Trails { FULL, LIGHT, OFF }
+    public static final ModConfigSpec.BooleanValue LW_ENABLED, LW_WINDY_NEAR;
+    public static final ModConfigSpec.EnumValue<com.repit.guidingwind.compat.livingwind.LivingWindProfile.Preset> LW_PRESET;
+    public static final ModConfigSpec.DoubleValue LW_FAR, LW_NEAR, LW_GUSTS, LW_PUSH, LW_RETURN;
+    public static final ModConfigSpec.IntValue LW_FULL_AT;
+    public static final ModConfigSpec.EnumValue<Trails> LW_TRAILS;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
@@ -58,6 +64,18 @@ public final class ClientConfig {
                 "Seen by this player only; it changes nothing in the world.").defineInRange("guideLight", -1, -1, 15);
         GUIDE_GHOST = b.comment("The guide is see-through, like a ghost.").define("guideGhost", false);
         GUIDE_ACROSS = b.comment("When there is no way on, the guide vanishes and waits on the other side, instead of stopping at the edge.").define("guideAcross", false);
+        b.comment("Living Wind (either edition): during a journey, its wind blows toward your target, for you alone.").push("livingWind");
+        LW_ENABLED = b.comment("Steer Living Wind's wind toward the target you are tracking. Read live.").define("steer", true);
+        LW_PRESET = b.comment("GENTLE, NORMAL or STORM; CUSTOM uses the three values below.").defineEnum("preset", com.repit.guidingwind.compat.livingwind.LivingWindProfile.Preset.NORMAL);
+        LW_FAR = b.comment("Custom: wind strength when the journey begins (Living Wind's scale).").defineInRange("far", 0.25, 0, 3);
+        LW_NEAR = b.comment("Custom: wind strength close to the target (never above Living Wind's own maximum).").defineInRange("near", 1.4, 0, 3);
+        LW_GUSTS = b.comment("Custom: gusts close to the target (none far away).").defineInRange("gustsNear", 0.6, 0, 2);
+        LW_FULL_AT = b.comment("Distance to the target, in blocks, under which the wind is at its strongest.").defineInRange("strongestWithin", 64, 8, 512);
+        LW_WINDY_NEAR = b.comment("A windy period close to the target (louder wind, more leaves).").define("windyNear", true);
+        LW_PUSH = b.comment("How much the wind pushes you toward the target (0: not at all).").defineInRange("push", 0.3, 0, 1);
+        LW_RETURN = b.comment("Seconds for the natural wind to come back after a journey.").defineInRange("returnSeconds", 5.0, 1, 30);
+        LW_TRAILS = b.comment("Our own wind streaks beside Living Wind's: FULL, LIGHT or OFF.").defineEnum("ourTrails", Trails.LIGHT);
+        b.pop();
         SPEC = b.build();
     }
 
