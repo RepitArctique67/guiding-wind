@@ -20,8 +20,10 @@ public abstract class ParticleEngineWindMixin {
         WindParticles.seen(options);
     }
 
-    @Inject(method = "createParticle", at = @At("RETURN"))
+    @Inject(method = "createParticle", at = @At("HEAD"), cancellable = true)
     private void guidingwind$steerWindy(ParticleOptions options, double x, double y, double z, double xd, double yd, double zd, CallbackInfoReturnable<Particle> cir) {
-        if (cir.getReturnValue() != null) com.repit.guidingwind.client.WindySteer.adjust(cir.getReturnValue(), options, x, z);
+        if (com.repit.guidingwind.registry.ModRegistry.WINDY_STREAK == null) return;
+        double[] h = com.repit.guidingwind.client.WindySteer.heading(options, x, z);
+        if (h != null) cir.setReturnValue(((ParticleEngine) (Object) this).createParticle(com.repit.guidingwind.registry.ModRegistry.WINDY_STREAK.get(), x, y, z, h[0] * 0.15, 0.005, h[1] * 0.15));
     }
 }

@@ -732,7 +732,7 @@
   "screen.guidingwind.livingwind.windy": "Windy spell close by: %s",
   "screen.guidingwind.livingwind.push": "Pushes you: %s",
   "screen.guidingwind.livingwind.return": "Calms down in %s s",
-  "screen.guidingwind.livingwind.trails": "Our streaks: %s",
+  "screen.guidingwind.livingwind.trails": "Guiding Wind streaks: %s",
   "screen.guidingwind.livingwind.trails.full": "All",
   "screen.guidingwind.livingwind.trails.light": "A few",
   "screen.guidingwind.livingwind.trails.off": "None",
@@ -744,7 +744,7 @@
   "guidingwind.configuration.windyNear": "Windy spell close by",
   "guidingwind.configuration.push": "Push toward the target",
   "guidingwind.configuration.returnSeconds": "Seconds to calm down",
-  "guidingwind.configuration.ourTrails": "Our streaks beside Living Wind",
+  "guidingwind.configuration.ourTrails": "Guiding Wind streaks beside Living Wind",
   "guidingwind.configuration.steer": "Steer Living Wind's wind",
   "guidingwind.configuration.gustsNear": "Gusts close by (custom)",
   "screen.guidingwind.livingwind.windy.living_wind": "Windy's wind is carried by Living Wind (the \"Windy's wind\" option is left aside).",
@@ -805,7 +805,7 @@
   "screen.guidingwind.livingwind.windy.tip": "A windy spell close to the target: louder wind, more leaves.",
   "screen.guidingwind.livingwind.push.tip": "How much the wind pushes you toward the target (0: not at all).",
   "screen.guidingwind.livingwind.return.tip": "Seconds for the natural wind to come back after a journey.",
-  "screen.guidingwind.livingwind.trails.tip": "Our own wind streaks beside Living Wind's: all, a few, or none. Never fewer in caves.",
+  "screen.guidingwind.livingwind.trails.tip": "Guiding Wind's own wind streaks beside Living Wind's: all, a few, or none. Never fewer in caves.",
   "screen.guidingwind.livingwind.reset.tip": "Put every setting of this screen back to its default.",
   "screen.guidingwind.livingwind.reset": "Reset"
 }

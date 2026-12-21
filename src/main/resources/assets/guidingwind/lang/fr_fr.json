@@ -765,7 +765,7 @@
   "screen.guidingwind.livingwind.windy": "Coup de vent tout près : %s",
   "screen.guidingwind.livingwind.push": "Te pousse : %s",
   "screen.guidingwind.livingwind.return": "Se calme en %s s",
-  "screen.guidingwind.livingwind.trails": "Nos traînées : %s",
+  "screen.guidingwind.livingwind.trails": "Traînées de Guiding Wind : %s",
   "screen.guidingwind.livingwind.trails.full": "Toutes",
   "screen.guidingwind.livingwind.trails.light": "Quelques-unes",
   "screen.guidingwind.livingwind.trails.off": "Aucune",
@@ -777,7 +777,7 @@
   "guidingwind.configuration.windyNear": "Coup de vent tout près",
   "guidingwind.configuration.push": "Poussée vers la cible",
   "guidingwind.configuration.returnSeconds": "Secondes pour se calmer",
-  "guidingwind.configuration.ourTrails": "Nos traînées à côté de Living Wind",
+  "guidingwind.configuration.ourTrails": "Traînées de Guiding Wind à côté de Living Wind",
   "guidingwind.configuration.steer": "Orienter le vent de Living Wind",
   "guidingwind.configuration.gustsNear": "Rafales tout près (personnalisées)",
   "screen.guidingwind.livingwind.windy.living_wind": "Le vent de Windy est porté par Living Wind (l'option « Le vent de Windy » est laissée de côté).",
@@ -838,7 +838,7 @@
   "screen.guidingwind.livingwind.windy.tip": "Un coup de vent tout près de la cible : vent plus fort à l'oreille, plus de feuilles.",
   "screen.guidingwind.livingwind.push.tip": "À quel point le vent te pousse vers la cible (0 : pas du tout).",
   "screen.guidingwind.livingwind.return.tip": "Secondes pour que le vent naturel revienne après un voyage.",
-  "screen.guidingwind.livingwind.trails.tip": "Nos traînées à côté de celles de Living Wind : toutes, quelques-unes ou aucune. Jamais moins dans les grottes.",
+  "screen.guidingwind.livingwind.trails.tip": "Les traînées de vent de Guiding Wind à côté de celles de Living Wind : toutes, quelques-unes ou aucune. Jamais moins dans les grottes.",
   "screen.guidingwind.livingwind.reset.tip": "Remettre tous les réglages de cet écran à leur valeur par défaut.",
   "screen.guidingwind.livingwind.reset": "Réinitialiser"
 }

@@ -1,9 +1,7 @@
 package com.repit.guidingwind.client;
 
 import com.repit.guidingwind.compat.livingwind.LivingWindLink;
-import com.repit.guidingwind.mixin.ParticleAccess;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.particle.Particle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -23,33 +21,33 @@ public final class WindySteer {
         return ClientConfig.STEER_WINDY.get() ? Pilot.GUIDING_WIND : Pilot.NONE;
     }
 
-    public static void adjust(Particle particle, ParticleOptions options, double x, double z) {
-        if (!WindGuide.active() || WindGuide.exitMode()) return;
+    /**
+     * Where a Windy wind particle about to be made should blow ({x, z}, unit), or null to leave it alone. Windy's own
+     * particle is a flat picture facing the camera whose drawing always blows to the right, so it cannot be turned:
+     * during a journey it is drawn instead as our streak wearing Windy's sprites, which lies along its heading.
+     */
+    public static double[] heading(ParticleOptions options, double x, double z) {
+        if (!WindGuide.active() || WindGuide.exitMode()) return null;
         var key = BuiltInRegistries.PARTICLE_TYPE.getKey(options.getType());
-        if (key == null || !key.getNamespace().equals("windy")) return;
-        double hx, hz;
+        if (key == null || !key.getNamespace().equals("windy")) return null;
         switch (pilot()) {
             case LIVING_WIND -> { // Living Wind's own wind, as it blows now
                 float deg = LivingWindLink.steering() ? LivingWindLink.windHeading() : Float.NaN;
-                if (Float.isNaN(deg)) return;
-                hx = -Math.sin(Math.toRadians(deg));
-                hz = Math.cos(Math.toRadians(deg));
+                if (Float.isNaN(deg)) return null;
+                return new double[]{-Math.sin(Math.toRadians(deg)), Math.cos(Math.toRadians(deg))};
             }
             case GUIDING_WIND -> {
                 var level = Minecraft.getInstance().level;
                 var target = WindGuide.target();
                 BlockPos aim = WindGuide.aim();
-                if (level == null || target == null || aim == null || target.dimension() != level.dimension()) return;
+                if (level == null || target == null || aim == null || target.dimension() != level.dimension()) return null;
                 double dx = aim.getX() + 0.5 - x, dz = aim.getZ() + 0.5 - z, len = Math.sqrt(dx * dx + dz * dz);
-                if (len < 1) return;
-                hx = dx / len;
-                hz = dz / len;
+                return len < 1 ? null : new double[]{dx / len, dz / len};
             }
-            default -> { return; }
+            default -> {
+                return null;
+            }
         }
-        ParticleAccess p = (ParticleAccess) particle;
-        double speed = Math.max(Math.sqrt(p.guidingwind$xd() * p.guidingwind$xd() + p.guidingwind$zd() * p.guidingwind$zd()), 0.08);
-        particle.setParticleSpeed(hx * speed, p.guidingwind$yd(), hz * speed);
     }
 
     private WindySteer() {}

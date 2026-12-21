@@ -75,7 +75,7 @@ public final class ClientConfig {
         LW_WINDY_NEAR = b.comment("A windy period close to the target (louder wind, more leaves).").define("windyNear", true);
         LW_PUSH = b.comment("How much the wind pushes you toward the target (0: not at all).").defineInRange("push", 0.3, 0, 1);
         LW_RETURN = b.comment("Seconds for the natural wind to come back after a journey.").defineInRange("returnSeconds", 5.0, 1, 30);
-        LW_TRAILS = b.comment("Our own wind streaks beside Living Wind's: FULL, LIGHT or OFF.").defineEnum("ourTrails", Trails.LIGHT);
+        LW_TRAILS = b.comment("Guiding Wind's wind streaks beside Living Wind's: FULL, LIGHT or OFF.").defineEnum("ourTrails", Trails.LIGHT);
         b.pop();
         SPEC = b.build();
     }
