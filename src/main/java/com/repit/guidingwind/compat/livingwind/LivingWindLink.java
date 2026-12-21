@@ -29,7 +29,7 @@ public final class LivingWindLink {
     private static String installed = "";
     /** Why the link is off although the mod is there (Living Wind changed its classes); empty: fine. */
     private static String broken = "";
-    private static VarHandle strength, direction, turbulence, instability, gust, windy, playerPush, exposure;
+    private static VarHandle strength, direction, turbulence, instability, gust, windy, playerPush, exposure, current;
     private static double cap = 2.0;
 
     // Computed on the client thread, written by apply() (which may run on the network thread).
@@ -68,6 +68,7 @@ public final class LivingWindLink {
             windy = look.findStaticVarHandle(c, "windyPeriod", boolean.class);
             playerPush = optional(look, c, "entityWindPlayerMultiplier", float.class);
             exposure = optional(look, c, "exposure", float.class);
+            current = optional(look, c, "currentDirection", float.class);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             broken = e.getClass().getSimpleName() + ": " + e.getMessage();
             GuidingWind.LOGGER.warn("Living Wind {} found, but its classes changed (written for {}): the wind will not be steered. {}", installed, TESTED, broken);
@@ -107,6 +108,16 @@ public final class LivingWindLink {
 
     public static String broken() {
         return broken;
+    }
+
+    /** Where Living Wind's wind blows now (its convention, degrees), as every effect sees it; NaN if unknown. */
+    public static float windHeading() {
+        if (!working() || current == null) return Float.NaN;
+        try {
+            return (float) current.get();
+        } catch (RuntimeException e) {
+            return Float.NaN;
+        }
     }
 
     /** True while the world's wind is (or is still turning back from) the guiding wind. */

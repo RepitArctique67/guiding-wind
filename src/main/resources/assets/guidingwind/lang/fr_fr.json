@@ -779,5 +779,9 @@
   "guidingwind.configuration.returnSeconds": "Secondes pour se calmer",
   "guidingwind.configuration.ourTrails": "Nos traînées à côté de Living Wind",
   "guidingwind.configuration.steer": "Orienter le vent de Living Wind",
-  "guidingwind.configuration.gustsNear": "Rafales tout près (personnalisées)"
+  "guidingwind.configuration.gustsNear": "Rafales tout près (personnalisées)",
+  "screen.guidingwind.livingwind.windy.living_wind": "Le vent de Windy est porté par Living Wind (l'option « Le vent de Windy » est laissée de côté).",
+  "screen.guidingwind.livingwind.windy.guiding_wind": "Le vent de Windy est tourné vers la cible par Guiding Wind.",
+  "screen.guidingwind.livingwind.windy.none": "Le vent de Windy est laissé tel quel (option coupée).",
+  "guidingwind.configuration.steerWindyWind.tooltip": "Les particules de vent de Windy soufflent vers ta cible. Avec Living Wind installé, c'est Living Wind qui les porte et cette option est laissée de côté."
 }

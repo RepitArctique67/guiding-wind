@@ -42,7 +42,8 @@ public final class ClientConfig {
         GUIDE_FAVOURITES = b.comment("Guides and winds starred in the book's Guides tab: first on their board.").define("guideFavourites", "");
         BOOK_TABS = b.comment("The order of the book's bookmarks, as you moved them (hold one and slide it). Empty: the usual order.").define("bookTabs", "");
         BOOK_MOTION = b.comment("The book moves: bookmarks slide, pages turn, previews spin. Off: everything stays still.").define("bookMotion", true);
-        STEER_WINDY = b.comment("If the Windy mod is installed, its ambient wind blows toward the target you are tracking, so it never contradicts the guide.",
+        STEER_WINDY = b.comment("If the Windy mod is installed, its wind particles blow toward the target you are tracking.",
+                "With Living Wind installed, Living Wind carries them instead (its own wind is turned toward the target) and this option is left aside.",
                 "Read live: no restart needed.").define("steerWindyWind", true);
         USE_WINDY_SPRITES = b.comment("If the Windy mod is installed, draw the guiding wind with Windy's own sprites.")
                 .define("useWindySprites", true);

@@ -11,4 +11,7 @@ public interface ParticleAccess {
     @Accessor("yo") void guidingwind$yo(double v);
     @Accessor("zo") void guidingwind$zo(double v);
     @Accessor("hasPhysics") void guidingwind$physics(boolean v);
+    @Accessor("xd") double guidingwind$xd();
+    @Accessor("yd") double guidingwind$yd();
+    @Accessor("zd") double guidingwind$zd();
 }

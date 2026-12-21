@@ -24,7 +24,7 @@ public class LivingWindScreen extends Screen {
     @Override
     protected void init() {
         custom.clear();
-        int w = Math.min(150, (width - 30) / 2), x1 = width / 2 - w - 4, x2 = width / 2 + 4, y = 70;
+        int w = Math.min(150, (width - 30) / 2), x1 = width / 2 - w - 4, x2 = width / 2 + 4, y = 76;
         toggle(x1, y, w, "enabled", ClientConfig.LW_ENABLED);
         addRenderableWidget(Button.builder(presetText(), b -> {
             var all = LivingWindProfile.Preset.values();
@@ -124,6 +124,8 @@ public class LivingWindScreen extends Screen {
                 : !LivingWindLink.working() ? Component.translatable(K + "broken", LivingWindLink.TESTED)
                 : Component.translatable(LivingWindLink.steering() ? K + "steering" : K + "ready", LivingWindLink.TESTED);
         g.drawCenteredString(font, status, width / 2, 46, LivingWindLink.present() && !LivingWindLink.working() ? 0xFFE07050 : 0xFFC8BCA0);
+        if (net.neoforged.fml.ModList.get().isLoaded("windy")) // one pilot for Windy's wind: Living Wind when linked, else our option
+            g.drawCenteredString(font, Component.translatable(K + "windy." + com.repit.guidingwind.client.WindySteer.pilot().name().toLowerCase(java.util.Locale.ROOT)), width / 2, 60, 0xFFC8BCA0);
     }
 
     @Override

@@ -746,5 +746,9 @@
   "guidingwind.configuration.returnSeconds": "Seconds to calm down",
   "guidingwind.configuration.ourTrails": "Our streaks beside Living Wind",
   "guidingwind.configuration.steer": "Steer Living Wind's wind",
-  "guidingwind.configuration.gustsNear": "Gusts close by (custom)"
+  "guidingwind.configuration.gustsNear": "Gusts close by (custom)",
+  "screen.guidingwind.livingwind.windy.living_wind": "Windy's wind is carried by Living Wind (the \"Windy's wind\" option is left aside).",
+  "screen.guidingwind.livingwind.windy.guiding_wind": "Windy's wind is turned toward the target by Guiding Wind.",
+  "screen.guidingwind.livingwind.windy.none": "Windy's wind is left alone (option off).",
+  "guidingwind.configuration.steerWindyWind.tooltip": "Windy's wind particles blow toward your target. With Living Wind installed, Living Wind carries them instead and this option is left aside."
 }
