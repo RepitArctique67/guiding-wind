@@ -17,7 +17,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.IntValue GUIDE_LIGHT;
     public static final ModConfigSpec.ConfigValue<String> GUIDE_HOLDS;
     public static final ModConfigSpec.ConfigValue<String> GUIDE_MOVES;
-    public static final ModConfigSpec.BooleanValue GUIDE_GHOST, GUIDE_ACROSS, BOOK_MOTION;
+    public static final ModConfigSpec.BooleanValue GUIDE_GHOST, GUIDE_ACROSS, BOOK_MOTION, GUIDE_WIND;
     public static final ModConfigSpec.ConfigValue<String> BOOK_TABS, GUIDE_PLACES, GUIDE_FAVOURITES, GUIDE_ORDER;
     public enum Trails { FULL, LIGHT, OFF }
     public static final ModConfigSpec.BooleanValue LW_ENABLED, LW_WINDY_NEAR;
@@ -65,6 +65,7 @@ public final class ClientConfig {
                 "Seen by this player only; it changes nothing in the world.").defineInRange("guideLight", -1, -1, 15);
         GUIDE_GHOST = b.comment("The guide is see-through, like a ghost.").define("guideGhost", false);
         GUIDE_ACROSS = b.comment("When there is no way on, the guide vanishes and waits on the other side, instead of stopping at the edge.").define("guideAcross", false);
+        GUIDE_WIND = b.comment("With a creature guide: the wind streaks, and Living Wind's wind turned toward the target, show too. Off: the creature alone.").define("guideWind", false);
         b.comment("Living Wind (either edition): during a journey, its wind blows toward your target, for you alone.").push("livingWind");
         LW_ENABLED = b.comment("Steer Living Wind's wind toward the target you are tracking. Read live.").define("steer", true);
         LW_PRESET = b.comment("GENTLE, NORMAL or STORM; CUSTOM uses the three values below.").defineEnum("preset", com.repit.guidingwind.compat.livingwind.LivingWindProfile.Preset.NORMAL);

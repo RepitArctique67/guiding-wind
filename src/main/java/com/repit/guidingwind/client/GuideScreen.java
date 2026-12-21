@@ -156,9 +156,10 @@ public class GuideScreen extends Screen {
                 rebuildWidgets();
             }).bounds(x, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
             y += row;
-            toggle(x, y, w, "ghost", ClientConfig.GUIDE_GHOST);
+            toggle(x, y, w / 2 - 1, "ghost", ClientConfig.GUIDE_GHOST);
+            toggle(x + w / 2 + 1, y, w / 2 - 1, "across", ClientConfig.GUIDE_ACROSS);
             y += row;
-            toggle(x, y, w, "across", ClientConfig.GUIDE_ACROSS);
+            toggle(x, y, w, "windtoo", ClientConfig.GUIDE_WIND);
             slider(x2, y2, w, "nearest", ClientConfig.GUIDE_NEAREST, 1.5, 12);
             slider(x2, y2 + row, w, "farthest", ClientConfig.GUIDE_FARTHEST, 4, 32);
             slider(x2, y2 + row * 2, w, "faster", ClientConfig.GUIDE_FASTER, 1, 1.6);
@@ -249,6 +250,7 @@ public class GuideScreen extends Screen {
             ClientConfig.GUIDE_HOLDS.set("");
             ClientConfig.GUIDE_GHOST.set(ClientConfig.GUIDE_GHOST.getDefault());
             ClientConfig.GUIDE_ACROSS.set(ClientConfig.GUIDE_ACROSS.getDefault());
+            ClientConfig.GUIDE_WIND.set(ClientConfig.GUIDE_WIND.getDefault());
             ClientConfig.GUIDE_MOVES.set(ClientConfig.GUIDE_MOVES.getDefault()); // the creature decides again
             message = Component.translatable("screen.guidingwind.guide.reset_done");
             rebuildWidgets();

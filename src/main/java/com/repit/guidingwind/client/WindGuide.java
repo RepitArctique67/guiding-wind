@@ -320,7 +320,7 @@ public final class WindGuide {
             BlockPos cave = WindField.underground() && !WindField.water() ? WindField.pathEnd() : null; // in a cave: the end of the path found through the air
             if (cave != null) MobGuide.lead(level, player, cave, true);
             else MobGuide.lead(level, player, aim, h < 40);
-            return;
+            if (!ClientConfig.GUIDE_WIND.get()) return; // the creature alone, unless the wind is asked for too
         }
 
         if (gustTicks > 0) {

@@ -840,5 +840,8 @@
   "screen.guidingwind.livingwind.return.tip": "Secondes pour que le vent naturel revienne après un voyage.",
   "screen.guidingwind.livingwind.trails.tip": "Les traînées de vent de Guiding Wind à côté de celles de Living Wind : toutes, quelques-unes ou aucune. Jamais moins dans les grottes.",
   "screen.guidingwind.livingwind.reset.tip": "Remettre tous les réglages de cet écran à leur valeur par défaut.",
-  "screen.guidingwind.livingwind.reset": "Réinitialiser"
+  "screen.guidingwind.livingwind.reset": "Réinitialiser",
+  "screen.guidingwind.guide.windtoo": "Vent aussi",
+  "screen.guidingwind.guide.windtoo.tip": "Afficher les traînées de vent, et le vent de Living Wind tourné vers la cible, avec la créature. Coupé : la créature guide seule.",
+  "guidingwind.configuration.guideWind": "Vent avec le guide créature"
 }

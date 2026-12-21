@@ -807,5 +807,8 @@
   "screen.guidingwind.livingwind.return.tip": "Seconds for the natural wind to come back after a journey.",
   "screen.guidingwind.livingwind.trails.tip": "Guiding Wind's own wind streaks beside Living Wind's: all, a few, or none. Never fewer in caves.",
   "screen.guidingwind.livingwind.reset.tip": "Put every setting of this screen back to its default.",
-  "screen.guidingwind.livingwind.reset": "Reset"
+  "screen.guidingwind.livingwind.reset": "Reset",
+  "screen.guidingwind.guide.windtoo": "Wind too",
+  "screen.guidingwind.guide.windtoo.tip": "Show the wind streaks, and Living Wind's wind turned toward the target, along with the creature. Off: the creature guides alone.",
+  "guidingwind.configuration.guideWind": "Wind with the creature guide"
 }
