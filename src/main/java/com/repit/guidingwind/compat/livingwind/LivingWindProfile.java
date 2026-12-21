@@ -7,7 +7,7 @@ package com.repit.guidingwind.compat.livingwind;
  */
 public final class LivingWindProfile {
     public enum Preset {
-        GENTLE(0.15, 0.8, 0.3), NORMAL(0.25, 1.4, 0.6), STORM(0.4, 1.8, 1.0), CUSTOM(0.25, 1.4, 0.6);
+        GENTLE(0.15, 0.8, 0.3), NORMAL(0.5, 1.4, 0.6), STORM(0.6, 1.8, 1.0), CUSTOM(0.25, 1.4, 0.6);
 
         public final double far, near, gusts;
 

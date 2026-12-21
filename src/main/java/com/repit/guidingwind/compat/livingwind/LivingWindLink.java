@@ -31,6 +31,9 @@ public final class LivingWindLink {
     private static String broken = "";
     private static VarHandle strength, direction, turbulence, instability, gust, windy, playerPush, exposure, current;
     private static double cap = 2.0;
+    /** Our particles that Living Wind must not blow about: they follow the path we give them. */
+    private static final String[] IMMUNE = {"footprint", "wind_streak", "wind_streak_fire", "windy_streak", "windy_streak_fire", "firefly", "bubble", "dust_ball", "mist"};
+    private static Object streakMin; // its client option "Minimum Streak Wind", read live
 
     // Computed on the client thread, written by apply() (which may run on the network thread).
     private static volatile boolean steering;
@@ -74,10 +77,20 @@ public final class LivingWindLink {
             GuidingWind.LOGGER.warn("Living Wind {} found, but its classes changed (written for {}): the wind will not be steered. {}", installed, TESTED, broken);
             return;
         }
+        try { // our particles keep the path we give them (also listed in its wind_immune tags, data and local)
+            var immune = Class.forName("com.macatmovie.livingwind.api.ParticleWindApi").getMethod("registerImmune", String.class);
+            for (String p : IMMUNE) immune.invoke(null, GuidingWind.MODID + ":" + p);
+        } catch (Throwable e) { // the tags still do it
+            GuidingWind.LOGGER.debug("Living Wind: ParticleWindApi.registerImmune not found ({}), relying on its tags", e.toString());
+        }
         try { // Living Wind's own ceiling, never gone past
             Object v = Class.forName("com.macatmovie.livingwind.config.WindConfig").getField("MAX_EFFECTIVE_STRENGTH").get(null);
             if (v instanceof net.neoforged.neoforge.common.ModConfigSpec.DoubleValue d) cap = d.get();
         } catch (Throwable ignored) { // not loaded in this edition, or renamed: keep 2
+        }
+        try {
+            streakMin = Class.forName("com.macatmovie.livingwind.config.ClientWindConfig").getField("WIND_STREAKS_MIN_STRENGTH").get(null);
+        } catch (Throwable ignored) {
         }
         GuidingWind.LOGGER.info("Living Wind {} ({} edition) found: the guiding wind steers it (written for {}).", installed, edition == Edition.SERVER ? "server" : "client", TESTED);
     }
@@ -88,6 +101,15 @@ public final class LivingWindLink {
         } catch (ReflectiveOperationException e) {
             return null;
         }
+    }
+
+    /** The least strength at which Living Wind draws its own streaks (its option, 0.4 by default), with a margin; 0 if unknown. */
+    static double streakFloor() {
+        try {
+            if (streakMin instanceof net.neoforged.neoforge.common.ModConfigSpec.DoubleValue d) return d.get() + 0.1;
+        } catch (RuntimeException ignored) { // config not loaded yet
+        }
+        return 0;
     }
 
     public static Edition edition() {
@@ -160,7 +182,12 @@ public final class LivingWindLink {
             boolean custom = preset == LivingWindProfile.Preset.CUSTOM;
             double p = LivingWindProfile.progress(startDistance, d, ClientConfig.LW_FULL_AT.get());
             float heading = d < 1 && last != null ? last.direction() : LivingWindProfile.heading(dx, dz);
-            var v = LivingWindProfile.at(p, heading, custom ? ClientConfig.LW_FAR.get() : preset.far, custom ? ClientConfig.LW_NEAR.get() : preset.near,
+            double far = custom ? ClientConfig.LW_FAR.get() : preset.far, near = custom ? ClientConfig.LW_NEAR.get() : preset.near;
+            if (preset == LivingWindProfile.Preset.NORMAL || preset == LivingWindProfile.Preset.STORM) { // its streaks from the start of the journey
+                far = Math.max(far, streakFloor());
+                near = Math.max(near, far);
+            }
+            var v = LivingWindProfile.at(p, heading, far, near,
                     custom ? ClientConfig.LW_GUSTS.get() : preset.gusts, ClientConfig.LW_WINDY_NEAR.get(), cap);
             float g = v.gust();
             if (WindGuide.gusting()) g = Math.max(g, 1.0f); // the gust key: the world's wind rushes too

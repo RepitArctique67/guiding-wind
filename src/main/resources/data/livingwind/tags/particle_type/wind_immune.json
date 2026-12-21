@@ -1,0 +1,41 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "guidingwind:footprint",
+      "required": false
+    },
+    {
+      "id": "guidingwind:wind_streak",
+      "required": false
+    },
+    {
+      "id": "guidingwind:wind_streak_fire",
+      "required": false
+    },
+    {
+      "id": "guidingwind:windy_streak",
+      "required": false
+    },
+    {
+      "id": "guidingwind:windy_streak_fire",
+      "required": false
+    },
+    {
+      "id": "guidingwind:firefly",
+      "required": false
+    },
+    {
+      "id": "guidingwind:bubble",
+      "required": false
+    },
+    {
+      "id": "guidingwind:dust_ball",
+      "required": false
+    },
+    {
+      "id": "guidingwind:mist",
+      "required": false
+    }
+  ]
+}
