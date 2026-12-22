@@ -61,6 +61,7 @@ public class MyWindsScreen extends Screen {
             message = Component.translatable("screen.guidingwind.workshop.reset_all_done");
         }).bounds(left() + w + 4, height - 22, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(right() - w, height - 22, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        com.repit.guidingwind.client.screen.Leather.autoTips(children()); // an explanation on every setting
     }
 
     @Override

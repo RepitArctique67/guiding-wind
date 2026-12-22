@@ -39,6 +39,11 @@ public final class TargetCatalog {
         return lookup.contains(target);
     }
 
+    /** This place can be found here, and the server does not hide it. */
+    public boolean contains(Kind kind, Holder<?> h) {
+        return h.unwrapKey().map(k -> contains(new CompassTarget(kind, k.location()))).orElse(false);
+    }
+
     public static synchronized TargetCatalog get(ServerLevel level) {
         return CACHE.computeIfAbsent(level.dimension(), k -> build(level));
     }
@@ -92,7 +97,7 @@ public final class TargetCatalog {
         }
         biomes.getTags().forEach(pair -> {
             HolderSet.Named<Biome> set = pair.getSecond();
-            if (set.size() > 1 && set.stream().anyMatch(all::contains)) {
+            if (set.size() > 1 && set.stream().anyMatch(h -> all.contains(h) && h.unwrapKey().map(k -> !isBlacklisted(k.location())).orElse(false))) {
                 out.add(new CompassTarget(Kind.BIOME_TAG, pair.getFirst().location()));
             }
         });

@@ -322,7 +322,7 @@ public final class AeronauticsCompat {
             if (guide == null || !guide.pos().pos().equals(entry.getValue())) return true; // the player chose something else
             GlobalPos now = locate(e.getServer(), t);
             if (now == null || now.pos().distSqr(entry.getValue()) < 36) return false;
-            GuidingWindApi.guideTo(player, now, GuidingWindApi.Source.COMPASS, null);
+            GuideManager.start(player, now, GuidingWindApi.Source.COMPASS, null); // the same journey: a search asked meanwhile goes on
             entry.setValue(now.pos());
             return false;
         });

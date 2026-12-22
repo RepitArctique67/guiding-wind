@@ -89,9 +89,17 @@ public final class StructureVisits {
         for (String key : old.getAllKeys()) if (key.startsWith(com.repit.guidingwind.GuidingWind.MODID) && !now.contains(key)) now.put(key, old.get(key).copy());
     }
 
+    /** A structure or biome of this server: nothing else is worth paying for, or remembering. */
+    private static boolean exists(ServerPlayer player, String id) {
+        boolean biome = id.startsWith(com.repit.guidingwind.value.BiomePreview.PREFIX);
+        ResourceLocation rl = ResourceLocation.tryParse(biome ? id.substring(com.repit.guidingwind.value.BiomePreview.PREFIX.length()) : id);
+        return rl != null && player.registryAccess().registryOrThrow(biome ? Registries.BIOME : Registries.STRUCTURE).containsKey(rl);
+    }
+
     /** The player pays to see a structure not visited yet. True if paid (in creative it takes what there is, and asks for nothing more). */
     public static boolean buyReveal(ServerPlayer player, String id) {
         if (visited(player, id)) return true;
+        if (!exists(player, id)) return false;
         var inv = player.getInventory();
         if (!player.getAbilities().instabuild && inv.countItem(Items.EMERALD) < revealCost()) {
             player.displayClientMessage(Component.translatable("message.guidingwind.reveal_no_emeralds", revealCost()), true);

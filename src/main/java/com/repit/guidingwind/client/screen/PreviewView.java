@@ -226,7 +226,7 @@ public final class PreviewView extends BookPage {
                 pose.pushPose();
                 pose.translate(p & 255, p >> 8 & 255, p >> 16 & 255);
                 if (liquid) waterTop(pose, buffers, state); // liquids have no block model
-                else dispatcher.renderSingleBlock(state, pose, buffers, 0xF000F0, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY);
+                else if (!com.repit.guidingwind.client.SafeDraw.failed(state.getBlock())) com.repit.guidingwind.client.SafeDraw.draw(pose, state.getBlock(), () -> dispatcher.renderSingleBlock(state, pose, buffers, 0xF000F0, net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY));
                 pose.popPose();
             }
             PreviewMesh.drawCreatures(v, pose, buffers, minX, maxX);

@@ -73,6 +73,20 @@ public final class AutoPricing {
         return sampled;
     }
 
+    /** Which computation counts: one still running for a world that was left, or started before a reload, publishes nothing. */
+    private static final java.util.concurrent.atomic.AtomicInteger RUN = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Server stopping: these prices are those of its world. */
+    public static void clear() {
+        RUN.incrementAndGet();
+        ready = false;
+        structures = Map.of();
+        biomePrices = Map.of();
+        sampled = Map.of();
+        ItemValues.clear();
+        RouteIndex.clear();
+    }
+
     /** Auto price of a biome in a dimension, or -1 if unknown. */
     public static int biome(ResourceKey<Level> dim, ResourceLocation id) {
         var m = biomePrices.get(dim);
@@ -86,7 +100,10 @@ public final class AutoPricing {
      * datapack reload, everything is computed in the background and saved for next time.
      */
     public static void start(MinecraftServer server, boolean useSaved) {
+        if (useSaved) clear(); // another world
         ready = false;
+        final int mine = RUN.incrementAndGet();
+        java.util.function.BooleanSupplier wanted = () -> RUN.get() == mine;
         String fingerprint;
         try {
             fingerprint = PriceCache.fingerprint(server);
@@ -99,7 +116,7 @@ public final class AutoPricing {
                 com.repit.guidingwind.search.TargetCatalog.clear();
                 ready = true;
                 GuidingWind.LOGGER.info("Guiding Wind auto-pricing loaded from the world save: {} structures", structures.size());
-                com.repit.guidingwind.search.SearchScheduler.executor().execute(() -> RouteIndex.build(server));
+                com.repit.guidingwind.search.SearchScheduler.executor().execute(() -> RouteIndex.build(server, wanted));
                 return;
             }
         } catch (Throwable t) {
@@ -110,10 +127,22 @@ public final class AutoPricing {
         com.repit.guidingwind.search.SearchScheduler.executor().execute(() -> {
             long t0 = System.currentTimeMillis();
             try {
-                ItemValues.compute(server);
+                try {
+                    ItemValues.compute(server);
+                } catch (RuntimeException | LinkageError e) {
+                    GuidingWind.LOGGER.warn("Item values not computed, their rarity is used", e);
+                }
                 Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq = new HashMap<>();
-                for (ServerLevel level : server.getAllLevels()) biomeFreq.put(level.dimension(), sampleBiomes(level));
-                computeStructures(server, biomeFreq);
+                for (ServerLevel level : server.getAllLevels()) {
+                    try {
+                        biomeFreq.put(level.dimension(), sampleBiomes(level));
+                    } catch (RuntimeException | LinkageError e) { // this dimension only
+                        GuidingWind.LOGGER.warn("Biomes of {} not sampled", level.dimension().location(), e);
+                    }
+                }
+                Map<ResourceLocation, StructureInfo> found = computeStructures(server, biomeFreq);
+                if (!wanted.getAsBoolean()) return;
+                structures = found;
                 Map<ResourceKey<Level>, Map<ResourceLocation, Integer>> bp = new HashMap<>();
                 biomeFreq.forEach((dim, freq) -> {
                     Map<ResourceLocation, Integer> prices = new HashMap<>();
@@ -135,7 +164,7 @@ public final class AutoPricing {
                     server.execute(() -> PriceCache.write(server, fp, cal, st, b, sm)); // saved with the world
                 }
                 GuidingWind.LOGGER.info("Guiding Wind auto-pricing ready: {} structures, {} ms", structures.size(), System.currentTimeMillis() - t0);
-                RouteIndex.build(server); // mission routes by item, from the same loot tables
+                RouteIndex.build(server, wanted); // mission routes by item, from the same loot tables
                 GuidingWind.LOGGER.info("Guiding Wind calibration: {}", calibration);
                 if (Boolean.getBoolean("guidingwind.dumpPrices")) { // dev calibration
                     structures.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e -> GuidingWind.LOGGER.info("[dump] {} price={} loot={} dist={} src={} tables={}",
@@ -149,13 +178,14 @@ public final class AutoPricing {
                 }
             } catch (Throwable t) {
                 GuidingWind.LOGGER.warn("Guiding Wind auto-pricing failed, using keyword prices", t);
+                if (wanted.getAsBoolean() && !RouteIndex.ready()) RouteIndex.build(server, wanted); // the missions do not need the prices
             }
         });
     }
 
     // ---------------------------------------------------------------- structures
 
-    private static void computeStructures(MinecraftServer server, Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq) {
+    private static Map<ResourceLocation, StructureInfo> computeStructures(MinecraftServer server, Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq) {
         var access = server.registryAccess();
         var structureReg = access.registryOrThrow(Registries.STRUCTURE);
         LootValues loot = new LootValues(server);
@@ -201,7 +231,12 @@ public final class AutoPricing {
                 matchByName(id, lootIds, tables);
             }
             if (tables.isEmpty()) source = "none";
-            double value = lootValue(loot, tables);
+            double value = 0;
+            try {
+                value = lootValue(loot, tables);
+            } catch (RuntimeException | LinkageError e) { // this structure only
+                GuidingWind.LOGGER.warn("Loot of {} unreadable", id, e);
+            }
             double dist = placement.containsKey(id) ? placement.get(id)[0] : 512;
             raw.put(id, new double[]{value, dist});
             tablesOf.put(id, List.copyOf(tables));
@@ -235,7 +270,7 @@ public final class AutoPricing {
             }
             out.put(e.getKey(), new StructureInfo(e.getValue()[0], e.getValue()[1], tablesOf.get(e.getKey()), sourceOf.get(e.getKey()), price));
         }
-        structures = out;
+        return out;
     }
 
     public static volatile String calibration = "";

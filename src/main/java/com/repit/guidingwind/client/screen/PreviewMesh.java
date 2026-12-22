@@ -63,13 +63,14 @@ final class PreviewMesh {
             if (p < 0) continue;
             var state = Block.stateById((int) (p >>> 24));
             if (state.isAir() || state.getBlock() instanceof LiquidBlock || state.getRenderShape() != RenderShape.MODEL) continue;
+            PoseStack.Pose before = ps.last();
             ps.pushPose();
             ps.translate(p & 255, p >> 8 & 255, p >> 16 & 255);
             try {
                 dispatcher.renderSingleBlock(state, ps, source, 0xF000F0, OverlayTexture.NO_OVERLAY);
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException | LinkageError ignored) {
             }
-            ps.popPose();
+            com.repit.guidingwind.client.SafeDraw.unwind(ps, before);
         }
         var data = builder.build();
         if (data == null) { bytes.close(); return null; }
@@ -93,7 +94,15 @@ final class PreviewMesh {
             for (long p : v) {
                 if (p > -BiomePreview.ENTITY) continue;
                 long c = -p - BiomePreview.ENTITY;
-                Entity e = BuiltInRegistries.ENTITY_TYPE.byId((int) (c >>> 24)).create(mc.level);
+                var type = BuiltInRegistries.ENTITY_TYPE.byId((int) (c >>> 24));
+                if (com.repit.guidingwind.client.SafeDraw.failed(type)) continue;
+                Entity e;
+                try {
+                    e = type.create(mc.level);
+                } catch (RuntimeException | LinkageError x) {
+                    com.repit.guidingwind.client.SafeDraw.fail(type, x);
+                    continue;
+                }
                 if (e == null) continue;
                 inWater(e);
                 int n = creatures.size();
@@ -106,6 +115,7 @@ final class PreviewMesh {
         erd.setRenderShadow(false);
         for (Object[] c : creatures) {
             Entity e = (Entity) c[0];
+            if (com.repit.guidingwind.client.SafeDraw.failed(e.getType())) continue;
             double vx = (double) c[4], phase = (double) c[5];
             double x = minX - 3 + Math.floorMod((long) (((double) c[1] - minX + 3 + vx * t) * 1000), (long) (span * 1000)) / 1000.0;
             double y = (double) c[2] + 0.25 + 0.3 * Math.sin(t * 1.3 + phase);
@@ -119,10 +129,7 @@ final class PreviewMesh {
             pose.pushPose();
             pose.translate(x + 0.5, y, (double) c[3] + 0.5);
             pose.scale(big, big, big);
-            try {
-                erd.render(e, 0, 0, 0, 0, (float) (t * 20 % 1), pose, buffers, 0xF000F0);
-            } catch (RuntimeException ignored) {
-            }
+            com.repit.guidingwind.client.SafeDraw.draw(pose, e.getType(), () -> erd.render(e, 0, 0, 0, 0, (float) (t * 20 % 1), pose, buffers, 0xF000F0));
             pose.popPose();
         }
         erd.setRenderShadow(true);

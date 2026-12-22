@@ -32,6 +32,7 @@ public final class WindObjects {
     private static final int MAX = 6;
     private static final List<Obj> LIVE = new ArrayList<>();
     private static final Map<ResourceLocation, Entity> GHOSTS = new HashMap<>();
+    private static net.minecraft.client.multiplayer.ClientLevel world;
     private static final boolean GECKO = net.neoforged.fml.ModList.get().isLoaded("geckolib"); // checked before any use of GeckoWinds
 
     private static final class Obj {
@@ -58,6 +59,7 @@ public final class WindObjects {
 
     /** Resources reloaded: the GeckoLib models are read again. */
     static void reloaded() {
+        LIVE.removeIf(o -> usable(o.def) == null);
         if (GECKO) com.repit.guidingwind.compat.geckolib.GeckoWinds.clear();
     }
 
@@ -65,6 +67,7 @@ public final class WindObjects {
     public static String usable(WindDef d) {
         for (String choice : d.subject().split("\\|")) {
             String s = choice.trim();
+            if (com.repit.guidingwind.client.SafeDraw.failed(s)) continue;
             if (s.startsWith("gecko:")) {
                 if (GECKO && com.repit.guidingwind.compat.geckolib.GeckoWinds.has(s.substring(6))) return s;
             } else if (s.startsWith("model:")) {
@@ -110,6 +113,7 @@ public final class WindObjects {
     /** The imported Blockbench model to show at this age ({@code model:a,b,c}: one after the other), or null if missing. */
     private static net.minecraft.client.resources.model.BakedModel frame(String subject, int age) {
         String[] frames = subject.substring(6).split(",");
+        if (frames.length == 0) return null; // only commas
         ResourceLocation rl = ResourceLocation.tryParse(frames[(age / 4) % frames.length].trim());
         if (rl == null) return null;
         var models = Minecraft.getInstance().getModelManager();
@@ -131,7 +135,12 @@ public final class WindObjects {
     @net.neoforged.bus.api.SubscribeEvent
     public static void onTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post e) {
         var level = Minecraft.getInstance().level;
-        if (level == null) { LIVE.clear(); return; }
+        if (level != world) { // another world: nothing of the last one is kept
+            world = level;
+            LIVE.clear();
+            GHOSTS.clear();
+        }
+        if (level == null) return;
         for (Iterator<Obj> it = LIVE.iterator(); it.hasNext(); ) {
             Obj o = it.next();
             o.prev = o.pos;
@@ -179,7 +188,8 @@ public final class WindObjects {
     public static void draw(String subject, boolean ally, WindDef def, double dx, double dz, float spin, int age, float pt, float s, float fade, int light,
                      PoseStack pose, MultiBufferSource.BufferSource buffers) {
         var mc = Minecraft.getInstance();
-        try {
+        if (com.repit.guidingwind.client.SafeDraw.failed(subject)) return;
+        com.repit.guidingwind.client.SafeDraw.draw(pose, subject, () -> {
             float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
             // An ally is a ghost: see-through.
             MultiBufferSource look = ally ? new GhostBuffers(buffers, 0.45f * fade * (float) Math.min(1, def.opacity())) : buffers;
@@ -189,7 +199,8 @@ public final class WindObjects {
                 pose.scale(s, s, s);
                 com.repit.guidingwind.compat.geckolib.GeckoWinds.render(subject.substring(6), pose, look, light, pt);
             } else if (ally && id0 != null && BuiltInRegistries.ENTITY_TYPE.containsKey(id0)) {
-                Entity ghost = GHOSTS.computeIfAbsent(id0, id -> BuiltInRegistries.ENTITY_TYPE.getOptional(id).map(t -> t.create(mc.level)).orElse(null));
+                Entity ghost = GHOSTS.get(id0);
+                if (ghost == null || ghost.level() != mc.level) GHOSTS.put(id0, ghost = BuiltInRegistries.ENTITY_TYPE.get(id0).create(mc.level));
                 if (ghost != null) {
                     ghost.setYRot(yaw);
                     if (ghost instanceof LivingEntity le) { le.yBodyRot = le.yBodyRotO = le.yHeadRot = le.yHeadRotO = yaw; }
@@ -218,8 +229,7 @@ public final class WindObjects {
                             net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, pose, look, mc.level, 0);
                 }
             }
-        } catch (RuntimeException ignored) {
-        }
+        });
     }
 
     private WindObjects() {}

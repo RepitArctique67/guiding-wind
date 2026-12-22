@@ -32,6 +32,13 @@ public final class SkyGuide {
         active = false;
     }
 
+    /** Another world: gone at once, without fading. */
+    static void reset() {
+        active = false;
+        shown = null;
+        fade = 0;
+    }
+
     static Vec3 direction() {
         return dir;
     }

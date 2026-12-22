@@ -66,6 +66,7 @@ public final class Network {
         });
         r.playToServer(ExitRequestPayload.TYPE, ExitRequestPayload.STREAM_CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer player)) return;
+            if (!com.repit.guidingwind.item.CompassFeature.CAVES.allowedFor(player)) return;
             long now = player.serverLevel().getGameTime(); // rate limit: one seed prediction per player every 2 s
             if (!exitAllowed(player.getUUID(), now)) return;
             ServerLevel level = player.serverLevel();
@@ -90,7 +91,7 @@ public final class Network {
                 net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, OpenCompassPayload.create(player, player.serverLevel(), TargetCatalog.get(player.serverLevel())));
         });
         r.playToServer(StopGuidePayload.TYPE, StopGuidePayload.STREAM_CODEC, (p, ctx) -> {
-            if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.guide.GuideManager.stop(player);
+            if (ctx.player() instanceof ServerPlayer player) GuidingWindApi.stop(player);
         });
         r.playToServer(UseEchoPayload.TYPE, UseEchoPayload.STREAM_CODEC, (p, ctx) -> {
             if (ctx.player() instanceof ServerPlayer player) com.repit.guidingwind.guide.Astronomy.use(player, p.name());
@@ -159,7 +160,7 @@ public final class Network {
             Runnable refund = null;
             if (!free) {
                 player.giveExperienceLevels(-cost);
-                if (com.repit.guidingwind.config.ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> GuidingWindApi.current(player).giveExperienceLevels(cost);
+                if (com.repit.guidingwind.config.ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> GuidingWindApi.giveBack(player, back -> back.giveExperienceLevels(cost));
             }
             GuidingWindApi.searchAndGuide(player, p.target(), GuidingWindApi.Source.COMPASS, null, refund);
         });

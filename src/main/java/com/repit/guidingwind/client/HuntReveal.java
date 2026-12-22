@@ -61,6 +61,13 @@ final class HuntReveal {
         if (++ringStep >= RING_MARKS) ringStep = -1;
     }
 
+    static void forget() {
+        mob = null;
+        climb = 0;
+        ringAt = null;
+        ringStep = -1;
+    }
+
     /** Every client tick: the crimson climbing the body, then the lasting glow. */
     static void tick(ClientLevel level) {
         tickRing(level);

@@ -60,7 +60,7 @@ final class GuidePreview {
         if (!s.equals(shape)) {
             boolean model = s.startsWith("gecko:") || s.startsWith("model:");
             EntityType<?> t = model ? EntityType.PIG : GuideDef.creature(s);
-            mob = t != null && t.create(mc.level) instanceof LivingEntity le ? le : null;
+            mob = SafeDraw.living(t, mc.level);
             shape = s;
             held = "";
             way = List.of();
@@ -142,13 +142,12 @@ final class GuidePreview {
         pose.scale(size, size, size);
         var buffers = g.bufferSource();
         net.minecraft.client.renderer.MultiBufferSource look = def.ghost() ? new com.repit.guidingwind.client.wind.GhostBuffers(buffers, 0.45f) : buffers;
-        try {
-            if (s.startsWith("gecko:") || s.startsWith("model:")) MobGuide.drawModel(s, def, motion, pace / 20, mob, pt, 0xF000F0, pose, look, buffers);
-            else erd.render(mob, 0, 0, 0, mob.yBodyRot, pt, pose, look, 0xF000F0);
+        LivingEntity body = mob;
+        if (!SafeDraw.draw(pose, body.getType(), () -> {
+            if (s.startsWith("gecko:") || s.startsWith("model:")) MobGuide.drawModel(s, def, motion, pace / 20, body, pt, 0xF000F0, pose, look, buffers);
+            else erd.render(body, 0, 0, 0, body.yBodyRot, pt, pose, look, 0xF000F0);
             buffers.endBatch();
-        } catch (RuntimeException e) {
-            mob = null;
-        }
+        })) mob = null;
         erd.setRenderShadow(true);
         com.mojang.blaze3d.platform.Lighting.setupFor3DItems();
         pose.popPose();

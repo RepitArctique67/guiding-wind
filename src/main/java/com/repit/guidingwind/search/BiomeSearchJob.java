@@ -15,17 +15,18 @@ import java.util.function.Predicate;
 /**
  * Nearest biome by sampling the biome noise in square rings. Nothing is loaded or generated:
  * it is a pure function of the seed, the same computation world generation threads do, so it is
- * safe off the server thread. Finishes the ring of the first hit plus one more, keeps the nearest.
+ * safe off the server thread. Goes on until nothing nearer than the best hit is left.
  */
 public final class BiomeSearchJob implements SearchJob {
 
+    private final net.minecraft.world.level.border.WorldBorder border;
     private final BiomeSource source;
     private final Climate.Sampler sampler;
     private final Predicate<Holder<Biome>> matcher;
     private final BlockPos origin;
     private final int step, maxRadius;
     private final int[] yValues;
-    private int ring, x, z, stopRing = Integer.MAX_VALUE;
+    private int ring, x, z;
     private long bestDistSq = Long.MAX_VALUE;
     private BlockPos best;
 
@@ -36,27 +37,25 @@ public final class BiomeSearchJob implements SearchJob {
         this.origin = origin;
         this.step = step;
         this.maxRadius = maxRadius;
-        this.yValues = Mth.outFromOrigin(origin.getY(), level.getMinBuildHeight() + 1, level.getMaxBuildHeight(), 64).toArray();
+        this.border = level.getWorldBorder();
+        int low = level.getMinBuildHeight() + 1, high = level.getMaxBuildHeight();
+        this.yValues = Mth.outFromOrigin(Mth.clamp(origin.getY(), low, high - 1), low, high, 64).toArray(); // a player may be above the sky or under the world
     }
 
     @Override
     public boolean step() {
-        if (ring > stopRing || ring * step > maxRadius) return true;
+        if (ring * step > maxRadius) return true;
         if (best != null) {
             long lower = (long) Math.max(0, ring - 1) * step;
             if (lower * lower > bestDistSq) return true;
         }
         if (ring == 0 || Math.abs(x) == ring || Math.abs(z) == ring) {
             int bx = origin.getX() + x * step, bz = origin.getZ() + z * step;
-            for (int y : yValues) {
+            long dx = bx - origin.getX(), dz = bz - origin.getZ(), d = dx * dx + dz * dz;
+            if (d < bestDistSq && border.isWithinBounds(bx, bz)) for (int y : yValues) { // nearer than what was found, and within reach
                 if (matcher.test(source.getNoiseBiome(QuartPos.fromBlock(bx), QuartPos.fromBlock(y), QuartPos.fromBlock(bz), sampler))) {
-                    long dx = bx - origin.getX(), dz = bz - origin.getZ();
-                    long d = dx * dx + dz * dz;
-                    if (d < bestDistSq) {
-                        bestDistSq = d;
-                        best = new BlockPos(bx, y, bz);
-                    }
-                    if (stopRing == Integer.MAX_VALUE) stopRing = ring + 1;
+                    bestDistSq = d;
+                    best = new BlockPos(bx, y, bz);
                     break;
                 }
             }

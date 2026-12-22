@@ -122,12 +122,20 @@ public final class Guides {
                 if (!player.getInventory().add(out)) player.drop(out, false);
             }
             case "delete" -> {
+                if (unknownHeld(player, c)) return;
                 l.remove(c);
                 giveBack(player, held(player, c));
             }
             default -> { return; }
         }
         save(player, l);
+    }
+
+    /** It holds an item of a mod that is not installed now: kept as it is, so that it comes back with the mod. */
+    private static boolean unknownHeld(ServerPlayer player, CompoundTag c) {
+        if (!c.contains("held") || c.getCompound("held").isEmpty() || !held(player, c).isEmpty() || player.getAbilities().instabuild) return false;
+        player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.guidingwind.guide_holds_missing", c.getCompound("held").getString("id")), true);
+        return true;
     }
 
     private static ItemStack held(ServerPlayer player, CompoundTag c) {
@@ -142,6 +150,7 @@ public final class Guides {
     /** An item to hold: in survival given from the inventory (the one held before comes back), in creative any item. */
     private static void hold(ServerPlayer player, CompoundTag c, CompoundTag data, boolean creative) {
         var reg = player.registryAccess();
+        if (unknownHeld(player, c)) return;
         ItemStack before = held(player, c);
         ItemStack now = ItemStack.EMPTY;
         if (data.contains("slot")) {

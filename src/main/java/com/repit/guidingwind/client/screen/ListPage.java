@@ -30,6 +30,10 @@ abstract class ListPage extends BookPage {
 
     record Row(Kind kind, CompassTarget target, int cost, Component title, String subtitle, ItemStack icon,
                        String haystack, Runnable action, String ns, String missionKey, int route) {
+        Row {
+            if (kind != Kind.HEADER && title.getString().isBlank()) title = Component.translatable("screen.guidingwind.unnamed"); // a mark or a quest nobody named
+        }
+
         int height() {
             return kind == Kind.HEADER ? HEAD_H : kind == Kind.UNLOCK ? UNLOCK_H : ROW_H;
         }

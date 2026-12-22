@@ -50,7 +50,7 @@ public final class GuidingWind {
             com.repit.guidingwind.guide.PresenceHistory.tick(e.getServer());
             SearchScheduler.tick(e.getServer());
             GuideManager.tick(e.getServer());
-            if (QUESTLOG) QuestlogCompat.tick(e.getServer());
+            if (QUESTLOG) quests(() -> QuestlogCompat.tick(e.getServer()));
             com.repit.guidingwind.guide.XpEconomy.tick(e.getServer());
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> { // the server's wind pack rules
@@ -65,6 +65,7 @@ public final class GuidingWind {
                 SearchScheduler.cancel(p.getUUID());
                 GuideManager.forget(p.getUUID());
                 Network.forget(p.getUUID());
+                com.repit.guidingwind.mission.Missions.forget(p.getUUID());
                 com.repit.guidingwind.guide.GustCost.forget(p.getUUID());
             }
         });
@@ -75,15 +76,22 @@ public final class GuidingWind {
                 com.repit.guidingwind.guide.Guides.sync(p); // which guides it may choose
             }
         });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerRespawnEvent e) -> {
+            if (e.getEntity() instanceof ServerPlayer p) com.repit.guidingwind.guide.GuidingWindApi.onRespawn(p);
+        });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> {
             if (e.getEntity() instanceof ServerPlayer p) SearchScheduler.cancel(p.getUUID());
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent e) -> com.repit.guidingwind.value.AutoPricing.start(e.getServer(), true));
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.OnDatapackSyncEvent e) -> {
-            if (e.getPlayer() == null) com.repit.guidingwind.value.AutoPricing.start(e.getPlayerList().getServer(), false); // /reload: files may have changed, always recompute
+            if (e.getPlayer() != null) return;
+            com.repit.guidingwind.value.StructurePreview.clear();
+            com.repit.guidingwind.value.AutoPricing.start(e.getPlayerList().getServer(), false); // /reload: files may have changed, always recompute
         });
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> {
             SearchScheduler.shutdown();
+            com.repit.guidingwind.value.AutoPricing.clear();
+            if (QUESTLOG) quests(QuestlogCompat::clear);
             com.repit.guidingwind.search.CaveExitPlanner.clearCache();
             com.repit.guidingwind.search.StructureSearchJob.clearCache();
             com.repit.guidingwind.search.TargetCatalog.clear();
@@ -93,10 +101,20 @@ public final class GuidingWind {
         });
     }
 
+    /** QuestLog may change: without it rather than without the game. */
+    private static void quests(Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException | LinkageError e) {
+            QUESTLOG = false;
+            LOGGER.warn("QuestLog integration disabled (another version?)", e);
+        }
+    }
+
     private static void commonSetup(FMLCommonSetupEvent event) {
         QUESTLOG = ModList.get().isLoaded("questlog");
         if (QUESTLOG) {
-            event.enqueueWork(QuestlogCompat::init);
+            event.enqueueWork(() -> quests(QuestlogCompat::init));
         }
     }
 

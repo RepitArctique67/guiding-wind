@@ -43,14 +43,35 @@ public final class GeckoWinds {
 
     /** The models whose files follow our layout (shape and texture of the same name). */
     public static java.util.List<String> ids() {
-        return GeckoLibCache.getBakedModels().keySet().stream().filter(k -> k.getPath().startsWith("geo/") && k.getPath().endsWith(".geo.json"))
+        try {
+            return GeckoLibCache.getBakedModels().keySet().stream().filter(k -> k.getPath().startsWith("geo/") && k.getPath().endsWith(".geo.json"))
                 .map(k -> k.getNamespace() + ":" + k.getPath().substring(4, k.getPath().length() - 9)).filter(GeckoWinds::has).toList();
+        } catch (LinkageError e) { // another GeckoLib: its models are not offered
+            changed(e);
+            return java.util.List.of();
+        }
+    }
+
+    private static boolean told;
+
+    private static void changed(LinkageError e) {
+        if (!told) GuidingWind.LOGGER.warn("GeckoLib models disabled (another version?)", e);
+        told = true;
     }
 
     /** True if this model can be drawn now: its shape is loaded and its texture exists. */
     public static boolean has(String id) {
         if (BROKEN.contains(id)) return false;
         if (WINDS.containsKey(id)) return true;
+        try {
+            return load(id);
+        } catch (LinkageError e) {
+            changed(e);
+            return false;
+        }
+    }
+
+    private static boolean load(String id) {
         Wind w = Wind.of(id);
         if (w == null || !GeckoLibCache.getBakedModels().containsKey(w.geo)
                 || Minecraft.getInstance().getResourceManager().getResource(w.texture).isEmpty()) return false;

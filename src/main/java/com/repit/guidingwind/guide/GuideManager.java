@@ -77,6 +77,9 @@ public final class GuideManager {
     public static void startEntity(ServerPlayer player, net.minecraft.world.entity.Entity mob, GuidingWindApi.Source source) {
         Guide g = new Guide(GlobalPos.of(mob.level().dimension(), mob.blockPosition()), source, null, null);
         g.entity = mob.getUUID();
+        SearchScheduler.cancel(player.getUUID()); // an older search must not take its place
+        String who = NEXT.remove(player.getUUID());
+        if (who != null) g.who = who;
         GUIDES.put(player.getUUID(), g);
         PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.START, g));
     }
@@ -130,6 +133,8 @@ public final class GuideManager {
 
     public static void clear() {
         GUIDES.clear();
+        NEXT.clear();
+        GuidingWindApi.forgetOwed();
     }
 
     /** Twice a second: refine structure targets when close, then check arrival. */
@@ -176,14 +181,15 @@ public final class GuideManager {
         ServerLevel level = player.serverLevel();
         ChunkPos cp = new ChunkPos(g.pos.pos());
         if (!level.hasChunk(cp.x, cp.z)) return; // try again next time
-        g.refined = true;
         Structure s = level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(g.structure);
-        if (s == null) return;
+        if (s == null) { g.refined = true; return; }
         var chunk = level.getChunk(cp.x, cp.z);
         StructureStart start = level.structureManager().getStartForStructure(SectionPos.bottomOf(chunk), s, chunk);
-        if (start == null || !start.isValid()) return;
+        if (start == null || !start.isValid()) { g.refined = true; return; }
         BoundingBox box = start.getBoundingBox();
         BlockPos c = box.getCenter();
+        if (!level.hasChunk(SectionPos.blockToSectionCoord(c.getX()), SectionPos.blockToSectionCoord(c.getZ()))) return; // the ground over its middle is not known yet
+        g.refined = true;
         int surface = level.getHeight(Heightmap.Types.WORLD_SURFACE, c.getX(), c.getZ());
         g.box = box.inflatedBy(2); // arrival zone: the structure plus 2 blocks, computed once
         boolean underWater = level.getFluidState(new BlockPos(c.getX(), surface - 1, c.getZ())).is(net.minecraft.tags.FluidTags.WATER);

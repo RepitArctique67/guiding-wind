@@ -63,6 +63,10 @@ public final class ItemValues {
         return v != null ? v : rarityValue(item.getDefaultInstance());
     }
 
+    static void clear() {
+        values = Map.of();
+    }
+
     static double rarityValue(ItemStack stack) {
         return switch (stack.getRarity()) {
             case COMMON -> 1;
@@ -93,15 +97,13 @@ public final class ItemValues {
         // 2. Recipes, fixed point (cheapest recipe wins, base values are never overwritten).
         var access = server.registryAccess();
         var recipes = server.getRecipeManager().getRecipes();
+        java.util.Set<Object> unreadable = new java.util.HashSet<>(); // a mod's recipe that fails: left out
         for (int pass = 0; pass < 8; pass++) {
             boolean changed = false;
             for (RecipeHolder<?> rh : recipes) {
-                ItemStack out;
+                if (unreadable.contains(rh.id())) continue;
                 try {
-                    out = rh.value().getResultItem(access);
-                } catch (Exception e) {
-                    continue;
-                }
+                ItemStack out = rh.value().getResultItem(access);
                 if (out.isEmpty() || base.containsKey(out.getItem())) continue;
                 double sum = 0;
                 boolean known = true;
@@ -121,6 +123,9 @@ public final class ItemValues {
                 if (old == null || val < old - 1.0E-6) {
                     v.put(out.getItem(), val);
                     changed = true;
+                }
+                } catch (RuntimeException | LinkageError e) {
+                    unreadable.add(rh.id());
                 }
             }
             if (!changed) break;

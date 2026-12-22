@@ -31,7 +31,9 @@ final class AtlasPage extends SplitPage {
 
     /** The landmarks, nearest first. */
     private List<OpenCompassPayload.AtlasMark> marks() {
-        return book.atlas.stream().sorted(Comparator.comparingInt(m -> blocksTo(m.pos()))).toList();
+        String craft = com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.AIRCRAFT_MARK;
+        boolean aircraft = com.repit.guidingwind.item.CompassFeature.AIRCRAFT.in(book.progress.features()); // they need their own bookmark
+        return book.atlas.stream().filter(m -> aircraft || !m.id().startsWith(craft)).sorted(Comparator.comparingInt(m -> blocksTo(m.pos()))).toList();
     }
 
     private OpenCompassPayload.AtlasMark mark(Row r) {

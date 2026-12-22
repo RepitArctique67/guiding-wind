@@ -69,7 +69,7 @@ public final class GuidingWindApi {
 
     /** Same, with a callback when nothing is found or the search is interrupted (used to refund the hunting board price). */
     public static void searchAndGuide(ServerPlayer player, CompassTarget target, Source source, @Nullable ResourceLocation questId, @Nullable Runnable onNotFound) {
-        SearchJob job = createJob(player.serverLevel(), player.blockPosition(), target);
+        SearchJob job = createJob(player.serverLevel(), player.blockPosition(), target, source == Source.COMMAND);
         if (job == null) {
             GuideManager.NEXT.remove(player.getUUID());
             if (onNotFound != null) onNotFound.run();
@@ -86,13 +86,12 @@ public final class GuidingWindApi {
     public static void searchAndGuide(ServerPlayer asker, SearchJob job, Optional<CompassTarget> target, Component name, Source source,
                                       @Nullable ResourceLocation questId, @Nullable Runnable onNotFound) {
         ServerLevel level = asker.serverLevel();
-        updateCompasses(asker, d -> new CompassData(target, CompassData.State.SEARCHING, Optional.empty()));
+        String who = GuideManager.NEXT.remove(asker.getUUID()); // asked for this journey only, not for another one started meanwhile
         asker.displayClientMessage(Component.translatable("message.guidingwind.searching", name), true);
         SearchScheduler.submit(asker.getUUID(), job, pos -> {
             ServerPlayer player = current(asker);
             if (player.hasDisconnected()) return;
             if (pos == null) {
-                GuideManager.NEXT.remove(player.getUUID()); // it was asked for this journey only
                 if (onNotFound != null) onNotFound.run();
                 updateCompasses(player, d -> new CompassData(target, CompassData.State.NOT_FOUND, Optional.empty()));
                 player.displayClientMessage(Component.translatable("message.guidingwind.not_found", name), true);
@@ -103,9 +102,33 @@ public final class GuidingWindApi {
             updateCompasses(player, d -> new CompassData(target, CompassData.State.FOUND, Optional.of(gp)));
             int dist = (int) Math.sqrt(player.distanceToSqr(pos.getX(), player.getY(), pos.getZ()));
             player.displayClientMessage(Component.translatable("message.guidingwind.found", name, dist), true);
+            if (who != null) GuideManager.NEXT.put(player.getUUID(), who);
             GuideManager.start(player, gp, source, questId, job instanceof StructureSearchJob sj ? sj.resultKey() : null);
         }, radius -> current(asker).displayClientMessage(
-                Component.translatable("message.guidingwind.progress", name, radius), true), onNotFound);
+                Component.translatable("message.guidingwind.progress", name, radius), true), () -> { // interrupted: the compass no longer looks for anything
+            if (onNotFound != null) onNotFound.run();
+            updateCompasses(current(asker), d -> d.state() == CompassData.State.SEARCHING ? new CompassData(d.target(), CompassData.State.IDLE, Optional.empty()) : d);
+        });
+        updateCompasses(asker, d -> new CompassData(target, CompassData.State.SEARCHING, Optional.empty())); // after the search it replaces has let go of it
+    }
+
+    /** What to give back to players who are dead for now: anything given before they come back is lost with the body. */
+    private static final java.util.Map<java.util.UUID, List<java.util.function.Consumer<ServerPlayer>>> OWED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Gives a price back to the player, at once or when they respawn. */
+    public static void giveBack(ServerPlayer player, java.util.function.Consumer<ServerPlayer> what) {
+        ServerPlayer now = current(player);
+        if (now.isDeadOrDying()) OWED.computeIfAbsent(now.getUUID(), k -> new ArrayList<>()).add(what);
+        else what.accept(now);
+    }
+
+    public static void onRespawn(ServerPlayer player) {
+        var owed = OWED.remove(player.getUUID());
+        if (owed != null) owed.forEach(w -> w.accept(player));
+    }
+
+    static void forgetOwed() {
+        OWED.clear();
     }
 
     /** The player as they are now: after a death the game makes a new one, and what is given to the old one is lost. */
@@ -114,8 +137,9 @@ public final class GuidingWindApi {
         return now == null ? player : now;
     }
 
-    /** Guides straight to a known position (no search). */
+    /** Guides straight to a known position (no search). A search still running is given up: it would take this journey's place. */
     public static void guideTo(ServerPlayer player, GlobalPos pos, Source source, @Nullable ResourceLocation questId) {
+        SearchScheduler.cancel(player.getUUID());
         GuideManager.start(player, pos, source, questId);
     }
 
@@ -125,14 +149,24 @@ public final class GuidingWindApi {
     }
 
     public static @Nullable SearchJob createJob(ServerLevel level, BlockPos origin, CompassTarget target) {
+        return createJob(level, origin, target, false);
+    }
+
+    /** {@code all}: a group is searched whole (commands), else without what the server's blacklist hides. */
+    private static @Nullable SearchJob createJob(ServerLevel level, BlockPos origin, CompassTarget target, boolean all) {
         var access = level.registryAccess();
+        var catalog = com.repit.guidingwind.search.TargetCatalog.get(level);
         if (target.kind().isBiome()) {
             var registry = access.registryOrThrow(Registries.BIOME);
             java.util.function.Predicate<Holder<Biome>> matcher;
             if (target.kind().isTag()) {
                 TagKey<Biome> tag = TagKey.create(Registries.BIOME, target.id());
-                if (registry.getTag(tag).isEmpty()) return null;
-                matcher = h -> h.is(tag);
+                var members = registry.getTag(tag).orElse(null);
+                if (members == null) return null;
+                java.util.Set<Holder<Biome>> wanted = new java.util.HashSet<>();
+                members.forEach(h -> { if (all || catalog.contains(CompassTarget.Kind.BIOME, h)) wanted.add(h); });
+                if (wanted.isEmpty()) return null;
+                matcher = wanted::contains;
             } else {
                 ResourceKey<Biome> key = ResourceKey.create(Registries.BIOME, target.id());
                 if (!registry.containsKey(key)) return null;
@@ -143,7 +177,7 @@ public final class GuidingWindApi {
         var registry = access.registryOrThrow(Registries.STRUCTURE);
         List<Holder<Structure>> holders = new ArrayList<>();
         if (target.kind().isTag()) {
-            registry.getTag(TagKey.create(Registries.STRUCTURE, target.id())).ifPresent(set -> set.forEach(holders::add));
+            registry.getTag(TagKey.create(Registries.STRUCTURE, target.id())).ifPresent(set -> set.forEach(h -> { if (all || catalog.contains(CompassTarget.Kind.STRUCTURE, h)) holders.add(h); }));
         } else {
             registry.getHolder(ResourceKey.create(Registries.STRUCTURE, target.id())).ifPresent(holders::add);
         }

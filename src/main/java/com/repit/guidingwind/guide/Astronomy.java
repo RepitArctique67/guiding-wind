@@ -24,8 +24,8 @@ public final class Astronomy {
     public static void observed(ServerPlayer player) {
         if (!CommonConfig.ASTRONOMY.get()) return;
         if (!com.repit.guidingwind.item.CompassFeature.STARS.allowedFor(player)) return;
-        long t = player.level().getDayTime() % 24000, day = player.level().getDayTime() / 24000;
-        if (t <= 13000 || t >= 23000 || !player.level().canSeeSky(player.blockPosition().above())) return;
+        long day = player.level().getDayTime() / 24000;
+        if (!night(player)) return;
         if (!player.isScoping()) return;
         if (player.getPersistentData().getLong(LAST_NIGHT) == day + 1) return; // already this night
         ItemStack compass = compass(player);
@@ -35,12 +35,25 @@ public final class Astronomy {
         player.displayClientMessage(Component.translatable("message.guidingwind.echo_gained", compass.get(ModRegistry.ECHO.get())), true);
     }
 
+    /** Night, under the open sky. */
+    private static boolean night(ServerPlayer player) {
+        long t = player.level().getDayTime() % 24000;
+        return t > 13000 && t < 23000 && player.level().canSeeSky(player.blockPosition().above());
+    }
+
+    /** Most fragments won in one night by naming constellations. */
+    private static final int NAMED_PER_NIGHT = 3;
+
     /** Spyglass Astronomy: a constellation named for the first time gives a fragment (once per name, at most one per 20 s). */
-    public static void constellation(ServerPlayer player, String name) {
-        if (!CommonConfig.ASTRONOMY.get() || name.isBlank()) return;
+    public static void constellation(ServerPlayer player, String said) {
+        if (!CommonConfig.ASTRONOMY.get() || said.isBlank() || said.length() > 200) return;
+        String name = said.length() > 48 ? said.substring(0, 48) : said;
+        if (!com.repit.guidingwind.item.CompassFeature.STARS.allowedFor(player) || !night(player)) return;
         var data = player.getPersistentData();
-        long now = player.level().getGameTime();
-        if (now - data.getLong("guidingwind:echo_last") < 400) return;
+        long now = player.level().getGameTime(), night = player.level().getDayTime() / 24000 + 1;
+        if (now >= data.getLong("guidingwind:echo_last") && now - data.getLong("guidingwind:echo_last") < 400) return;
+        int tonight = data.getLong("guidingwind:echo_names_night") == night ? data.getInt("guidingwind:echo_names") : 0;
+        if (tonight >= NAMED_PER_NIGHT) return;
         var names = data.getList("guidingwind:constellations", net.minecraft.nbt.Tag.TAG_STRING);
         for (var t : names) if (t.getAsString().equals(name)) return;
         ItemStack compass = null;
@@ -48,6 +61,9 @@ public final class Astronomy {
         if (compass == null) compass = compass(player);
         if (compass == null) return;
         names.add(net.minecraft.nbt.StringTag.valueOf(name));
+        while (names.size() > 256) names.remove(0);
+        data.putLong("guidingwind:echo_names_night", night);
+        data.putInt("guidingwind:echo_names", tonight + 1);
         data.put("guidingwind:constellations", names);
         data.putLong("guidingwind:echo_last", now);
         give(compass, name);
@@ -110,7 +126,7 @@ public final class Astronomy {
         String taken = take(c, name);
         player.displayClientMessage(Component.translatable("message.guidingwind.echo_used"), true);
         GuidingWindApi.searchAndGuide(player, pick, GuidingWindApi.Source.COMPASS, null,
-                () -> giveBack(GuidingWindApi.current(player), c, taken)); // nothing found, or interrupted: the fragment comes back
+                () -> GuidingWindApi.giveBack(player, p -> giveBack(p, c, taken))); // nothing found, or interrupted: the fragment comes back
     }
 
     /** On the compass it was taken from if the player still has it, else on another one of theirs. */

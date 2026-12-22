@@ -33,7 +33,7 @@ public class WindLassoItem extends Item {
     /** Parts of the creature's data that only say where it was and what it was doing: not kept in its look. */
     private static final List<String> MOMENT = List.of("Pos", "Motion", "Rotation", "UUID", "FallDistance", "Fire", "Air", "OnGround", "PortalCooldown",
             "Invulnerable", "Health", "HurtTime", "HurtByTimestamp", "DeathTime", "AbsorptionAmount", "Brain", "attributes", "active_effects", "leash",
-            "Passengers", "Leash", "ArmorItems", "HandItems", "body_armor_item", "ArmorDropChances", "HandDropChances", "Inventory", "Owner", "LoveCause", "InLove");
+            "Passengers", "Leash", "ArmorItems", "HandItems", "body_armor_item", "ArmorDropChances", "HandDropChances", "Inventory", "Owner", "LoveCause", "InLove", "Items", "SaddleItem", "Saddle");
 
     public WindLassoItem(Properties properties) {
         super(properties);
@@ -55,6 +55,9 @@ public class WindLassoItem extends Item {
 
     /** Takes the creature: the lasso is used up, the Captured Guide given (or dropped when the inventory is full). */
     public static ItemStack capture(ServerPlayer player, Mob mob, ItemStack lasso) {
+        // What the player gave it stays there: saddle, chest and all that is inside, armour, items picked up.
+        mob.dropPreservedEquipment();
+        ((com.repit.guidingwind.mixin.DropsAccess) mob).guidingwind$dropEquipment();
         CompoundTag look = mob.saveWithoutId(new CompoundTag());
         MOMENT.forEach(look::remove);
         String name = mob.hasCustomName() ? mob.getCustomName().getString() : "";

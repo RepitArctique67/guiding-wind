@@ -3,7 +3,6 @@ package com.repit.guidingwind.client;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
-import com.repit.guidingwind.GuidingWind;
 import com.repit.guidingwind.target.CompassTarget;
 import net.neoforged.fml.loading.FMLPaths;
 
@@ -44,19 +43,15 @@ public final class Favorites {
                 if (json.isJsonArray()) for (JsonElement e : json.getAsJsonArray()) if (e.isJsonPrimitive()) set.add(e.getAsString());
             }
         } catch (Exception e) {
-            GuidingWind.LOGGER.warn("Could not read {}", FILE, e);
+            SafeFile.keep(FILE, e);
         }
         return set;
     }
 
     private static void save() {
-        try {
-            JsonArray a = new JsonArray();
-            for (String s : set) a.add(s);
-            Files.writeString(FILE, a.toString());
-        } catch (Exception e) {
-            GuidingWind.LOGGER.warn("Could not save {}", FILE, e);
-        }
+        JsonArray a = new JsonArray();
+        for (String s : set) a.add(s);
+        SafeFile.write(FILE, a.toString());
     }
 
     private Favorites() {}

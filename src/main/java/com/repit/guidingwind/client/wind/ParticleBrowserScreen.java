@@ -39,7 +39,7 @@ public class ParticleBrowserScreen extends Screen {
     public ParticleBrowserScreen(WindWorkshopScreen parent) {
         super(Component.translatable("screen.guidingwind.particles"));
         this.parent = parent;
-        picked.addAll(WindPacks.of(parent.style()).particles());
+        picked.addAll(WindPacks.raw(parent.style()).particles());
     }
 
     private void refill() {
@@ -50,6 +50,10 @@ public class ParticleBrowserScreen extends Screen {
             if ((all || relevant) && (!favouritesOnly || ParticleFavourites.is(id.toString()))) shown.add(id);
         }
         shown.sort(java.util.Comparator.comparing(ResourceLocation::toString));
+        for (String s : picked) { // of a mod that is gone: shown first, so that it can be taken out of the mix
+            ResourceLocation id = WindParticles.id(s);
+            if (id != null && !BuiltInRegistries.PARTICLE_TYPE.containsKey(id) && !shown.contains(id)) shown.add(0, id);
+        }
         scroll = Math.max(0, Math.min(scroll, maxScroll()));
     }
 
@@ -70,7 +74,7 @@ public class ParticleBrowserScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable(favouritesOnly ? "screen.guidingwind.particles.favs_on" : "screen.guidingwind.particles.favs_off"), b -> { favouritesOnly = !favouritesOnly; rebuildWidgets(); }).bounds(x + 114, 24, 100, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.particles.use", picked.size()), b -> {
             if (fresh && picked.isEmpty()) { onClose(); return; } // nothing chosen: nothing made
-            WindPacks.tweak(WindPacks.of(parent.style()).withParticles(new ArrayList<>(picked)));
+            WindPacks.tweak(WindPacks.raw(parent.style()).withParticles(new ArrayList<>(picked)));
             WindPacks.save();
             minecraft.setScreen(parent);
         }).bounds(x + 218, 24, 110, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));

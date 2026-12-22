@@ -94,7 +94,6 @@ final class CavePage extends SplitPage {
         frame(g, rx, top);
         String out = Component.translatable("screen.guidingwind.special.exit_cave").getString();
         book.button(g, rx, foot, RW - 20, fit(out, RW - 24), Style.WAX, mouseX, mouseY, this::leaveCave);
-        book.gearButton(g, rx + RW - 16, foot, mouseX, mouseY);
     }
 
     private void leaveCave() {

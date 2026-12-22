@@ -82,7 +82,28 @@ public final class Missions {
 
     /** What the grimoire shows (network form). */
     public static List<OpenCompassPayload.MissionEntry> entries(ServerPlayer player) {
-        return network(collect(player));
+        List<Mission> now = collect(player);
+        Map<String, List<String>> shown = new java.util.HashMap<>();
+        for (Mission m : now) shown.put(m.key(), m.routes().stream().map(Route::view).toList());
+        SHOWN.put(player.getUUID(), shown);
+        return network(now);
+    }
+
+    /** What each route of the open book leads to: the world may change (a creature leaves, a biome is entered) before the click. */
+    private static final Map<java.util.UUID, Map<String, List<String>>> SHOWN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static void forget(java.util.UUID player) {
+        SHOWN.remove(player);
+    }
+
+    /** The route the player saw at this place in the list, as it is now; null: gone. */
+    private static @Nullable Route seen(ServerPlayer player, Mission m, int index) {
+        List<Route> routes = m.routes();
+        List<String> views = SHOWN.getOrDefault(player.getUUID(), Map.of()).get(m.key());
+        if (views == null || index < 0 || index >= views.size()) return index < 0 || index >= routes.size() ? null : routes.get(index);
+        String view = views.get(index);
+        if (index < routes.size() && routes.get(index).view().equals(view)) return routes.get(index);
+        return routes.stream().filter(r -> r.view().equals(view)).findFirst().orElse(null);
     }
 
     /** Bestiary rows for these mobs (as if they were in the player's Field Guide). Used by the GameTests. */
@@ -103,7 +124,7 @@ public final class Missions {
 
     /** Bestiary rows are tiered by tracking price (Tiers.mobTier); missions are not (0). */
     private static int tierOf(String key) {
-        if (!key.startsWith(BESTIARY)) return 0;
+        if (!com.repit.guidingwind.guide.Tiers.enabled() || !key.startsWith(BESTIARY)) return 0;
         ResourceLocation id = ResourceLocation.tryParse(key.substring(BESTIARY.length()));
         return id == null ? 0 : BuiltInRegistries.ENTITY_TYPE.getOptional(id).map(com.repit.guidingwind.guide.Tiers::mobTier).orElse(0);
     }
@@ -125,8 +146,11 @@ public final class Missions {
         List<Mission> candidates = key.startsWith(BESTIARY) ? bestiaryOne(player, key) : collect(player);
         for (Mission m : candidates) {
             if (!m.key().equals(key)) continue;
-            if (index < 0 || index >= m.routes().size()) return;
-            Route r = m.routes().get(index);
+            Route r = seen(player, m, index);
+            if (r == null) {
+                player.displayClientMessage(Component.translatable("message.guidingwind.not_found", m.title()), true);
+                return;
+            }
             int cost = r.cost();
             if (r.hearts()) { payInHearts(player, r); return; }
             boolean free = player.getAbilities().instabuild || cost <= 0;
@@ -137,7 +161,7 @@ public final class Missions {
             Runnable refund = null;
             if (!free) {
                 player.giveExperienceLevels(-cost);
-                if (ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> GuidingWindApi.current(player).giveExperienceLevels(cost);
+                if (ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> GuidingWindApi.giveBack(player, p -> p.giveExperienceLevels(cost));
             }
             r.run().accept(refund);
             return;
@@ -161,7 +185,7 @@ public final class Missions {
             player.setHealth(player.getHealth() - hp);
             player.level().playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.PLAYER_HURT_SWEET_BERRY_BUSH,
                     net.minecraft.sounds.SoundSource.PLAYERS, 0.6f, 0.8f);
-            if (ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> GuidingWindApi.current(player).heal(hp);
+            if (ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> GuidingWindApi.giveBack(player, p -> p.heal(hp));
         }
         r.run().accept(refund);
     }
@@ -194,22 +218,29 @@ public final class Missions {
 
     // ------------------------------------------------------------------ sources
 
+    private static final Set<String> TOLD = new HashSet<>();
+
+    /** Said once: the book is opened often. */
+    private static void once(String what, Throwable e) {
+        if (TOLD.add(what)) GuidingWind.LOGGER.warn("Could not read {} (format changed?)", what, e);
+    }
+
     static List<Mission> collect(ServerPlayer player) {
         List<Mission> out = new ArrayList<>();
         try {
             if (CommonConfig.MISSIONS.get() && ModList.get().isLoaded("bountiful")) bountiful(player, out);
         } catch (RuntimeException e) {
-            GuidingWind.LOGGER.warn("Could not read Bountiful bounties (format changed?)", e);
+            once("Bountiful bounties", e);
         }
         try {
             if (CommonConfig.MISSIONS.get() && ModList.get().isLoaded("questlog")) questlog(player, out);
         } catch (RuntimeException | LinkageError e) {
-            GuidingWind.LOGGER.warn("Could not read QuestLog quests", e);
+            once("QuestLog quests", e);
         }
         try {
             if (FieldGuideCompat.loaded() && CompassFeature.BESTIARY.allowedFor(player)) bestiary(player, FieldGuideCompat.discovered(player), out);
         } catch (RuntimeException | LinkageError e) {
-            GuidingWind.LOGGER.warn("Could not read Field Guide discoveries", e);
+            once("Field Guide discoveries", e);
         }
         return out;
     }
@@ -246,7 +277,7 @@ public final class Missions {
             mobRoutes(player, level, type, type.getDescription(), routes, GuidingWindApi.Source.BESTIARY);
             // Tracking a mob is paid in health, by the value of what it drops (same for every route);
             // "it lives right here" stays free.
-            int hp = com.repit.guidingwind.value.RouteIndex.trackingCost(type);
+            int hp = ServerConfig.ECONOMY_ENABLED.get() ? com.repit.guidingwind.value.RouteIndex.trackingCost(type) : 0;
             routes.replaceAll(r -> isHereRoute(r) ? r : new Route(r.label(), hp, r.run(), true, r.view()));
             SpawnEggItem egg = SpawnEggItem.byId(type);
             ItemStack icon = egg != null ? new ItemStack(egg) : new ItemStack(Items.SPYGLASS);
@@ -268,7 +299,7 @@ public final class Missions {
             List<EntityType<?>> mine = FieldGuideCompat.discovered(player); // must really be in the player's guide
             BuiltInRegistries.ENTITY_TYPE.getOptional(id).filter(mine::contains).ifPresent(t -> bestiary(player, List.of(t), out));
         } catch (RuntimeException | LinkageError e) {
-            GuidingWind.LOGGER.warn("Could not read Field Guide discoveries", e);
+            once("Field Guide discoveries", e);
         }
         return out;
     }

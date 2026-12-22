@@ -140,6 +140,13 @@ public final class WindField {
         force = true; // re-plan right away with the route
     }
 
+    /** Another journey: the last one's route leads nowhere now. */
+    static void clearRoute() {
+        routeList = java.util.List.of();
+        ROUTE.clear();
+        force = true;
+    }
+
     /** Furthest route waypoint within about 8-16 blocks of p, or -1. */
     private static int routeProgress(BlockPos p) {
         int best = -1, bx = p.getX() >> 3, by = p.getY() >> 3, bz = p.getZ() >> 3;

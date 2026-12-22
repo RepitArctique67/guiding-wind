@@ -32,7 +32,7 @@ public record WindDef(ResourceLocation id, String family, String style, String n
         List<String> parts = new ArrayList<>();
         if (j.has("particles")) for (var e : (JsonArray) j.get("particles")) parts.add(e.getAsString());
         return new WindDef(id, str(j, "family", "air"), str(j, "style", "own"), str(j, "name", id.getPath()), List.copyOf(contexts),
-                num(m, "length"), num(m, "lifetime"), num(m, "density"), m.has("speed") && m.get("speed").getAsDouble() <= 0 ? 0 : num(m, "speed"), l.has("height") ? l.get("height").getAsDouble() : num0(m, "height"),
+                num(m, "length"), num(m, "lifetime"), num(m, "density"), m.has("speed") && m.get("speed").getAsDouble() <= 0 ? 0 : num(m, "speed"), l.has("height") ? num0(l, "height") : num0(m, "height"),
                 num(l, "opacity"), Integer.parseInt(tint, 16) & 0xFFFFFF, l.has("light") ? Math.max(0, Math.min(15, l.get("light").getAsInt())) : 0, List.copyOf(parts), str(j, "subject", ""), j.has("guide") && j.get("guide").isJsonObject() ? j.getAsJsonObject("guide") : null);
     }
 
@@ -101,7 +101,7 @@ public record WindDef(ResourceLocation id, String family, String style, String n
 
     /** The built-in look, unchanged (used when no pack defines a style). */
     public static WindDef neutral(String style) {
-        return new WindDef(ResourceLocation.fromNamespaceAndPath("guidingwind", style), "air", style, style, List.of(), 1, 1, 1, 1, 0, 1, 0xFFFFFF,
+        return new WindDef(id(style), "air", style, style, List.of(), 1, 1, 1, 1, 0, 1, 0xFFFFFF,
                 style.equals("firefly") || style.endsWith("_fire") ? 15 : 0, List.of(), style.equals("tumbleweed") ? "minecraft:dead_bush" : style.equals("ally") ? "minecraft:allay" : "", null);
     }
 
@@ -109,11 +109,19 @@ public record WindDef(ResourceLocation id, String family, String style, String n
         return j.has(k) ? j.get(k).getAsString() : d;
     }
 
+    /** A pack may give a mix any name; one that cannot be an id is only used as a name. */
+    static ResourceLocation id(String style) {
+        ResourceLocation id = ResourceLocation.tryBuild("guidingwind", style);
+        return id != null ? id : ResourceLocation.fromNamespaceAndPath("guidingwind", "custom_" + Integer.toHexString(style.hashCode()));
+    }
+
     private static double num(JsonObject j, String k) {
-        return j.has(k) ? Math.max(0.05, Math.min(10, j.get(k).getAsDouble())) : 1;
+        double v = j.has(k) ? j.get(k).getAsDouble() : 1;
+        return Double.isFinite(v) ? Math.max(0.05, Math.min(10, v)) : 1;
     }
 
     private static double num0(JsonObject j, String k) {
-        return j.has(k) ? j.get(k).getAsDouble() : 0;
+        double v = j.has(k) ? j.get(k).getAsDouble() : 0;
+        return Double.isFinite(v) ? v : 0;
     }
 }

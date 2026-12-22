@@ -24,13 +24,9 @@ public final class WindSpawner {
             case "custom" -> {
                 WindDef mix = WindPacks.of(style); // any particles, each one carried by the same wind
                 int n = mix.particles().size(), first = n == 0 ? 0 : level.random.nextInt(n);
-                String entry = null;
-                for (int i = 0; i < n && entry == null; i++) { // one picked at random among those that work here
-                    String e = mix.particles().get((first + i) % n);
-                    if (WindParticles.options(e) != null) entry = e;
-                }
-                var p = entry == null ? null : WindParticles.make(entry, x, y, z, vx, vy, vz);
-                if (p == null) return false;
+                net.minecraft.client.particle.Particle p = null;
+                for (int i = 0; i < n && p == null; i++) p = WindParticles.make(mix.particles().get((first + i) % n), x, y, z, vx, vy, vz); // one picked at random among those that work here
+                if (p == null) return spawn(level, "own", x, y, z, vx, vy, vz); // none left (their mod is gone): the plain wind
                 // One that draws nothing only spawns others where it stands: nothing to carry.
                 Minecraft.getInstance().particleEngine.add(p.getRenderType() == ParticleRenderType.NO_RENDER ? p : new WindRider(level, x, y, z, vx, vy, vz, p, mix));
                 return true;

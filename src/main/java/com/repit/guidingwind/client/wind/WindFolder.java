@@ -61,7 +61,10 @@ public final class WindFolder {
     /** Writes a guide as a wind of the folder ({@code name.json}): it can be chosen, changed by hand and shared. */
     public static boolean saveGuide(String file, String name, com.repit.guidingwind.client.GuideDef guide) {
         try {
-            WindDef d = WindDef.neutral("ally").withGuide(name, guide.subject(), guide.toJson());
+            var settings = guide.toJson();
+            var old = WindPacks.all().get(WindDef.id(file));
+            if (old != null && old.guide() != null) for (String k : List.of("places", "lore")) if (old.guide().has(k)) settings.add(k, old.guide().get(k)); // written by hand, not on the page
+            WindDef d = WindDef.neutral("ally").withGuide(name, guide.subject(), settings);
             Files.writeString(ensure().resolve("assets/guidingwind/guidingwind/winds/" + file + ".json"), new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(d.toJson()));
             WindPacks.refresh(); // ready to be chosen at once
             return true;
@@ -105,7 +108,8 @@ public final class WindFolder {
                             String name = String.valueOf(ev.context());
                             if (name.startsWith(".")) continue; // the system's own files
                             boolean wind = name.endsWith(".json") && key.watchable() instanceof Path dir && dir.endsWith("winds");
-                            what = Math.max(what, wind ? 1 : Files.isDirectory(key.watchable() instanceof Path dir ? dir.resolve(name) : r) ? 0 : 2);
+                            Path there = key.watchable() instanceof Path dir ? dir.resolve(name) : r;
+                            what = Math.max(what, wind ? 1 : Files.isDirectory(there) && empty(there) ? 0 : 2);
                         }
                         key.reset();
                         key = ws.poll();
@@ -125,6 +129,23 @@ public final class WindFolder {
         t.start();
     }
 
+    /** No file in it: a new folder that has some was not watched when they came. */
+    private static boolean empty(Path dir) {
+        try (var all = Files.walk(dir)) {
+            return all.noneMatch(Files::isRegularFile);
+        } catch (IOException | java.io.UncheckedIOException e) {
+            return true;
+        }
+    }
+
+    /** A name the game accepts for a resource: {@code Blue wind (1).json} gives {@code blue_wind_1.json}. */
+    static String clean(String name) {
+        int dot = name.indexOf('.');
+        String stem = (dot < 0 ? name : name.substring(0, dot)).toLowerCase(java.util.Locale.ROOT), end = dot < 0 ? "" : name.substring(dot).toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "");
+        String c = stem.replaceAll("[^a-z0-9_-]+", "_").replaceAll("^_+|_+$", "");
+        return (c.isEmpty() ? "file_" + Integer.toHexString(stem.hashCode()) : c) + end;
+    }
+
     /**
      * Files dropped on the workshop: a wind (.json with a style), a Blockbench model (.json with elements), an image or
      * animation strip (.png, .png.mcmeta), or a whole pack (.zip, unpacked as is).
@@ -133,7 +154,7 @@ public final class WindFolder {
         Path r = ensure();
         int n = 0;
         for (Path f : files) {
-            String name = f.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+            String name = clean(f.getFileName().toString());
             try {
                 if (name.endsWith(".zip")) { unzip(f, r); n++; continue; }
                 Path to;
@@ -172,26 +193,39 @@ public final class WindFolder {
         }
     }
 
-    /** Writes the player's tweaks as pack files in the folder, then zips the folder. Returns the zip, or null. */
+    /**
+     * Zips the folder with the player's tweaks as pack files. Returns the zip, or null. The folder itself is not touched:
+     * "Reset" still goes back to the winds as they came, and a deleted mix does not come back.
+     */
     public static Path export() {
         Path r = ensure();
         try {
             var gson = new com.google.gson.GsonBuilder().setPrettyPrinting().create();
+            String dir = "assets/guidingwind/guidingwind/winds/";
+            var tweaked = new java.util.TreeMap<String, String>();
             for (String style : List.of("own", "own_fire", "firefly", "bubble", "dust_ball", "mist", "tumbleweed", "ally", "footprint")) {
-                WindDef d = WindPacks.of(style);
+                WindDef d = WindPacks.raw(style);
                 if (d.equals(WindPacks.packOf(style))) continue; // not tweaked
-                Files.writeString(r.resolve("assets/guidingwind/guidingwind/winds/" + style + ".json"), gson.toJson(d.toJson()));
+                tweaked.put(dir + style + ".json", gson.toJson(d.toJson()));
             }
             for (String style : WindPacks.customs()) { // a mix goes out under its name, so that it meets no other one
-                if (!WindPacks.mine(style) || WindPacks.of(style).particles().isEmpty()) continue;
-                String name = WindPacks.name(style).getString(), file = "custom_" + name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "_");
-                Files.writeString(r.resolve("assets/guidingwind/guidingwind/winds/" + file + ".json"), gson.toJson(WindPacks.of(style).withName(name).as(file).toJson()));
+                if (!WindPacks.mine(style) || WindPacks.raw(style).particles().isEmpty()) continue;
+                String name = WindPacks.name(style).getString(), base = "custom_" + clean(name.replace('.', ' ')), file = base;
+                for (int n = 2; tweaked.containsKey(dir + file + ".json"); n++) file = base + "_" + n; // two mixes of the same name
+                tweaked.put(dir + file + ".json", gson.toJson(WindPacks.raw(style).withName(name).as(file).toJson()));
             }
             Path out = r.getParent().resolve("exports").resolve("guidingwind-winds-" + java.time.LocalDate.now() + ".zip");
             Files.createDirectories(out.getParent());
             try (var zip = new ZipOutputStream(Files.newOutputStream(out)); var all = Files.walk(r)) {
+                for (var e : tweaked.entrySet()) {
+                    zip.putNextEntry(new ZipEntry(e.getKey()));
+                    zip.write(e.getValue().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    zip.closeEntry();
+                }
                 for (Path p : all.filter(Files::isRegularFile).toList()) {
-                    zip.putNextEntry(new ZipEntry(r.relativize(p).toString().replace('\\', '/')));
+                    String name = r.relativize(p).toString().replace('\\', '/');
+                    if (tweaked.containsKey(name)) continue;
+                    zip.putNextEntry(new ZipEntry(name));
                     Files.copy(p, zip);
                     zip.closeEntry();
                 }

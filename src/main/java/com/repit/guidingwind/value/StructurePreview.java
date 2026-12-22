@@ -41,19 +41,40 @@ public final class StructurePreview {
     private static final int MAX = 2500;
     private static final Map<String, List<Long>> CACHE = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** Previews that ran out of time, and how many times: after a few tries, what there is stays. */
+    private static final Map<String, Integer> UNFINISHED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int TRIES = 3;
+    /** This thread's build was cut short. */
+    private static final ThreadLocal<Boolean> CUT = ThreadLocal.withInitial(() -> false);
+
+    static boolean cut() {
+        return CUT.get();
+    }
+
+    static void cut(boolean is) {
+        CUT.set(is);
+    }
+
     public static List<Long> of(MinecraftServer server, String structureId) {
         List<Long> cached = CACHE.get(structureId);
-        if (cached != null) return cached;
+        if (cached != null && UNFINISHED.getOrDefault(structureId, TRIES) >= TRIES) return cached;
         // Built outside the map (it can take seconds): structures and biomes are built on two threads side by side.
         String id = structureId;
         String key = id + "#" + definition(server, id); // a datapack that redefines this id in another world gets its own entry
         List<Long> v = PreviewDiskCache.load(key); // built once, ever (shared by all worlds)
         if (v == null) {
+            CUT.set(false);
             v = id.startsWith(BiomePreview.PREFIX) ? BiomePreview.build(server, id.substring(BiomePreview.PREFIX.length())) : build(server, id);
-            if (!v.isEmpty()) PreviewDiskCache.save(key, v);
-        }
-        List<Long> prev = CACHE.putIfAbsent(id, v);
-        return prev != null ? prev : v;
+            if (CUT.get()) { // out of time (a busy computer): shown as it is, tried again next time, never kept on disk
+                UNFINISHED.merge(id, 1, Integer::sum);
+                if (cached != null && cached.size() >= v.size()) return cached;
+            } else {
+                UNFINISHED.remove(id);
+                if (!v.isEmpty()) PreviewDiskCache.save(key, v);
+            }
+        } else UNFINISHED.remove(id);
+        CACHE.put(id, v);
+        return v;
     }
 
     /** A short hash of the structure's or biome's definition in this world (its JSON as the registry holds it). */
@@ -66,14 +87,32 @@ public final class StructurePreview {
             Object json = biome
                     ? server.registryAccess().registryOrThrow(Registries.BIOME).getOptional(rl).flatMap(b -> net.minecraft.world.level.biome.Biome.DIRECT_CODEC.encodeStart(ops, b).result()).orElse(null)
                     : server.registryAccess().registryOrThrow(Registries.STRUCTURE).getOptional(rl).flatMap(s -> Structure.DIRECT_CODEC.encodeStart(ops, s).result()).orElse(null);
-            return json == null ? "0" : Integer.toHexString(json.toString().hashCode());
+            return json == null ? "0" : Integer.toHexString(json.toString().hashCode() * 31 + pieces(server));
         } catch (RuntimeException e) {
             return "0";
         }
     }
 
+    private static volatile int pieces;
+
+    /** The data packs of this world and the pieces they give to structures: another set makes other previews. */
+    private static int pieces(MinecraftServer server) {
+        if (pieces != 0) return pieces;
+        int h = server.getPackRepository().getSelectedIds().stream().sorted().toList().hashCode();
+        var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+        for (var e : server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL).entrySet()) {
+            try {
+                h += (e.getKey().location() + "=" + StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, e.getValue()).result().map(Object::toString).orElse("")).hashCode();
+            } catch (RuntimeException ignored) { // a mod's own piece that cannot be written down
+            }
+        }
+        return pieces = h == 0 ? 1 : h;
+    }
+
     public static void clear() {
         CACHE.clear();
+        UNFINISHED.clear();
+        pieces = 0;
     }
 
     /** Value after a preview's voxels: only a silhouette of the structure's volumes could be drawn. */
@@ -198,10 +237,12 @@ public final class StructurePreview {
         // Fast first: fixed spots on a flat world (most structures, a fraction of a second). Only if that gives nothing,
         // the careful way: where the game would really place it, on its real relief (slower: it checks candidate spots).
         long end = deadline();
+        boolean cut = cut();
         deadline(Math.min(end, System.nanoTime() + FAST_BUDGET_NS));
         Map<BlockPos, BlockState> fast = attempt(server, structure, false);
         deadline(end);
         if (!fast.isEmpty() || late()) return fast;
+        cut(cut); // the careful way starts afresh
         return attempt(server, structure, true);
     }
 
@@ -387,7 +428,9 @@ public final class StructurePreview {
     }
 
     static boolean late() {
-        return System.nanoTime() > deadline();
+        if (System.nanoTime() <= deadline()) return false;
+        cut(true);
+        return true;
     }
 
     /** The fake world's flat ground: stone up to y 63, air above (the heightmaps answer 64), unless a piece set something there. */
@@ -576,10 +619,15 @@ public final class StructurePreview {
     /** Builds a preview off the server thread, then answers on the server thread. {@code player} may be null (no dropping). */
     public static void request(MinecraftServer server, String id, java.util.UUID player, java.util.function.Consumer<List<Long>> done) {
         if (player != null) LATEST.put(player, id);
+        queue(server, id, player, done);
+    }
+
+    private static void queue(MinecraftServer server, String id, java.util.UUID player, java.util.function.Consumer<List<Long>> done) {
+        if (!server.isRunning() || player != null && !id.equals(LATEST.get(player))) return; // the world closed, or the player moved on while it waited
         var exec = id.startsWith(BiomePreview.PREFIX) ? BIOME_WORKER : WORKER;
         // Per-player quota of new builds per minute: past it the request waits (a page left meanwhile is dropped).
         if (player != null && !CACHE.containsKey(id) && !takeBuild(player)) {
-            DELAY.schedule(() -> request(server, id, player, done), 2, java.util.concurrent.TimeUnit.SECONDS);
+            DELAY.schedule(() -> queue(server, id, player, done), 2, java.util.concurrent.TimeUnit.SECONDS);
             return;
         }
         exec.execute(() -> {

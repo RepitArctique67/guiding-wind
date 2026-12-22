@@ -68,8 +68,9 @@ public final class StructureSearchJob implements SearchJob {
                 if (ring != null && !ring.isEmpty()) strategies.add(new SortedStrategy(placement, list, ring));
             } else {
                 strategies.add(new RingStrategy(placement, list, 1) {
-                    @Override ChunkPos candidate(int dx, int dz) {
-                        return new ChunkPos(originChunkX + dx, originChunkZ + dz);
+                    @Override @Nullable ChunkPos candidate(int dx, int dz) {
+                        int cx = originChunkX + dx, cz = originChunkZ + dz;
+                        return placement.isStructureChunk(genState, cx, cz) ? new ChunkPos(cx, cz) : null; // a mod's own placement: only it knows where
                     }
                 });
             }
@@ -107,9 +108,13 @@ public final class StructureSearchJob implements SearchJob {
         return r;
     }
 
-    private void offer(BlockPos pos) {
+    private long distSq(BlockPos pos) {
         long dx = pos.getX() - origin.getX(), dz = pos.getZ() - origin.getZ();
-        long d = dx * dx + dz * dz;
+        return dx * dx + dz * dz;
+    }
+
+    private void offer(BlockPos pos) {
+        long d = distSq(pos);
         if (d < bestDistSq) {
             bestDistSq = d;
             best = pos;
@@ -159,7 +164,10 @@ public final class StructureSearchJob implements SearchJob {
     }
 
     /** Tests one candidate chunk for any structure of the list. Returns the locate position or null. */
-    private @Nullable BlockPos probe(ChunkPos chunk, StructurePlacement placement, List<Structure> list) {
+    private @Nullable BlockPos probe(@Nullable ChunkPos chunk, StructurePlacement placement, List<Structure> list) {
+        if (chunk == null) return null;
+        BlockPos at = placement.getLocatePos(chunk);
+        if (distSq(at) >= bestDistSq || !level.getWorldBorder().isWithinBounds(at)) return null; // no nearer than what was found, or out of reach
         boolean serverThread = level.getServer().isSameThread();
         for (Structure structure : list) {
             if (serverThread) { // tick mode: vanilla's cached check, as /locate does
@@ -208,25 +216,22 @@ public final class StructureSearchJob implements SearchJob {
         abstract int lowerBound();
     }
 
-    /** Square rings around the origin over a grid of {@code spacing} chunks. Finishes the ring of the first hit plus one more. */
+    /** Square rings around the origin over a grid of {@code spacing} chunks. Goes on until nothing nearer than the best hit is left. */
     private abstract class RingStrategy extends Strategy {
         private final int spacing;
-        private int ring, x, z, stopRing = Integer.MAX_VALUE;
+        private int ring, x, z;
 
         RingStrategy(StructurePlacement placement, List<Structure> structures, int spacing) {
             super(placement, structures);
             this.spacing = spacing;
         }
 
-        abstract ChunkPos candidate(int dx, int dz);
+        abstract @Nullable ChunkPos candidate(int dx, int dz);
 
         @Override void step() {
             if (ring == 0 || Math.abs(x) == ring || Math.abs(z) == ring) {
                 BlockPos hit = probe(candidate(x, z), placement, structures);
-                if (hit != null) {
-                    offer(hit);
-                    if (stopRing == Integer.MAX_VALUE) stopRing = ring + 1;
-                }
+                if (hit != null) offer(hit);
             }
             if (++z > ring) {
                 if (++x > ring) {
@@ -238,7 +243,7 @@ public final class StructureSearchJob implements SearchJob {
         }
 
         @Override boolean exhausted() {
-            return ring > stopRing || cannotBeat(lowerBound());
+            return cannotBeat(lowerBound());
         }
 
         @Override int lowerBound() {

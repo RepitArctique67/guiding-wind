@@ -140,7 +140,7 @@ public class WindStreakParticle extends TextureSheetParticle {
     }
 
     /** The particle engine drops every particle on world / dimension change without calling remove(). */
-    static void resetCount() {
+    public static void resetCount() {
         live = 0;
     }
 

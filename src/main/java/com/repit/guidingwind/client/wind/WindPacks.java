@@ -25,10 +25,15 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
         return winds;
     }
 
+    /** This wind as the player set it, without the server's cap: what is shown to be changed, saved and exported. */
+    public static WindDef raw(String style) {
+        WindDef d = OVERRIDES.get(WindSkin.base(style));
+        return d == null ? packOf(style) : d;
+    }
+
     /** The wind that draws a built-in style (the pack's version if one defines it, else the unchanged look). */
     public static WindDef of(String style) {
-        WindDef d = OVERRIDES.get(WindSkin.base(style));
-        if (d == null) d = packOf(style);
+        WindDef d = raw(style);
         double cap = WindRules.maxDensity; // the server's density cap
         return d.density() > cap ? d.with(d.length(), d.lifetime(), cap, d.speed(), d.opacity(), d.tint(), d.light()) : d;
     }
@@ -59,8 +64,9 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
         winds = Map.copyOf(loaded);
         Map<String, WindDef> styles = new HashMap<>();
         // The mod's own definition of a style first; another pack's wind using that style only if it is the sole one.
-        loaded.values().stream().filter(d -> d.id().getNamespace().equals("guidingwind")).forEach(d -> styles.put(d.style(), d));
-        loaded.values().stream().filter(d -> !d.id().getNamespace().equals("guidingwind")).forEach(d -> styles.putIfAbsent(d.style(), d));
+        // Always in the same order: the file named after the style, then the others of ours, then those of other packs.
+        loaded.values().stream().sorted(java.util.Comparator.comparing((WindDef d) -> !d.id().getNamespace().equals("guidingwind"))
+                .thenComparing(d -> !d.id().getPath().equals(d.style())).thenComparing(WindDef::id)).forEach(d -> styles.putIfAbsent(d.style(), d));
         byStyle = Map.copyOf(styles);
         loadTweaks();
         WindObjects.reloaded();
@@ -208,11 +214,7 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
         com.google.gson.JsonObject choice = new com.google.gson.JsonObject();
         CHOICE.forEach(choice::addProperty);
         all.add("_choice", choice);
-        try {
-            java.nio.file.Files.writeString(file(), new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(all));
-        } catch (java.io.IOException e) {
-            com.repit.guidingwind.GuidingWind.LOGGER.warn("Wind settings not saved", e);
-        }
+        com.repit.guidingwind.client.SafeFile.write(file(), new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(all));
     }
 
     private static void loadTweaks() {
@@ -223,24 +225,30 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
             if (former.equals("WIND")) for (String p : java.util.List.of("cave", "water")) CHOICE.put(p, "own");
             else CHOICE.put("outdoor", "firefly");
         }
+        Exception wrong = null;
         try {
             if (!java.nio.file.Files.isRegularFile(file())) return;
             var all = JsonParser.parseString(java.nio.file.Files.readString(file())).getAsJsonObject();
-            if (all.has("_choice")) for (var e : all.getAsJsonObject("_choice").entrySet()) CHOICE.put(e.getKey(), WindSkin.base(e.getValue().getAsString()));
+            if (all.get("_choice") instanceof com.google.gson.JsonObject chosen) for (var e : chosen.entrySet()) if (e.getValue().isJsonPrimitive()) CHOICE.put(e.getKey(), WindSkin.base(e.getValue().getAsString()));
             String everywhere = CHOICE.remove("default"); // older files: it filled the places without a choice
             if (everywhere != null) PLACES.forEach(p -> CHOICE.putIfAbsent(p, everywhere));
             CHOICE.values().removeIf("footprint"::equals); // never had any effect
 
             for (var e : all.entrySet()) {
                 if (e.getKey().startsWith("_")) continue;
-                var d = WindDef.parse(ResourceLocation.fromNamespaceAndPath("guidingwind", e.getKey()), e.getValue().getAsJsonObject());
-                // Older files keep our wind and Windy's apart: the one drawn here wins.
-                String b = WindSkin.base(d.style());
-                if (d.style().equals(WindSkin.draw(b)) || !OVERRIDES.containsKey(b)) OVERRIDES.put(b, d.as(b));
+                try {
+                    var d = WindDef.parse(WindDef.id(e.getKey()), e.getValue().getAsJsonObject());
+                    // Older files keep our wind and Windy's apart: the one drawn here wins.
+                    String b = WindSkin.base(d.style());
+                    if (d.style().equals(WindSkin.draw(b)) || !OVERRIDES.containsKey(b)) OVERRIDES.put(b, d.as(b));
+                } catch (RuntimeException one) { // this wind only
+                    wrong = one;
+                }
             }
         } catch (Exception e) {
-            com.repit.guidingwind.GuidingWind.LOGGER.warn("Wind settings unreadable, ignored", e);
+            wrong = e;
         }
+        if (wrong != null) com.repit.guidingwind.client.SafeFile.keep(file(), wrong);
     }
 
     private WindPacks() {}

@@ -37,6 +37,15 @@ public final class RouteIndex {
     private static volatile Map<Item, Set<EntityType<?>>> itemMobs = Map.of();
     private static volatile boolean ready;
 
+    /** Server stopped: the next world has its own. */
+    static void clear() {
+        ready = false;
+        itemStructures = Map.of();
+        itemMobs = Map.of();
+        mobWorth = Map.of();
+        basicWorth = 1;
+    }
+
     public static boolean ready() {
         return ready;
     }
@@ -54,7 +63,9 @@ public final class RouteIndex {
     /** Biomes of this level where the mob spawns naturally. */
     public static List<Holder<Biome>> biomesWithMob(ServerLevel level, EntityType<?> type) {
         List<Holder<Biome>> out = new ArrayList<>();
+        var catalog = com.repit.guidingwind.search.TargetCatalog.get(level); // what the server hides stays hidden
         for (Holder<Biome> b : level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes()) {
+            if (!catalog.contains(com.repit.guidingwind.target.CompassTarget.Kind.BIOME, b)) continue;
             var settings = b.value().getMobSettings();
             for (MobCategory c : MobCategory.values()) {
                 if (settings.getMobs(c).unwrap().stream().anyMatch(d -> d.type == type)) { out.add(b); break; }
@@ -66,11 +77,12 @@ public final class RouteIndex {
     /** Structures of this level whose spawn overrides list the mob. */
     public static List<Holder<Structure>> structuresWithMob(ServerLevel level, EntityType<?> type) {
         List<Holder<Structure>> out = new ArrayList<>();
+        var catalog = com.repit.guidingwind.search.TargetCatalog.get(level);
         for (var set : level.getChunkSource().getGeneratorState().possibleStructureSets()) {
             for (var entry : set.value().structures()) {
                 var overrides = entry.structure().value().spawnOverrides();
                 if (overrides.values().stream().anyMatch(o -> o.spawns().unwrap().stream().anyMatch(d -> d.type == type))
-                        && !out.contains(entry.structure())) out.add(entry.structure());
+                        && !out.contains(entry.structure()) && catalog.contains(com.repit.guidingwind.target.CompassTarget.Kind.STRUCTURE, entry.structure())) out.add(entry.structure());
             }
         }
         return out;
@@ -103,7 +115,7 @@ public final class RouteIndex {
     }
 
     /** Background thread, after auto-pricing: reads the chest tables of every priced structure and every mob's drops. */
-    static void build(MinecraftServer server) {
+    static void build(MinecraftServer server, java.util.function.BooleanSupplier wanted) {
         try {
             long t0 = System.currentTimeMillis();
             if (!ItemValues.ready()) ItemValues.compute(server); // prices loaded from the world save skip it
@@ -113,11 +125,18 @@ public final class RouteIndex {
             for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
                 ResourceKey<LootTable> key = type.getDefaultLootTable();
                 if (key == null || type.getCategory() == MobCategory.MISC) continue;
-                double v = loot.value(key.location());
+                double v;
+                try {
+                    v = loot.value(key.location());
+                } catch (RuntimeException | LinkageError e) { // this creature only
+                    GuidingWind.LOGGER.warn("Drops of {} unreadable", key.location(), e);
+                    continue;
+                }
                 worth.put(type, v);
                 if (type.getCategory() == MobCategory.CREATURE && v > 0) basic.add(v);
             }
             Collections.sort(basic);
+            if (!wanted.getAsBoolean()) return; // another world since
             basicWorth = basic.isEmpty() ? 1 : Math.max(1e-3, basic.get(basic.size() / 2));
             mobWorth = worth;
             Walker w = new Walker(server);
@@ -133,6 +152,7 @@ public final class RouteIndex {
                 if (key == null) continue;
                 for (Item item : w.items(key.location())) byMob.computeIfAbsent(item, k -> new HashSet<>()).add(type);
             }
+            if (!wanted.getAsBoolean()) return;
             itemStructures = byItem;
             itemMobs = byMob;
             ready = true;

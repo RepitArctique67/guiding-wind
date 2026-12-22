@@ -52,6 +52,12 @@ public final class SoulGhosts {
 
     private static String lastKey = "";
 
+    static void forget() {
+        passage = null;
+        body = null;
+        bodyKey = lastKey = "";
+    }
+
     /** RenderLevelStageEvent: draw the ghosts after the translucent blocks. */
     public static void render(RenderLevelStageEvent e) {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;

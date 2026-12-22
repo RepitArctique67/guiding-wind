@@ -128,14 +128,14 @@ final class GuidesPage extends SplitPage {
 
     private void board(boolean c) {
         if (creatures == c) return;
+        keep(); // what was being written goes to its poster
         creatures = c;
-        field = null;
         boardScroll = 0;
         refresh();
     }
 
     private void show(Card c) {
-        field = null;
+        if (!c.equals(open)) keep(); // what was being written goes to its poster
         placesOpen = false;
         open = c;
         SHOWN.put(creatures, c.id());
@@ -256,6 +256,7 @@ final class GuidesPage extends SplitPage {
         }
         if (creatures && cards.stream().filter(c -> c.kind() == Kind.POSTER).count() != GuideAccess.posters().size()) refresh(); // packaged, captured, back
         if (open != null && open.kind() == Kind.POSTER && poster(open) == null) open = null;
+        if (field != null && poster(open) == null) field = null; // nothing to write on any more: the keys answer again
         if (pressed != null && !dragging && (System.currentTimeMillis() - pressedAt > 300 || Math.hypot(mouseX - pressX, mouseY - pressY) > 5) && pressed.kind() != Kind.NEW) dragging = true;
         drawBoard(g, mouseX, mouseY);
         drawPage(g, mouseX, mouseY);
@@ -361,18 +362,18 @@ final class GuidesPage extends SplitPage {
             var m = model(subject);
             if (m == null) return null;
             try { // a copy of its own, with the look of the capture
-                var copy = (net.minecraft.world.entity.LivingEntity) m.getType().create(minecraft.level);
+                var copy = com.repit.guidingwind.client.SafeDraw.living(m.getType(), minecraft.level);
                 if (copy != null && p != null) com.repit.guidingwind.client.MobGuide.look(copy, p.look());
                 if (copy != null && p != null) copy.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, p.held());
                 return copy;
-            } catch (RuntimeException ex) {
+            } catch (RuntimeException | LinkageError ex) {
                 return m;
             }
         });
-        if (e == null) { drawIcon(g, Leading.icon(subject), cx, base - room / 2); return; }
+        if (e == null || com.repit.guidingwind.client.SafeDraw.failed(e.getType())) { drawIcon(g, Leading.icon(subject), cx, base - room / 2); return; }
         float scale = Math.min(room / Math.max(0.4f, e.getBbHeight()), width * 0.8f / Math.max(0.4f, e.getBbWidth() * 1.9f)); // long bodies (a fox, a horse) seen from the side
         var rot = new org.joml.Quaternionf().rotateZ((float) Math.PI).rotateX(-0.2f).rotateY(2.5f);
-        net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventory(g, cx, base, scale, new org.joml.Vector3f(), rot, null, e);
+        com.repit.guidingwind.client.SafeDraw.draw(g.pose(), e.getType(), () -> net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventory(g, cx, base, scale, new org.joml.Vector3f(), rot, null, e));
     }
 
     // ---- the right page
@@ -435,14 +436,18 @@ final class GuidesPage extends SplitPage {
         int whereX = x;
         book.button(g, x, foot, w2, fit(one, w2 - 6), Style.WAX, mouseX, mouseY, () -> placesOpen = !placesOpen);
         x += w2 + 2;
-        book.button(g, x, foot, w3, "", Style.WAX, mouseX, mouseY, this::settings);
-        pixels(g, GEAR, x + (w3 - 7) / 2, foot + (BTN_H - 7) / 2, CREAM);
-        if (over(mouseX, mouseY, x, foot, w3, BTN_H)) book.tooltip(List.of(Component.translatable("screen.guidingwind.guides.settings")));
+        boolean may = open.kind() == Kind.WIND || GuideAccess.creative() || GuideAccess.tweaks(); // the server may keep the guides' settings to itself
+        book.button(g, x, foot, w3, "", may ? Style.WAX : Style.LOCKED, mouseX, mouseY, may ? this::settings : null);
+        Component gear = Component.translatable(may ? "screen.guidingwind.guides.settings" : "screen.guidingwind.guides.settings_no");
+        book.name(gear);
+        pixels(g, GEAR, x + (w3 - 7) / 2, foot + (BTN_H - 7) / 2, may ? CREAM : INK_SOFT);
+        if (over(mouseX, mouseY, x, foot, w3, BTN_H)) book.tooltip(List.of(gear));
         x += w3 + 2;
         // Throw it away: the player's own posters and winds only, after a second click.
         Component why = deletable(open);
         boolean sure = System.currentTimeMillis() - askedDelete < 3000 && open.equals(toDelete);
         book.button(g, x, foot, w3, sure ? "?" : "", why == null ? Style.WAX : Style.LOCKED, mouseX, mouseY, why == null ? this::delete : null);
+        book.name(why != null ? why : Component.translatable(sure ? "screen.guidingwind.guides.delete_sure" : "screen.guidingwind.guides.delete"));
         if (!sure) pixels(g, BIN, x + (w3 - 7) / 2, foot + (BTN_H - 7) / 2, why == null ? CREAM : INK_SOFT);
         if (over(mouseX, mouseY, x, foot, w3, BTN_H)) book.tooltip(List.of(why != null ? why : Component.translatable(sure ? "screen.guidingwind.guides.delete_sure" : "screen.guidingwind.guides.delete")));
         if (placesOpen) drawPlaces(g, whereX, w2, where, mouseX, mouseY);
@@ -461,6 +466,7 @@ final class GuidesPage extends SplitPage {
 
     private void delete() {
         if (open == null || deletable(open) != null) return;
+        field = null;
         if (!open.equals(toDelete) || System.currentTimeMillis() - askedDelete > 3000) { // the first click only asks
             toDelete = open;
             askedDelete = System.currentTimeMillis();
@@ -730,7 +736,7 @@ final class GuidesPage extends SplitPage {
             int onto = cardAt(mouseX, mouseY);
             if (onto >= 0 && cards.get(onto) != c && cards.get(onto).kind() != Kind.NEW) { swap(c, cards.get(onto)); return; }
             if (onBar(mouseX, mouseY) && c.kind() == Kind.POSTER) { // packaged into the inventory
-                if (c == open) open = null;
+                if (c.equals(open)) { keep(); open = null; }
                 send("pack", c.id(), new CompoundTag());
                 book.speak(Component.translatable("screen.guidingwind.guides.packed", name(c)).getString());
             }

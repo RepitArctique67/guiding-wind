@@ -51,7 +51,7 @@ public class WindWorkshopScreen extends Screen {
     }
 
     private void build() {
-        d = WindPacks.of(style());
+        d = WindPacks.raw(style());
         int x = 10, w = 120, x2 = x + w + 6, y0 = 28, y = y0 + 24, row = 20;
         addRenderableWidget(Button.builder(Component.literal("<"), b -> pick(-1)).bounds(x, y0, 20, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
         addRenderableWidget(Button.builder(Component.literal(">"), b -> pick(1)).bounds(x2 + w - 20, y0, 20, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
@@ -189,6 +189,7 @@ public class WindWorkshopScreen extends Screen {
     @Override
     public void onFilesDrop(java.util.List<java.nio.file.Path> files) {
         int n = WindFolder.importFiles(files);
+        if (n > 0) minecraft.reloadResourcePacks(); // at once: the folder's watch may take a while, and misses a new sub-folder
         message = Component.translatable("screen.guidingwind.workshop.imported", n);
     }
 
@@ -205,7 +206,7 @@ public class WindWorkshopScreen extends Screen {
 
     @Override
     public void onClose() {
-        for (String s : WindPacks.customs()) if (WindPacks.mine(s) && WindPacks.of(s).particles().isEmpty()) WindPacks.delete(s); // nothing was put in it
+        for (String s : WindPacks.customs()) if (WindPacks.mine(s) && WindPacks.raw(s).particles().isEmpty()) WindPacks.delete(s); // nothing was put in it
         minecraft.setScreen(parent);
     }
 }

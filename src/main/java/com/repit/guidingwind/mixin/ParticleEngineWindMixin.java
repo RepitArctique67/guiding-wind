@@ -20,6 +20,12 @@ public abstract class ParticleEngineWindMixin {
         WindParticles.seen(options);
     }
 
+    /** Resources reloaded or world changed: every particle is dropped without a word, ours are no longer counted. */
+    @Inject(method = "clearParticles", at = @At("TAIL"))
+    private void guidingwind$cleared(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        com.repit.guidingwind.client.WindStreakParticle.resetCount();
+    }
+
     @Inject(method = "createParticle", at = @At("HEAD"), cancellable = true)
     private void guidingwind$steerWindy(ParticleOptions options, double x, double y, double z, double xd, double yd, double zd, CallbackInfoReturnable<Particle> cir) {
         if (com.repit.guidingwind.registry.ModRegistry.WINDY_STREAK == null) return;

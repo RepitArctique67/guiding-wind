@@ -22,6 +22,8 @@ import net.neoforged.neoforge.common.NeoForge;
 
 @Mod(value = GuidingWind.MODID, dist = Dist.CLIENT)
 public final class GuidingWindClient {
+    private static boolean attackHeld;
+
 
     public static final KeyMapping GUST_KEY = new KeyMapping("key.guidingwind.gust",
             InputConstants.Type.KEYSYM, InputConstants.KEY_G, "key.categories.guidingwind");
@@ -76,7 +78,10 @@ public final class GuidingWindClient {
                         }));
             }
         }));
-        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> WindGuide.tick());
+        NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> {
+            if (!net.minecraft.client.Minecraft.getInstance().options.keyAttack.isDown()) attackHeld = false;
+            WindGuide.tick();
+        });
         NeoForge.EVENT_BUS.addListener(SoulGhosts::render); // soul lantern spectrogram
         NeoForge.EVENT_BUS.addListener(SkyGuide::render); // astronomy: the guiding stars, drawn with the sky
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> WindGuide.reset());
@@ -84,10 +89,11 @@ public final class GuidingWindClient {
             var p = net.minecraft.client.Minecraft.getInstance().player;
             if (!e.isAttack() || p == null || !p.getItemInHand(e.getHand()).is(com.repit.guidingwind.registry.ModRegistry.GUIDING_COMPASS.get())) return;
             e.setCanceled(true); // no block breaking or hitting with the compass
-            if (WindGuide.active()) WindGuide.requestGust();
+            if (!attackHeld && WindGuide.active()) WindGuide.requestGust();
+            attackHeld = true; // held down on a block, the game asks again every tick: one press, one gust
         });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.LevelEvent.Load e) -> {
-            if (e.getLevel().isClientSide()) WindStreakParticle.resetCount(); // new client level = particles cleared
+            if (e.getLevel().isClientSide()) WindGuide.newLevel();
         });
     }
 }

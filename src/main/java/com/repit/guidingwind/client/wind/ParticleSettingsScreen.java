@@ -76,7 +76,7 @@ public class ParticleSettingsScreen extends Screen {
         value = v;
         List<String> mix = new ArrayList<>(mix());
         mix.set(places.get(index), WindParticles.id(entry()) + v.toString());
-        WindPacks.tweak(WindPacks.of(style).withParticles(mix));
+        WindPacks.tweak(WindPacks.raw(style).withParticles(mix));
         return true;
     }
 

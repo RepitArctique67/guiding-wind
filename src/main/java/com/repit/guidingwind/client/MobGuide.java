@@ -893,6 +893,7 @@ public final class MobGuide {
         double x = Mth.lerp(pt, g.xo, g.getX()), y = Mth.lerp(pt, g.yo, g.getY()), z = Mth.lerp(pt, g.zo, g.getZ());
         PoseStack pose = e.getPoseStack();
         var buffers = mc.renderBuffers().bufferSource();
+        PoseStack.Pose before = pose.last();
         pose.pushPose();
         pose.translate(x - cam.x, y - cam.y, z - cam.z);
         pose.scale(size, size, size);
@@ -902,10 +903,10 @@ public final class MobGuide {
             if (!model()) mc.getEntityRenderDispatcher().render(g, 0, 0, 0, g.getViewYRot(pt), pt, pose, look, light);
             else drawModel(shape, def, motion, speed, mob, pt, light, pose, look, buffers);
             buffers.endBatch();
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | LinkageError ex) {
             broken("cannot be drawn", ex);
         }
-        pose.popPose();
+        SafeDraw.unwind(pose, before); // also what a failed renderer left there
     }
 
     /** An imported model, turned its way: GeckoLib plays the animation of its motion, a plain one rocks a little as it goes. */

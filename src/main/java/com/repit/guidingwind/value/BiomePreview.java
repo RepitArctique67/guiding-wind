@@ -650,10 +650,12 @@ public final class BiomePreview {
         int tries = 0;
         for (Structure s : mine) {
             if (tries++ >= 4 || System.nanoTime() > end) break;
+            boolean cut = StructurePreview.cut();
             StructurePreview.deadline(Math.min(end, System.nanoTime() + 700_000_000L));
             Map<BlockPos, BlockState> b;
             try { b = StructurePreview.generateFull(server, s); } catch (RuntimeException | LinkageError e) { b = Map.of(); }
             StructurePreview.deadline(end);
+            StructurePreview.cut(cut); // too long to be tiny: left out, the island is whole without it
             if (b.size() < 8) continue;
             int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
             for (BlockPos p : b.keySet()) { minX = Math.min(minX, p.getX()); maxX = Math.max(maxX, p.getX()); minY = Math.min(minY, p.getY()); maxY = Math.max(maxY, p.getY()); minZ = Math.min(minZ, p.getZ()); maxZ = Math.max(maxZ, p.getZ()); }

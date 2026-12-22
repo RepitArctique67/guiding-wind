@@ -24,8 +24,16 @@ final class CapturedPicture implements ClientTooltipComponent {
         }
     };
 
+    private static net.minecraft.client.multiplayer.ClientLevel world;
+
+    /** Another world: the creatures of the last one are not kept. */
+    static void forget() {
+        MADE.clear();
+        world = Minecraft.getInstance().level;
+    }
+
     CapturedPicture(CapturedGuideItem.Picture p) {
-        if (Minecraft.getInstance().level == null) MADE.clear();
+        if (Minecraft.getInstance().level != world) forget();
         body = MADE.computeIfAbsent(p.captured(), c -> java.util.Optional.ofNullable(make(p))).orElse(null);
     }
 
@@ -58,10 +66,10 @@ final class CapturedPicture implements ClientTooltipComponent {
 
     @Override
     public void renderImage(Font font, int x, int y, GuiGraphics g) {
-        if (body == null) return;
+        if (body == null || SafeDraw.failed(body.getType())) return;
         float scale = Math.min((SIZE - 4) / Math.max(0.4f, body.getBbHeight()), (SIZE - 2) / Math.max(0.4f, body.getBbWidth() * 1.9f));
         var rot = new org.joml.Quaternionf().rotateZ((float) Math.PI).rotateX(-0.2f).rotateY(2.5f);
         g.flush(); // the tooltip's text first, then the creature over it
-        net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventory(g, x + SIZE / 2f, y + SIZE, scale, new org.joml.Vector3f(), rot, null, body);
+        SafeDraw.draw(g.pose(), body.getType(), () -> net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventory(g, x + SIZE / 2f, y + SIZE, scale, new org.joml.Vector3f(), rot, null, body));
     }
 }

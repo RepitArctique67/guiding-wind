@@ -19,7 +19,8 @@ final class ParticleFavourites {
             try {
                 if (Files.isRegularFile(file()))
                     for (var e : com.google.gson.JsonParser.parseString(Files.readString(file())).getAsJsonObject().getAsJsonArray("favourites")) favs.add(e.getAsString());
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                com.repit.guidingwind.client.SafeFile.keep(file(), e);
             }
         }
         return favs;
@@ -35,10 +36,7 @@ final class ParticleFavourites {
         var a = new com.google.gson.JsonArray();
         favs.forEach(a::add);
         j.add("favourites", a);
-        try {
-            Files.writeString(file(), j.toString());
-        } catch (java.io.IOException ignored) {
-        }
+        com.repit.guidingwind.client.SafeFile.write(file(), j.toString());
     }
 
     private ParticleFavourites() {}

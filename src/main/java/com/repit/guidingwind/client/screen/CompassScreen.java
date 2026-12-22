@@ -119,7 +119,7 @@ public class CompassScreen extends Screen {
         };
     }
 
-    private BookPage page() {
+    BookPage page() {
         Category c = tabs.get(lastCategory);
         return pages.computeIfAbsent(c.key(), k -> {
             BookPage p = newPage(c);
@@ -162,6 +162,13 @@ public class CompassScreen extends Screen {
     }
 
     /** Draws a button sized to its label (never cut) and registers its click; returns its width. */
+    /** What the button just drawn does, for the narrator, when it shows a picture instead of a word. */
+    void name(Component what) {
+        if (hits.isEmpty() || !hits.getLast().label().isEmpty() && !hits.getLast().label().equals("?")) return;
+        Hit h = hits.removeLast();
+        hits.add(new Hit(h.x0(), h.y0(), h.x1(), h.y1(), h.action(), what.getString()));
+    }
+
     int button(GuiGraphics g, int x, int y, String label, Style s, int mouseX, int mouseY, Runnable action) {
         return button(g, x, y, buttonW(label, s), label, s, mouseX, mouseY, action);
     }
@@ -332,7 +339,7 @@ public class CompassScreen extends Screen {
     }
 
     void refresh() {
-        String raw = search == null ? "" : search.getValue().toLowerCase(Locale.ROOT);
+        String raw = search == null || !page().searchable() ? "" : search.getValue().toLowerCase(Locale.ROOT);
         List<String> modTokens = new ArrayList<>();
         StringBuilder text = new StringBuilder();
         for (String tok : raw.trim().split("\\s+")) {
@@ -486,7 +493,7 @@ public class CompassScreen extends Screen {
         lines.add(Component.translatable("tooltip.guidingwind.feature." + f.id()).withStyle(net.minecraft.ChatFormatting.GRAY));
         if (ready) lines.add(Component.translatable("screen.guidingwind.slot.ready").withStyle(net.minecraft.ChatFormatting.GOLD));
         else {
-            String made = recipe(f);
+            String made = recipes.computeIfAbsent(f, this::recipe);
             if (!made.isEmpty()) lines.add(Component.translatable("screen.guidingwind.slot.craft", made).withStyle(net.minecraft.ChatFormatting.GRAY));
             lines.add(Component.translatable("screen.guidingwind.slot.find").withStyle(net.minecraft.ChatFormatting.GRAY));
         }
@@ -494,6 +501,9 @@ public class CompassScreen extends Screen {
         for (Component c : lines) font.getSplitter().splitLines(c, 190, net.minecraft.network.chat.Style.EMPTY).forEach(t -> wrapped.add(Component.literal(t.getString()).withStyle(c.getStyle())));
         tip = wrapped;
     }
+
+    /** Read once for each while the book is open. */
+    private final Map<CompassFeature, String> recipes = new HashMap<>();
 
     private boolean carried(CompassFeature f) {
         var p = minecraft.player;
@@ -723,17 +733,13 @@ public class CompassScreen extends Screen {
 
     // ------------------------------------------------------------------ the gear: winds, or who shows the way
 
-    /** The square with a gear; its menu opens above it. */
-    void gearButton(GuiGraphics g, int x, int y, int mouseX, int mouseY) {
-        if (true) return; // the settings ribbon on the edge of the book does it now
-        boolean hover = !menuOpen && mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16;
-        raised(g, x, y, x + 16, y + 16, STRIP, hover || menuOpen);
-        gear(g, x + 3, y + 3, hover || menuOpen ? INK_RED : INK);
-        Component label = Component.translatable("screen.guidingwind.gear");
-        hits.add(new Hit(x, y, x + 16, y + 16, () -> menuOpen = true, label.getString()));
-        if (hover) tip = List.of(label);
-        menuX = x + 16;
-        menuY = y - 2;
+    /** The bookmarks and the posters back in their usual order; the starred ones stay starred. */
+    private void tidy() {
+        com.repit.guidingwind.client.ClientConfig.BOOK_TABS.set("");
+        com.repit.guidingwind.client.ClientConfig.GUIDE_ORDER.set("");
+        com.repit.guidingwind.client.ClientConfig.SPEC.save();
+        openNext = tabs.get(lastCategory).key();
+        PacketDistributor.sendToServer(new com.repit.guidingwind.network.BoardRequestPayload()); // the book opens again, tidy
     }
 
     private void drawMenu(GuiGraphics g, int mouseX, int mouseY) {
@@ -741,10 +747,12 @@ public class CompassScreen extends Screen {
         boolean tweaks = com.repit.guidingwind.client.GuideAccess.creative() || com.repit.guidingwind.client.GuideAccess.tweaks();
         boolean lw = com.repit.guidingwind.compat.livingwind.LivingWindLink.present();
         String[] all = {Component.translatable("screen.guidingwind.gear.winds").getString(), Component.translatable("screen.guidingwind.guide", guide).getString(),
-                Component.translatable("screen.guidingwind.livingwind.title").getString()};
+                Component.translatable("screen.guidingwind.livingwind.title").getString(), Component.translatable("screen.guidingwind.gear.tidy").getString()};
         Runnable[] allOpens = {() -> minecraft.setScreen(new com.repit.guidingwind.client.wind.MyWindsScreen(this)), () -> minecraft.setScreen(new com.repit.guidingwind.client.GuideScreen(this)),
-                () -> minecraft.setScreen(new com.repit.guidingwind.compat.livingwind.LivingWindScreen(this))};
-        int[] shown = tweaks ? lw ? new int[]{0, 1, 2} : new int[]{0, 1} : lw ? new int[]{0, 2} : new int[]{0}; // Living Wind's settings only when it is installed
+                () -> minecraft.setScreen(new com.repit.guidingwind.compat.livingwind.LivingWindScreen(this)), this::tidy};
+        boolean moved = !com.repit.guidingwind.client.ClientConfig.BOOK_TABS.get().isBlank() || !com.repit.guidingwind.client.ClientConfig.GUIDE_ORDER.get().isBlank();
+        // Living Wind's settings only when it is installed; what puts things back only when something was moved.
+        int[] shown = java.util.stream.IntStream.range(0, 4).filter(i -> i == 0 || i == 1 && tweaks || i == 2 && lw || i == 3 && moved).toArray();
         int count = shown.length, mh = count * 16 + 4;
         String[] lines = new String[count];
         Runnable[] opens = new Runnable[count];

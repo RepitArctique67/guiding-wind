@@ -101,6 +101,11 @@ public final class PreviewDiskCache {
             } catch (Exception ignored) {
             }
             net.neoforged.fml.ModList.get().getMods().stream().map(m -> m.getModId() + "@" + m.getVersion()).sorted().forEach(s -> mods.append(';').append(s));
+            // Blocks and creatures are stored by number: another order of the same mods gives other numbers.
+            int order = net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY.size();
+            for (var k : net.minecraft.core.registries.BuiltInRegistries.BLOCK) order = order * 31 + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(k).hashCode();
+            for (var k : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE) order = order * 31 + net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(k).hashCode();
+            mods.append(';').append(order);
             Path root = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get().resolve("guidingwind").resolve("previews");
             dir = root.resolve(Integer.toHexString(mods.toString().hashCode()));
             try (var s = Files.list(root)) { // a mod changed: the previews of the old mod list go

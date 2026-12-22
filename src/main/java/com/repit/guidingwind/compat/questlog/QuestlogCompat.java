@@ -62,6 +62,11 @@ public final class QuestlogCompat {
         GuidingWind.LOGGER.info("QuestLog integration enabled");
     }
 
+    /** Server stopping: another world has its own quests. */
+    public static void clear() {
+        ATTEMPTED.clear();
+    }
+
     /** Every 5 s: a player with no guide and no search gets guided to his first visitable objective. */
     public static void tick(MinecraftServer server) {
         if (++ticks % 100 != 0 || biome == null || !ServerConfig.AUTO_GUIDE_QUESTS.get()) return;

@@ -87,9 +87,7 @@ public final class GuideAccess {
         ResourceLocation id = choice.isEmpty() ? null : ResourceLocation.tryParse(choice);
         var pack = id == null ? null : com.repit.guidingwind.client.wind.WindPacks.all().get(id);
         if (pack != null && pack.guide() != null && pack.guide().has("places")) {
-            List<String> out = new ArrayList<>();
-            pack.guide().getAsJsonArray("places").forEach(e -> out.add(e.getAsString()));
-            return out;
+            return GuideDef.strings(pack.guide().get("places"));
         }
         return List.of();
     }

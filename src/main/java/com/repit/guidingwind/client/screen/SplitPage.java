@@ -118,7 +118,10 @@ abstract class SplitPage extends ListPage {
     @Override
     void layout() {
         super.layout();
-        if (chosen != null) return;
+        if (chosen != null) {
+            for (Row r : shown) if (same(r, chosen)) chosen = r; // the list was made again: the same line is still the one chosen
+            return;
+        }
         Row kept = CHOSEN.get(chapter.key()); // what was looked at last time
         for (int i = 0; kept != null && chosen == null && i < shown.size(); i++) if (same(kept, shown.get(i))) {
             choose(shown.get(i), false);
@@ -150,7 +153,6 @@ abstract class SplitPage extends ListPage {
         listH = Leading.on() ? 108 : 132;
         if (Leading.on()) Leading.draw(this, g, listX - 3, listY + 111, mouseX, mouseY);
         drawList(g, mouseX, mouseY);
-        book.gearButton(g, rx + RW - 16, foot, mouseX, mouseY);
         sheet(g, rx, top, rx + RW, bottom);
         boolean closed = shown.stream().noneMatch(this::shows), nothing = chosen == null && closed && shown.stream().noneMatch(r -> r.kind() == Kind.HEADER);
         if (!nothing) band(g, rx - 1, ry - 1, rx + RW + 1, ry + 22);
@@ -196,6 +198,7 @@ abstract class SplitPage extends ListPage {
     void drawName(GuiGraphics g, int mouseX, int mouseY) {
         int w = RW - 4 - nameEnd();
         var lines = font.split(chosen.title(), w);
+        if (lines.isEmpty()) return;
         g.drawString(font, lines.get(0), rx + 2, ry + 1, CREAM, false);
         if (lines.size() == 1) slide(g, under(), rx + 2, ry + 12, RW - 4, BAND_SOFT, true);
         else {
@@ -359,12 +362,9 @@ abstract class SplitPage extends ListPage {
     /** A copy of the creature, for the view only; none if it cannot be built or is not alive. */
     final net.minecraft.world.entity.LivingEntity model(String id) {
         if (models.containsKey(id)) return models.get(id);
-        net.minecraft.world.entity.LivingEntity e = null;
-        try {
-            var type = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.tryParse(id)).orElse(null);
-            if (type != null && minecraft.level != null && type.create(minecraft.level) instanceof net.minecraft.world.entity.LivingEntity le) e = le;
-        } catch (RuntimeException ignored) {
-        }
+        ResourceLocation rl = ResourceLocation.tryParse(id);
+        var type = rl == null ? null : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(rl).orElse(null);
+        net.minecraft.world.entity.LivingEntity e = minecraft.level == null ? null : com.repit.guidingwind.client.SafeDraw.living(type, minecraft.level);
         models.put(id, e);
         return e;
     }
@@ -375,12 +375,12 @@ abstract class SplitPage extends ListPage {
         g.fill(cx - 26, base, cx + 26, base + 3, 0x66603C1E); // plinth
         g.fill(cx - 22, base - 1, cx + 22, base, 0xAA603C1E);
         var e = model(id);
-        if (e == null) { drawIcon(g, icon, cx, base - 26); return; }
+        if (e == null || com.repit.guidingwind.client.SafeDraw.failed(e.getType())) { drawIcon(g, icon, cx, base - 26); return; }
         float scale = Math.min(40, Math.min(room / Math.max(0.4f, e.getBbHeight()), 84 / Math.max(0.4f, e.getBbWidth() * 1.3f)));
         float angle = (float) ((moves() ? System.currentTimeMillis() % 12000L / 12000.0 * Math.PI * 2 : 2.6) + turn);
         var rot = new org.joml.Quaternionf().rotateZ((float) Math.PI).rotateX(-0.25f).rotateY(angle);
         g.enableScissor(rx + 1, top + 1, rx + RW - 1, base + 4);
-        net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventory(g, cx, base, scale, new org.joml.Vector3f(0, 0, 0), rot, null, e);
+        com.repit.guidingwind.client.SafeDraw.draw(g.pose(), e.getType(), () -> net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventory(g, cx, base, scale, new org.joml.Vector3f(0, 0, 0), rot, null, e));
         g.disableScissor();
     }
 

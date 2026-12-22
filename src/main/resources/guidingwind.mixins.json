@@ -4,6 +4,7 @@
   "package": "com.repit.guidingwind.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "DropsAccess",
     "EntityGlowMixin",
     "PathTypeAccess"
   ],

@@ -114,22 +114,31 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
 
     public static GuideDef parse(String subject, JsonObject j) {
         List<String> moves = new ArrayList<>();
-        if (j.has("moves")) for (var e : j.getAsJsonArray("moves")) {
-            String m = e.getAsString();
+        for (String m : strings(j.get("moves"))) {
             if (MOVES.contains(m) || m.equals("walk")) moves.add(m); // "walk" alone: nothing else
             else com.repit.guidingwind.GuidingWind.LOGGER.warn("Guide {}: unknown move {}, ignored", subject, m);
         }
         Map<String, String> animations = new LinkedHashMap<>();
-        if (j.has("animations")) j.getAsJsonObject("animations").entrySet().forEach(e -> animations.put(e.getKey(), e.getValue().getAsString()));
+        if (j.get("animations") instanceof JsonObject a) a.entrySet().forEach(e -> strings(e.getValue()).stream().findFirst().ifPresent(v -> animations.put(e.getKey(), v)));
         Map<String, List<String>> effects = new LinkedHashMap<>();
-        if (j.has("effects")) j.getAsJsonObject("effects").entrySet().forEach(e -> {
-            List<String> l = new ArrayList<>();
-            e.getValue().getAsJsonArray().forEach(x -> l.add(x.getAsString()));
-            effects.put(e.getKey(), l);
-        });
+        if (j.get("effects") instanceof JsonObject a) a.entrySet().forEach(e -> effects.put(e.getKey(), strings(e.getValue())));
         double near = num(j, "nearest", 4, 1.5, 32);
         return new GuideDef(subject, moves, near, Math.max(near + 2, num(j, "farthest", 12, 4, 64)), num(j, "faster", 1.1, 1, 3), num(j, "liveliness", 1, 0, 2), num(j, "size", 1, 0.1, 5),
-                j.has("ghost") && j.get("ghost").getAsBoolean(), j.has("across") && j.get("across").getAsBoolean(), (int) num(j, "light", -1, -1, 15), j.has("holds") ? j.get("holds").getAsString().trim() : "", animations, effects);
+                yes(j, "ghost"), yes(j, "across"), (int) num(j, "light", -1, -1, 15), String.join("", strings(j.get("holds"))).trim(), animations, effects);
+    }
+
+    // A guide may come from a pack written by hand or from another player: what is not of the right kind counts as absent.
+
+    /** The texts of a list, or a single one; anything else is left out. */
+    static List<String> strings(@Nullable com.google.gson.JsonElement e) {
+        List<String> out = new ArrayList<>();
+        if (e instanceof JsonArray l) l.forEach(x -> { if (x.isJsonPrimitive()) out.add(x.getAsString()); });
+        else if (e != null && e.isJsonPrimitive()) out.add(e.getAsString());
+        return out;
+    }
+
+    private static boolean yes(JsonObject j, String k) {
+        return j.get(k) instanceof com.google.gson.JsonPrimitive p && p.isBoolean() && p.getAsBoolean();
     }
 
     public JsonObject toJson() {
@@ -180,7 +189,9 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
     }
 
     private static double num(JsonObject j, String k, double d, double min, double max) {
-        return j.has(k) ? Math.max(min, Math.min(max, j.get(k).getAsDouble())) : d;
+        if (!(j.get(k) instanceof com.google.gson.JsonPrimitive p) || !p.isNumber()) return d;
+        double v = p.getAsDouble();
+        return Double.isFinite(v) ? Math.max(min, Math.min(max, v)) : d;
     }
 
     /** The first choice of the subject that works here: a model, or the id of a living creature. */

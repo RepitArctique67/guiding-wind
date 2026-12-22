@@ -27,7 +27,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Every dimension of the server, of any mod or data pack, as the book shows them: all is read from the game, nothing is listed by hand. */
 public final class Dimensions {
-    private static final Map<ResourceKey<Level>, Integer> COLORS = new HashMap<>();
+    private static final Map<ResourceKey<Level>, Integer> COLORS = new java.util.concurrent.ConcurrentHashMap<>();
 
     public static void clear() {
         COLORS.clear();

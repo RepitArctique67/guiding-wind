@@ -38,6 +38,8 @@ public final class WindPreview3D {
     /** Resources reloaded: read the images again. */
     static void reloaded() {
         FRAMES.clear();
+        if (ground != null) ground.close(); // its blocks' images have moved
+        ground = null;
         WindParticles.reloaded();
     }
 
