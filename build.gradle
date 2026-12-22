@@ -262,3 +262,5 @@ tasks.register('deployModrinth') {
 
 // Ship the MIT licence inside the jar
 tasks.named('jar', Jar) { from('LICENSE') }
+
+apply from: 'gradle/client-tests.gradle'

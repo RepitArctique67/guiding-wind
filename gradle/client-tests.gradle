@@ -1,0 +1,61 @@
+// Tests in a real client: ./gradlew clientTest            with Windy
+//                         ./gradlew clientTest -Plw=server with Living Wind too (-Plw=client: its Client Edition)
+//                         add -Pshow to see the window
+// Tests are in src/clienttest, the tool in client-test-harness. Nothing of this goes into the released jar.
+
+def report = layout.buildDirectory.file('clienttest/report.txt')
+def shots = layout.buildDirectory.dir('screenshots')
+
+sourceSets {
+    clienttest {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+configurations.clienttestRuntimeClasspath.extendsFrom configurations.localRuntime // Windy, Living Wind...
+
+dependencies {
+    clienttestImplementation 'io.github.peterbax117:neoforge-mod-test-harness:0.3.0'
+}
+
+neoForge.addModdingDependenciesTo(sourceSets.clienttest)
+neoForge.mods.named(project.mod_id).configure { sourceSet(sourceSets.clienttest) }
+
+neoForge.runs {
+    clientTest {
+        client()
+        sourceSet = sourceSets.clienttest
+        gameDirectory = project.file('run/clienttest')
+        logLevel = org.slf4j.event.Level.INFO
+        systemProperty 'modtestharness.clienttest.report', report.get().asFile.absolutePath
+        systemProperty 'modtestharness.clienttest.timeoutMinutes', '4'
+        systemProperty 'modtestharness.screenshots.dir', shots.get().asFile.absolutePath
+        systemProperty 'guidingwind.test.livingwind', (project.findProperty('lw') ?: '').toString()
+        if (!project.hasProperty('show')) systemProperty 'modtestharness.hidden', 'true'
+    }
+}
+
+tasks.matching { it.name == 'runClientTest' }.configureEach {
+    def dir = file('run/clienttest')
+    doFirst {
+        report.get().asFile.delete()
+        // No first-start question (narrator), no sound, no loading window before the game's own
+        new File(dir, 'config').mkdirs()
+        new File(dir, 'options.txt').text = ['onboardAccessibility:false', 'narrator:0', 'narratorHotkey:false', 'pauseOnLostFocus:false', 'tutorialStep:none',
+                'skipMultiplayerWarning:true', 'soundCategory_master:0.0', 'guiScale:2', ''].join('\n')
+        def fml = new File(dir, 'config/fml.toml')
+        fml.text = fml.exists() ? fml.text.replaceAll(/earlyWindowControl\s*=\s*true/, 'earlyWindowControl = false') : 'earlyWindowControl = false\n'
+    }
+}
+
+tasks.register('clientTest') {
+    group = 'verification'
+    description = 'Runs the tests of src/clienttest in a real client and fails unless every one passed.'
+    dependsOn 'runClientTest'
+    doLast {
+        def file = report.get().asFile
+        if (!file.exists()) throw new GradleException("Client tests wrote no report to ${file}")
+        println file.text
+        if (!file.text.startsWith('PASS')) throw new GradleException("Client tests failed, see ${file}")
+    }
+}
