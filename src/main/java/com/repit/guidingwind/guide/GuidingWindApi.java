@@ -67,11 +67,12 @@ public final class GuidingWindApi {
         searchAndGuide(player, target, source, questId, null);
     }
 
-    /** Same, with a callback when nothing is found (used to refund the hunting board price). */
+    /** Same, with a callback when nothing is found or the search is interrupted (used to refund the hunting board price). */
     public static void searchAndGuide(ServerPlayer player, CompassTarget target, Source source, @Nullable ResourceLocation questId, @Nullable Runnable onNotFound) {
         SearchJob job = createJob(player.serverLevel(), player.blockPosition(), target);
         if (job == null) {
             GuideManager.NEXT.remove(player.getUUID());
+            if (onNotFound != null) onNotFound.run();
             player.displayClientMessage(Component.translatable("message.guidingwind.unknown", target.id().toString()), true);
             return;
         }
@@ -82,12 +83,13 @@ public final class GuidingWindApi {
      * Runs any search job (e.g. "the nearest of these biomes", built for a mission), then guides
      * toward the result. {@code name} is what the messages call it.
      */
-    public static void searchAndGuide(ServerPlayer player, SearchJob job, Optional<CompassTarget> target, Component name, Source source,
+    public static void searchAndGuide(ServerPlayer asker, SearchJob job, Optional<CompassTarget> target, Component name, Source source,
                                       @Nullable ResourceLocation questId, @Nullable Runnable onNotFound) {
-        ServerLevel level = player.serverLevel();
-        updateCompasses(player, d -> new CompassData(target, CompassData.State.SEARCHING, Optional.empty()));
-        player.displayClientMessage(Component.translatable("message.guidingwind.searching", name), true);
-        SearchScheduler.submit(player.getUUID(), job, pos -> {
+        ServerLevel level = asker.serverLevel();
+        updateCompasses(asker, d -> new CompassData(target, CompassData.State.SEARCHING, Optional.empty()));
+        asker.displayClientMessage(Component.translatable("message.guidingwind.searching", name), true);
+        SearchScheduler.submit(asker.getUUID(), job, pos -> {
+            ServerPlayer player = current(asker);
             if (player.hasDisconnected()) return;
             if (pos == null) {
                 GuideManager.NEXT.remove(player.getUUID()); // it was asked for this journey only
@@ -102,8 +104,14 @@ public final class GuidingWindApi {
             int dist = (int) Math.sqrt(player.distanceToSqr(pos.getX(), player.getY(), pos.getZ()));
             player.displayClientMessage(Component.translatable("message.guidingwind.found", name, dist), true);
             GuideManager.start(player, gp, source, questId, job instanceof StructureSearchJob sj ? sj.resultKey() : null);
-        }, radius -> player.displayClientMessage(
-                Component.translatable("message.guidingwind.progress", name, radius), true));
+        }, radius -> current(asker).displayClientMessage(
+                Component.translatable("message.guidingwind.progress", name, radius), true), onNotFound);
+    }
+
+    /** The player as they are now: after a death the game makes a new one, and what is given to the old one is lost. */
+    public static ServerPlayer current(ServerPlayer player) {
+        ServerPlayer now = player.server.getPlayerList().getPlayer(player.getUUID());
+        return now == null ? player : now;
     }
 
     /** Guides straight to a known position (no search). */

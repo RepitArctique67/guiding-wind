@@ -110,7 +110,19 @@ public final class Astronomy {
         String taken = take(c, name);
         player.displayClientMessage(Component.translatable("message.guidingwind.echo_used"), true);
         GuidingWindApi.searchAndGuide(player, pick, GuidingWindApi.Source.COMPASS, null,
-                () -> give(c, taken)); // nothing found: the fragment comes back
+                () -> giveBack(GuidingWindApi.current(player), c, taken)); // nothing found, or interrupted: the fragment comes back
+    }
+
+    /** On the compass it was taken from if the player still has it, else on another one of theirs. */
+    private static void giveBack(ServerPlayer player, ItemStack from, String name) {
+        ItemStack to = from;
+        var inv = player.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack s = inv.getItem(i);
+            if (s == from) { to = from; break; }
+            if (to == from && s.getItem() instanceof GuidingCompassItem) to = s;
+        }
+        give(to, name);
     }
 
     private static ItemStack compass(ServerPlayer p) {

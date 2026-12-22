@@ -167,6 +167,29 @@ public final class LivingWindLink {
         if (steering) arrivalGust = 30;
     }
 
+    /** Leaving the world: the natural wind at once, nothing of this journey blows in the next world. */
+    public static void reset() {
+        boolean was = steering;
+        steering = false;
+        weight = 0;
+        journey = null;
+        last = null;
+        arrivalGust = 0;
+        if (!was || !working()) return;
+        try { // only what is still ours is put back
+            if ((float) strength.get() == lStrength) strength.set(nStrength);
+            if ((float) direction.get() == lDirection) direction.set(nDirection);
+            if ((float) turbulence.get() == lTurbulence) turbulence.set(nTurbulence);
+            if ((float) instability.get() == lInstability) instability.set(nInstability);
+            if ((float) gust.get() == lGust) gust.set(nGust);
+            if ((boolean) windy.get() == lWindy) windy.set(nWindy);
+            restorePush();
+        } catch (RuntimeException | LinkageError e) {
+            GuidingWind.LOGGER.debug("Living Wind: the natural wind was not put back ({})", e.toString());
+        }
+        lStrength = lDirection = lTurbulence = lInstability = lGust = Float.NaN;
+    }
+
     /** Once per client tick. */
     public static void tick() {
         if (!working()) return;

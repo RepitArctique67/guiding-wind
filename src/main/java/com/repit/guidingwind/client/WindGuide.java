@@ -183,6 +183,7 @@ public final class WindGuide {
         tracks = false;
         FootprintTrail.reset();
         WindField.reset();
+        com.repit.guidingwind.compat.livingwind.LivingWindLink.reset();
         target = null;
         arrivalPos = null;
         gustTicks = arrivalTicks = gustCooldown = 0;

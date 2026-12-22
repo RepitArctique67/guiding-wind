@@ -137,7 +137,7 @@ public final class Missions {
             Runnable refund = null;
             if (!free) {
                 player.giveExperienceLevels(-cost);
-                if (ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> player.giveExperienceLevels(cost);
+                if (ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> GuidingWindApi.current(player).giveExperienceLevels(cost);
             }
             r.run().accept(refund);
             return;
@@ -161,7 +161,7 @@ public final class Missions {
             player.setHealth(player.getHealth() - hp);
             player.level().playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.PLAYER_HURT_SWEET_BERRY_BUSH,
                     net.minecraft.sounds.SoundSource.PLAYERS, 0.6f, 0.8f);
-            if (ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> player.heal(hp);
+            if (ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> GuidingWindApi.current(player).heal(hp);
         }
         r.run().accept(refund);
     }

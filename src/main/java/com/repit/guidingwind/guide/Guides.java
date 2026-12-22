@@ -78,9 +78,13 @@ public final class Guides {
 
     public static boolean take(ServerPlayer player, String id) {
         ListTag l = list(player);
-        boolean gone = l.removeIf(t -> t instanceof CompoundTag c && (c.getString("id").equals(id) || c.getString("key").equals(id)));
-        if (gone) save(player, l);
-        return gone;
+        List<CompoundTag> gone = new ArrayList<>();
+        for (Tag t : l) if (t instanceof CompoundTag c && (c.getString("id").equals(id) || c.getString("key").equals(id))) gone.add(c);
+        if (gone.isEmpty()) return false;
+        l.removeAll(gone);
+        save(player, l);
+        gone.forEach(c -> giveBack(player, held(player, c)));
+        return true;
     }
 
     /** What the book asks for a poster: create (creative), edit, hold, pack, delete. */
@@ -117,16 +121,28 @@ public final class Guides {
                 out.set(ModRegistry.CAPTURED.get(), new Captured(c.getString("id"), c.getString("name"), c.getCompound("look"), c));
                 if (!player.getInventory().add(out)) player.drop(out, false);
             }
-            case "delete" -> l.remove(c);
+            case "delete" -> {
+                l.remove(c);
+                giveBack(player, held(player, c));
+            }
             default -> { return; }
         }
         save(player, l);
     }
 
+    private static ItemStack held(ServerPlayer player, CompoundTag c) {
+        return c.contains("held") ? ItemStack.parseOptional(player.registryAccess(), c.getCompound("held")) : ItemStack.EMPTY;
+    }
+
+    /** The item a guide held returns to the player (in creative it was only a copy). */
+    private static void giveBack(ServerPlayer player, ItemStack item) {
+        if (!player.getAbilities().instabuild && !item.isEmpty() && !player.getInventory().add(item)) player.drop(item, false);
+    }
+
     /** An item to hold: in survival given from the inventory (the one held before comes back), in creative any item. */
     private static void hold(ServerPlayer player, CompoundTag c, CompoundTag data, boolean creative) {
         var reg = player.registryAccess();
-        ItemStack before = c.contains("held") ? ItemStack.parseOptional(reg, c.getCompound("held")) : ItemStack.EMPTY;
+        ItemStack before = held(player, c);
         ItemStack now = ItemStack.EMPTY;
         if (data.contains("slot")) {
             int slot = data.getInt("slot");
@@ -138,7 +154,7 @@ public final class Guides {
             ResourceLocation id = ResourceLocation.tryParse(data.getString("item"));
             if (id != null) now = new ItemStack(BuiltInRegistries.ITEM.get(id));
         }
-        if (!creative && !before.isEmpty() && !player.getInventory().add(before)) player.drop(before, false);
+        giveBack(player, before);
         if (now.isEmpty()) c.remove("held");
         else c.put("held", now.save(reg));
     }

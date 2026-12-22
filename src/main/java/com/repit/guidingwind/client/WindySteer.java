@@ -37,6 +37,7 @@ public final class WindySteer {
                 return new double[]{-Math.sin(Math.toRadians(deg)), Math.cos(Math.toRadians(deg))};
             }
             case GUIDING_WIND -> {
+                if (MobGuide.leads() && !ClientConfig.GUIDE_WIND.get()) return null; // a creature guides alone, as for Living Wind
                 var level = Minecraft.getInstance().level;
                 var target = WindGuide.target();
                 BlockPos aim = WindGuide.aim();

@@ -64,6 +64,7 @@ public final class GuidingWind {
             if (e.getEntity() instanceof ServerPlayer p) {
                 SearchScheduler.cancel(p.getUUID());
                 GuideManager.forget(p.getUUID());
+                Network.forget(p.getUUID());
                 com.repit.guidingwind.guide.GustCost.forget(p.getUUID());
             }
         });

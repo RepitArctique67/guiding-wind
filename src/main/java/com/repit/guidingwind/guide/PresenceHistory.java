@@ -46,9 +46,14 @@ public final class PresenceHistory {
                 if (last == null || !last.dim.equals(level.dimension()) || Math.abs(last.x - e.getX()) + Math.abs(last.y - e.getY()) + Math.abs(last.z - e.getZ()) > 0.3) {
                     h.addLast(new Sample(now, level.dimension(), e.getX(), e.getY(), e.getZ(), e.getYRot()));
                 }
-                while (!h.isEmpty() && now - h.peekFirst().time > keep) h.removeFirst();
             }
         }
+        prune(server.overworld().getGameTime(), keep); // every dimension shares this clock
+    }
+
+    /** Forgets what is older than {@code keep} ticks, for everyone: also those who left, died or are not loaded. */
+    public static void prune(long now, long keep) {
+        for (Track t : HISTORY.values()) while (!t.samples().isEmpty() && now - t.samples().peekFirst().time > keep) t.samples().removeFirst();
         HISTORY.values().removeIf(t -> t.samples().isEmpty());
     }
 

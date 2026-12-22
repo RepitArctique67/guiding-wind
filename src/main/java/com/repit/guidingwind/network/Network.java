@@ -67,8 +67,7 @@ public final class Network {
         r.playToServer(ExitRequestPayload.TYPE, ExitRequestPayload.STREAM_CODEC, (p, ctx) -> {
             if (!(ctx.player() instanceof ServerPlayer player)) return;
             long now = player.serverLevel().getGameTime(); // rate limit: one seed prediction per player every 2 s
-            Long last = EXIT_REQUESTS.put(player.getUUID(), now);
-            if (last != null && now - last < 40) return;
+            if (!exitAllowed(player.getUUID(), now)) return;
             ServerLevel level = player.serverLevel();
             net.minecraft.core.BlockPos from = player.blockPosition();
             // Seed prediction on the background search thread, answer on the server thread.
@@ -160,10 +159,22 @@ public final class Network {
             Runnable refund = null;
             if (!free) {
                 player.giveExperienceLevels(-cost);
-                if (com.repit.guidingwind.config.ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> player.giveExperienceLevels(cost);
+                if (com.repit.guidingwind.config.ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> GuidingWindApi.current(player).giveExperienceLevels(cost);
             }
             GuidingWindApi.searchAndGuide(player, p.target(), GuidingWindApi.Source.COMPASS, null, refund);
         });
+    }
+
+    /** One cave exit request every 2 s; one refused does not delay the next, and an older clock (another world) does not count. */
+    public static boolean exitAllowed(java.util.UUID player, long now) {
+        Long last = EXIT_REQUESTS.get(player);
+        if (last != null && now >= last && now - last < 40) return false;
+        EXIT_REQUESTS.put(player, now);
+        return true;
+    }
+
+    public static void forget(java.util.UUID player) {
+        EXIT_REQUESTS.remove(player);
     }
 
     /** The book in hand has this chapter (never trust the client); says what is missing otherwise. */

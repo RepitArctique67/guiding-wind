@@ -7,6 +7,7 @@ import net.minecraft.server.MinecraftServer;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -31,20 +32,27 @@ public final class SearchScheduler {
         final SearchJob job;
         final Consumer<@Nullable BlockPos> onDone;
         final IntConsumer onProgress;
+        final @Nullable Runnable onCancel;
         volatile boolean cancelled, finished, tickMode;
         int ticks;
 
-        Running(SearchJob job, Consumer<@Nullable BlockPos> onDone, IntConsumer onProgress) {
+        Running(SearchJob job, Consumer<@Nullable BlockPos> onDone, IntConsumer onProgress, @Nullable Runnable onCancel) {
             this.job = job;
             this.onDone = onDone;
             this.onProgress = onProgress;
+            this.onCancel = onCancel;
         }
     }
 
     /** Starts a search for a player, cancelling any previous one. Callbacks run on the server thread. */
     public static void submit(UUID player, SearchJob job, Consumer<@Nullable BlockPos> onDone, IntConsumer onProgress) {
+        submit(player, job, onDone, onProgress, null);
+    }
+
+    /** Same, with what to do if it is interrupted before its end (another search, dimension left, game left): give the price back. */
+    public static void submit(UUID player, SearchJob job, Consumer<@Nullable BlockPos> onDone, IntConsumer onProgress, @Nullable Runnable onCancel) {
         cancel(player);
-        Running run = new Running(job, onDone, onProgress);
+        Running run = new Running(job, onDone, onProgress, onCancel);
         RUNNING.put(player, run);
         if (ServerConfig.ASYNC_SEARCH.get()) {
             executor().execute(() -> {
@@ -67,7 +75,9 @@ public final class SearchScheduler {
 
     public static void cancel(UUID player) {
         Running old = RUNNING.remove(player);
-        if (old != null) old.cancelled = true;
+        if (old == null) return;
+        old.cancelled = true;
+        if (old.onCancel != null) old.onCancel.run();
     }
 
     public static void tick(MinecraftServer server) {
@@ -99,8 +109,7 @@ public final class SearchScheduler {
     }
 
     public static void shutdown() {
-        RUNNING.values().forEach(r -> r.cancelled = true);
-        RUNNING.clear();
+        List.copyOf(RUNNING.keySet()).forEach(SearchScheduler::cancel); // the players are saved after this: their price is given back
         if (executor != null) {
             executor.shutdownNow();
             executor = null;
