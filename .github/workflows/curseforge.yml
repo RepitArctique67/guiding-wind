@@ -1,0 +1,33 @@
+name: Publish to CurseForge
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  curseforge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the release jar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "guidingwind-*.jar" --dir dist
+
+      - name: Upload to CurseForge
+        uses: Kira-NT/mc-publish@v3
+        with:
+          curseforge-id: 1873245
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+          files: dist/*.jar
+          name: ${{ github.event.release.name }}
+          changelog: ${{ github.event.release.body }}
+          version-type: release
+          loaders: neoforge
+          game-versions: 1.21.1
+          java: 21
+          dependencies: |
+            questlog(optional)
