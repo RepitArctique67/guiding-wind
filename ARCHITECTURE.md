@@ -51,6 +51,7 @@ Quests, commands and other mods join at step 3 or 5, through `GuidingWindApi`.
 | Missions | `Missions` (the list and the choice), `MissionRoutes` (the ways to reach a goal), `Bounties` (Bountiful) |
 | Biome preview | `BiomePreview` (the shape), `IslandGround` (surface, ores), `IslandPlants` (trees, flowers) |
 | Structure preview | `StructurePreview` (builds it), `PreviewLevel` (the pretend world), `PreviewQueue` (who waits for what), `Voxels` (what is sent) |
+| Previews on screen | `PreviewView` (a structure or a biome in the book), `PreviewMesh` (its blocks, sent once to the graphics card), `WindPreview3D` (a wind over a patch of grass), `PreviewSprites` (the mod's own winds there), `PreviewParticles` (a mix), `GuidePreview` (a creature guide on its path) |
 | Packets | `Network` (the list), `ServerRequests` (answers on the server), `client/ClientHooks` (answers on the client) |
 
 ## Threads

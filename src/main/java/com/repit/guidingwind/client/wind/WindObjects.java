@@ -37,6 +37,7 @@ import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The 3D families of the wind packs, drawn in the world (client side only, never interactable):
@@ -244,79 +245,97 @@ public final class WindObjects {
             int light,
             PoseStack pose,
             MultiBufferSource.BufferSource buffers) {
-        var mc = Minecraft.getInstance();
         if (SafeDraw.failed(subject)) return;
         SafeDraw.draw(pose, subject, () -> {
-            float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
             // An ally is a ghost: see-through.
             MultiBufferSource look =
                     ally ? new GhostBuffers(buffers, 0.45f * fade * (float) Math.min(1, def.opacity())) : buffers;
-            ResourceLocation id0 = subject.startsWith("gecko:") || subject.startsWith("model:")
-                    ? null
-                    : ResourceLocation.tryParse(subject);
+            float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
             // animated GeckoLib model, facing its way (front = north, as in Blockbench)
             if (subject.startsWith("gecko:")) {
                 pose.mulPose(Axis.YP.rotationDegrees(180 - yaw));
                 pose.scale(size, size, size);
                 GeckoWinds.render(subject.substring(6), pose, look, light, pt);
-            } else if (ally && id0 != null && BuiltInRegistries.ENTITY_TYPE.containsKey(id0)) {
-                Entity ghost = GHOSTS.get(id0);
-                if (ghost == null || ghost.level() != mc.level)
-                    GHOSTS.put(
-                            id0, ghost = BuiltInRegistries.ENTITY_TYPE.get(id0).create(mc.level));
-                if (ghost != null) {
-                    ghost.setYRot(yaw);
-                    if (ghost instanceof LivingEntity le) {
-                        le.yBodyRot = le.yBodyRotO = le.yHeadRot = le.yHeadRotO = yaw;
-                    }
-                    ghost.tickCount = age;
-                    pose.scale(size, size, size);
-                    mc.getEntityRenderDispatcher().render(ghost, 0, 0, 0, yaw, pt, pose, look, light);
-                }
-            } else {
-                pose.mulPose(Axis.YP.rotationDegrees((float) Math.toDegrees(Math.atan2(dx, dz))));
-                pose.mulPose(Axis.XP.rotationDegrees(spin));
-                pose.scale(size * 0.8f, size * 0.8f, size * 0.8f);
-                var block = BuiltInRegistries.BLOCK.getOptional(id0);
-                // an imported Blockbench model; several (comma-separated) play as frames
-                if (subject.startsWith("model:")) {
-                    var model = frame(subject, age);
-                    if (model != null) {
-                        pose.translate(-0.5, -0.5, -0.5);
-                        mc.getBlockRenderer()
-                                .getModelRenderer()
-                                .renderModel(
-                                        pose.last(),
-                                        look.getBuffer(Sheets.cutoutBlockSheet()),
-                                        null,
-                                        model,
-                                        1,
-                                        1,
-                                        1,
-                                        light,
-                                        OverlayTexture.NO_OVERLAY);
-                    }
-                } else if (block.isPresent() && block.get() != Blocks.AIR) {
-                    pose.translate(-0.5, -0.5, -0.5);
-                    mc.getBlockRenderer()
-                            .renderSingleBlock(
-                                    block.get().defaultBlockState(), pose, look, light, OverlayTexture.NO_OVERLAY);
-                } else {
-                    var item = BuiltInRegistries.ITEM.getOptional(id0);
-                    if (item.isPresent())
-                        mc.getItemRenderer()
-                                .renderStatic(
-                                        new ItemStack(item.get()),
-                                        ItemDisplayContext.GROUND,
-                                        light,
-                                        OverlayTexture.NO_OVERLAY,
-                                        pose,
-                                        look,
-                                        mc.level,
-                                        0);
-                }
+                return;
             }
+            ResourceLocation id = subject.startsWith("model:") ? null : ResourceLocation.tryParse(subject);
+            if (ally && id != null && BuiltInRegistries.ENTITY_TYPE.containsKey(id)) {
+                drawGhost(id, yaw, age, pt, size, light, pose, look);
+                return;
+            }
+            pose.mulPose(Axis.YP.rotationDegrees((float) Math.toDegrees(Math.atan2(dx, dz))));
+            pose.mulPose(Axis.XP.rotationDegrees(spin));
+            pose.scale(size * 0.8f, size * 0.8f, size * 0.8f);
+            if (subject.startsWith("model:")) drawModel(frame(subject, age), light, pose, look);
+            else drawBlockOrItem(id, light, pose, look);
         });
+    }
+
+    /** A creature of any mod, made once and kept as long as the world is the same. */
+    private static void drawGhost(
+            ResourceLocation id,
+            float yaw,
+            int age,
+            float pt,
+            float size,
+            int light,
+            PoseStack pose,
+            MultiBufferSource look) {
+        var mc = Minecraft.getInstance();
+        Entity ghost = GHOSTS.get(id);
+        if (ghost == null || ghost.level() != mc.level)
+            GHOSTS.put(id, ghost = BuiltInRegistries.ENTITY_TYPE.get(id).create(mc.level));
+        if (ghost == null) return;
+        ghost.setYRot(yaw);
+        if (ghost instanceof LivingEntity le) {
+            le.yBodyRot = le.yBodyRotO = le.yHeadRot = le.yHeadRotO = yaw;
+        }
+        ghost.tickCount = age;
+        pose.scale(size, size, size);
+        mc.getEntityRenderDispatcher().render(ghost, 0, 0, 0, yaw, pt, pose, look, light);
+    }
+
+    /** An imported Blockbench model; several (comma-separated) play as frames. */
+    private static void drawModel(@Nullable BakedModel model, int light, PoseStack pose, MultiBufferSource look) {
+        if (model == null) return;
+        pose.translate(-0.5, -0.5, -0.5);
+        Minecraft.getInstance()
+                .getBlockRenderer()
+                .getModelRenderer()
+                .renderModel(
+                        pose.last(),
+                        look.getBuffer(Sheets.cutoutBlockSheet()),
+                        null,
+                        model,
+                        1,
+                        1,
+                        1,
+                        light,
+                        OverlayTexture.NO_OVERLAY);
+    }
+
+    private static void drawBlockOrItem(
+            @Nullable ResourceLocation id, int light, PoseStack pose, MultiBufferSource look) {
+        var mc = Minecraft.getInstance();
+        var block = BuiltInRegistries.BLOCK.getOptional(id);
+        if (block.isPresent() && block.get() != Blocks.AIR) {
+            pose.translate(-0.5, -0.5, -0.5);
+            mc.getBlockRenderer()
+                    .renderSingleBlock(block.get().defaultBlockState(), pose, look, light, OverlayTexture.NO_OVERLAY);
+            return;
+        }
+        var item = BuiltInRegistries.ITEM.getOptional(id);
+        if (item.isPresent())
+            mc.getItemRenderer()
+                    .renderStatic(
+                            new ItemStack(item.get()),
+                            ItemDisplayContext.GROUND,
+                            light,
+                            OverlayTexture.NO_OVERLAY,
+                            pose,
+                            look,
+                            mc.level,
+                            0);
     }
 
     private WindObjects() {}
