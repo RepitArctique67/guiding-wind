@@ -11,7 +11,7 @@ Players see no difference from this work.
 - [x] Shorter functions on the server side: prices, structure and biome previews
 - [x] Shorter functions at startup: registration, network messages, commands
 - [x] `WindGuide`: what a journey knows is one object, replaced at its end
-- [ ] `MobGuide`: the same for the creature's way
+- [x] `MobGuide`: the creature's way, its progress and its flight over an obstacle are three objects
 - [ ] Shorter functions in `WindGuide` and `MobGuide`
 
 Please do not send large changes to these files until their line is ticked: they would conflict.

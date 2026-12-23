@@ -60,6 +60,104 @@ public final class MobGuide {
     private static final int AHEAD = 32;
     private static final long BUDGET_NS = 250_000L;
 
+    /**
+     * The way, smoothed, with the height of the ground and the length up to each point. The mob and the player both have a
+     * place along it ({@code along}, {@code playerAlong}, in blocks): the mob always goes forward, between its nearest and its
+     * farthest distance from the player.
+     */
+    private static final class Way {
+        List<Vec3> points = List.of();
+        double[] length = {0};
+        double along, playerAlong, playerSpeed;
+        /** How far the player is from it, on the side. */
+        double aside;
+
+        boolean isEmpty() {
+            return points.isEmpty();
+        }
+
+        double end() {
+            return length[length.length - 1];
+        }
+
+        void set(List<Vec3> points) {
+            this.points = points;
+            length = new double[points.size()];
+            for (int i = 1; i < length.length; i++)
+                length[i] = length[i - 1] + WayShape.flat(points.get(i - 1), points.get(i));
+        }
+
+        private int index(double at) {
+            int i = Arrays.binarySearch(length, at);
+            return Mth.clamp(i >= 0 ? i : -i - 2, 0, Math.max(0, length.length - 2));
+        }
+
+        Vec3 pointAt(double at) {
+            if (points.size() < 2) return points.isEmpty() ? mob.position() : points.getFirst();
+            int i = index(at);
+            double l = length[i + 1] - length[i];
+            return points.get(i).lerp(points.get(i + 1), l < 1.0E-6 ? 0 : Mth.clamp((at - length[i]) / l, 0, 1));
+        }
+
+        /** The place along the way nearest to this point, between two places. Also measures how far aside it is. */
+        double place(Vec3 point, double from, double to) {
+            double best = Double.MAX_VALUE, at = from;
+            for (int i = index(Math.max(0, from)); i < points.size() - 1 && length[i] <= to; i++) {
+                Vec3 segmentStart = points.get(i), segmentEnd = points.get(i + 1);
+                double dx = segmentEnd.x - segmentStart.x,
+                        dz = segmentEnd.z - segmentStart.z,
+                        lengthSquared = dx * dx + dz * dz,
+                        fraction =
+                                lengthSquared < 1.0E-9
+                                        ? 0
+                                        : Mth.clamp(
+                                                ((point.x - segmentStart.x) * dx + (point.z - segmentStart.z) * dz)
+                                                        / lengthSquared,
+                                                0,
+                                                1);
+                double ex = segmentStart.x + dx * fraction - point.x,
+                        ez = segmentStart.z + dz * fraction - point.z,
+                        d = ex * ex + ez * ez;
+                if (d < best) {
+                    best = d;
+                    at = length[i] + Math.sqrt(lengthSquared) * fraction;
+                }
+            }
+            aside = best == Double.MAX_VALUE ? 0 : Math.sqrt(best);
+            return at;
+        }
+    }
+
+    /** What it has gained on the way to the destination: started again when it gains, or when the destination changes. */
+    private static final class Progress {
+        /** The nearest it has been to the destination. */
+        double bestLeft = Double.MAX_VALUE;
+        /** Ticks: since it last came nearer, and spent at an edge. */
+        int noGain, atEdge;
+        /** 0: as usual; 1: it looks for a way around, much further. */
+        int effort;
+        /** The places tried on the other side (-1: not looking there). */
+        int looked = -1;
+    }
+
+    /** No way on foot: it rises, floats over, and comes down on the other side. */
+    private static final class Flight {
+        final Vec3 from, to;
+        final double top;
+        /** From 0 to 1. */
+        double done;
+
+        Flight(Vec3 from, Vec3 to, double top) {
+            this.from = from;
+            this.to = to;
+            this.top = top;
+        }
+    }
+
+    private static Way way = new Way();
+    private static Progress progress = new Progress();
+    private static @Nullable Flight flight;
+
     private static @Nullable LivingEntity mob;
     private static @Nullable String mobId, shape;
     private static final Set<String> BROKEN = new HashSet<>();
@@ -78,15 +176,6 @@ public final class MobGuide {
     private static final List<BlockPos> DEAD = new ArrayList<>();
 
     private static boolean searchExtends;
-    /**
-     * The way, smoothed, with the height of the ground and the length up to each point. The mob and the player both have a
-     * place along it ({@code along}, {@code playerAlong}, in blocks): the mob always goes forward, between its nearest and its
-     * farthest distance from the player.
-     */
-    private static List<Vec3> way = List.of();
-
-    private static double[] length = {0};
-    private static double along, playerAlong, playerSpeed, aside;
     private static int cutAt;
     /** Bursts: a little faster for a while, then calmer ({@code burstTo} is where {@code burst} is heading). */
     private static double burst, burstTo, sway, habit = 0.2, waitAt;
@@ -139,12 +228,6 @@ public final class MobGuide {
         forget();
     }
 
-    private static void clearWay() {
-        way = List.of();
-        length = new double[] {0};
-        along = playerAlong = playerSpeed = aside = 0;
-    }
-
     /** Where it lights the place, and how much (0: not at all). */
     static int glow() {
         return mob == null || shown < 0.5f || !on() ? 0 : def.glow();
@@ -160,17 +243,15 @@ public final class MobGuide {
         mob = null;
         world = null;
         search = null;
-        clearWay();
+        way = new Way();
         shown = shownO = 0;
         driven = farewell = unseen = 0;
         DEAD.clear();
         across = cutBack = false;
-        floatFrom = floatEnd = null;
+        flight = null;
         landing = null;
         lastAim = BlockPos.ZERO;
-        bestLeft = Double.MAX_VALUE;
-        noGain = atEdge = effort = 0;
-        looked = -1;
+        progress = new Progress();
     }
 
     /** Sent away for a while by the player: the journey goes on, and it waits for the next call. */
@@ -222,9 +303,7 @@ public final class MobGuide {
         settings(guide);
         if (aim.distSqr(lastAim) > 64) { // another target: the rest of the way changes, without stopping
             lastAim = aim;
-            bestLeft = Double.MAX_VALUE;
-            noGain = atEdge = effort = 0;
-            looked = -1;
+            progress = new Progress();
             DEAD.clear();
             search = null;
             turnOff = !way.isEmpty();
@@ -234,29 +313,29 @@ public final class MobGuide {
             driven = 0;
             return;
         }
-        if (floatEnd != null) return;
+        if (flight != null) return;
         leaving = false;
         boolean hidden = shown <= 0;
         double far = hidden ? 0 : mob.position().distanceTo(player.position());
         if (across) { // on the other side: the player finds their own way, it watches and waits
             if (far < nearest() + 3) {
                 across = false;
-                clearWay();
+                way = new Way();
                 wayEnds = false;
             } else if (far > 64 + farthest()) vanish();
             return;
         }
         if (!hidden && mob.tickCount % 5 == 0) {
             unseen = far < 2.5 || sees(level, player, mob.getEyePosition()) ? 0 : unseen + 5;
-            openAhead =
-                    way.isEmpty() || sees(level, player, pointAt(along + 1.5).add(0, mob.getEyeHeight(), 0));
+            openAhead = way.isEmpty()
+                    || sees(level, player, way.pointAt(way.along + 1.5).add(0, mob.getEyeHeight(), 0));
         }
         // Really lost (too far, gone another way, long out of sight while walking): it appears again ahead of the
         // player.
         boolean lost = !hidden
                 && (WayShape.flat(mob.position(), player.position()) > Math.max(24, farthest() + 10) + pace * 40
                         || Math.abs(mob.getY() - player.getY()) > 32
-                        || !way.isEmpty() && aside > farthest() + pace * 10
+                        || !way.isEmpty() && way.aside > farthest() + pace * 10
                         || unseen > 60 && still == 0);
         left = lost ? left + 1 : 0;
         if (left > 30) {
@@ -278,39 +357,29 @@ public final class MobGuide {
         plan(level, player, hidden, exact);
     }
 
-    /** The nearest it has been to the destination, and how long ago. */
-    private static double bestLeft = Double.MAX_VALUE;
-
-    private static int noGain, atEdge;
-    /** 0: as usual; 1: it looks for a way around, much further. */
-    private static int effort;
-
-    private static int looked = -1;
-
     /** It always gets there: stopped at an edge or going round in circles, it looks further around, then goes on from the other side. */
     private static void watch(ClientLevel level, double far, boolean exact) {
         double dx = lastAim.getX() + 0.5 - mob.getX(),
                 dz = lastAim.getZ() + 0.5 - mob.getZ(),
                 left = Math.sqrt(dx * dx + dz * dz);
-        if (left < bestLeft - 3) {
-            bestLeft = left;
-            noGain = atEdge = effort = 0;
-            looked = -1;
+        if (left < progress.bestLeft - 3) {
+            progress = new Progress();
+            progress.bestLeft = left;
             return;
         }
         if (left < (exact ? 12 : 5)) return; // there, or just above it
-        boolean edge = wayEnds && !there && length[length.length - 1] - along < 4 && speed < 0.02;
-        if (edge) atEdge++;
-        if (still == 0 && far < farthest() + 6) noGain++;
-        if (atEdge == 40 && effort == 0) { // a wider search, from where it stands
-            effort = 1;
+        boolean edge = wayEnds && !there && way.end() - way.along < 4 && speed < 0.02;
+        if (edge) progress.atEdge++;
+        if (still == 0 && far < farthest() + 6) progress.noGain++;
+        if (progress.atEdge == 40 && progress.effort == 0) { // a wider search, from where it stands
+            progress.effort = 1;
             search = null;
             turnOff = false;
             wayEnds = false;
             cutBack = true;
         }
-        if (looked < 0 && (atEdge > 45 || noGain > 300)) looked = 0;
-        if (looked >= 0 && landing == null) {
+        if (progress.looked < 0 && (progress.atEdge > 45 || progress.noGain > 300)) progress.looked = 0;
+        if (progress.looked >= 0 && landing == null) {
             for (int tries = 0; tries < 3 && landing == null; tries++) {
                 var step = GuideRoute.beyond(
                         level,
@@ -318,52 +387,47 @@ public final class MobGuide {
                         can,
                         mob.blockPosition(),
                         lastAim,
-                        looked++);
+                        progress.looked++);
                 if (step != null) landing = WayShape.point(step);
-                if (looked >= GuideRoute.PLACES) looked = 0; // again: the world may have loaded further
+                if (progress.looked >= GuideRoute.PLACES)
+                    progress.looked = 0; // again: the world may have loaded further
             }
             if (landing != null) {
-                bestLeft = Double.MAX_VALUE;
-                noGain = atEdge = effort = 0;
-                looked = -1;
+                progress = new Progress();
                 if (def.across() || landing.distanceTo(mob.position()) > 48) vanish(); // it appears there
                 else floatTo(level, landing);
             }
         }
     }
 
-    /** No way on foot: it rises, floats over, and comes down on the other side. */
-    private static @Nullable Vec3 floatFrom, floatEnd;
-
-    private static double floated, floatTop;
-
     private static void floatTo(ClientLevel level, Vec3 to) {
-        floatFrom = mob.position();
-        floatEnd = to;
-        floated = 0;
         landing = null;
-        floatTop = Math.max(floatFrom.y, to.y) + 1; // above everything on its way
+        Vec3 from = mob.position();
+        double top = Math.max(from.y, to.y) + 1; // above everything on its way
         for (double f = 0; f <= 1; f += 0.04) {
-            Vec3 p = floatFrom.lerp(to, f);
-            floatTop = Math.max(floatTop, GuideRoute.top(level, Mth.floor(p.x), Mth.floor(p.z)) + 1.2);
+            Vec3 p = from.lerp(to, f);
+            top = Math.max(top, GuideRoute.top(level, Mth.floor(p.x), Mth.floor(p.z)) + 1.2);
         }
-        clearWay();
+        flight = new Flight(from, to, top);
+        way = new Way();
         search = null;
     }
 
     /** One tick of it: slowly at both ends, with a few motes of wind under it. */
     private static void floating(ClientLevel level) {
-        Vec3 from = floatFrom, to = floatEnd;
-        double far = WayShape.flat(from, to), climb = floatTop - from.y, down = floatTop - to.y;
-        floated = Math.min(1, floated + 0.22 / Math.max(6, far + climb + down));
-        double eased = floated * floated * (3 - 2 * floated),
+        Vec3 from = flight.from, to = flight.to;
+        double far = WayShape.flat(from, to), climb = flight.top - from.y, down = flight.top - to.y;
+        flight.done = Math.min(1, flight.done + 0.22 / Math.max(6, far + climb + down));
+        double eased = flight.done * flight.done * (3 - 2 * flight.done),
                 up = climb / Math.max(1, far + climb + down),
                 over = 1 - down / Math.max(1, far + climb + down);
         double across = Mth.clamp((eased - up) / Math.max(0.01, over - up), 0, 1),
                 y =
                         eased < up
                                 ? from.y + climb * eased / up
-                                : eased > over ? floatTop - down * (eased - over) / Math.max(0.01, 1 - over) : floatTop;
+                                : eased > over
+                                        ? flight.top - down * (eased - over) / Math.max(0.01, 1 - over)
+                                        : flight.top;
         Vec3 place = new Vec3(from.x + (to.x - from.x) * across, y, from.z + (to.z - from.z) * across);
         mob.setPos(place.x, place.y, place.z);
         float yaw = WayShape.yawTo(from, to);
@@ -378,8 +442,8 @@ public final class MobGuide {
                     0,
                     -0.04,
                     0);
-        if (floated < 1) return;
-        floatFrom = floatEnd = null;
+        if (flight.done < 1) return;
+        flight = null;
         speed = fall = 0;
         onGround = true;
         wayEnds = false;
@@ -415,7 +479,7 @@ public final class MobGuide {
     /** It fades where it is; once gone, it appears again ahead of the player. */
     private static void vanish() {
         leaving = true;
-        floatFrom = floatEnd = null;
+        flight = null;
         driven = 0;
     }
 
@@ -494,9 +558,8 @@ public final class MobGuide {
             if (!search.work(
                     4000,
                     System.nanoTime()
-                            + (way.isEmpty() || length[length.length - 1] - along < 14 + pace * 40
-                                    ? 4 * BUDGET_NS
-                                    : BUDGET_NS))) return;
+                            + (way.isEmpty() || way.end() - way.along < 14 + pace * 40 ? 4 * BUDGET_NS : BUDGET_NS)))
+                return;
             take(level, player, hidden);
             return;
         }
@@ -507,12 +570,11 @@ public final class MobGuide {
         if (cutBack) { // starts again from its feet
             cutBack = false;
             Vec3 keep = mob.position();
-            clearWay();
-            way = new ArrayList<>(List.of(keep, keep));
-            length = new double[] {0, 0};
+            way = new Way();
+            way.set(new ArrayList<>(List.of(keep, keep)));
         }
         boolean none = way.isEmpty();
-        double rest = length[length.length - 1] - along;
+        double rest = way.end() - way.along;
         // the faster the player, the earlier it looks ahead
         if (!none && !turnOff && (wayEnds || rest > 22 + pace * 60)) {
             if (wayEnds && rest < 4 && speed < 0.02 && ++stuck > 60) { // at the edge: something may have opened since
@@ -522,9 +584,9 @@ public final class MobGuide {
             return;
         }
         // From the player when it has to appear, else from where it is, else from a place ahead on the way it has.
-        cutAt = none ? 0 : way.size() - 1;
-        if (turnOff) while (cutAt > 1 && length[cutAt] > along + 3 + pace * 10) cutAt--;
-        Vec3 from = hidden ? footing(level, player) : none ? mob.position() : way.get(cutAt);
+        cutAt = none ? 0 : way.points.size() - 1;
+        if (turnOff) while (cutAt > 1 && way.length[cutAt] > way.along + 3 + pace * 10) cutAt--;
+        Vec3 from = hidden ? footing(level, player) : none ? mob.position() : way.points.get(cutAt);
         double[] span = water(level, from.x, from.y, from.z);
         // under water: its way is found at the surface above
         if (span != null) from = new Vec3(from.x, span[1], from.z);
@@ -538,7 +600,7 @@ public final class MobGuide {
                 lastAim,
                 exact,
                 AHEAD + Math.min(40, pace * 60),
-                effort > 0,
+                progress.effort > 0,
                 DEAD);
     }
 
@@ -572,28 +634,29 @@ public final class MobGuide {
         List<Vec3> found = here != null ? new ArrayList<>(List.of(here, here)) : WayShape.smooth(steps, path);
         stuck = 0;
         wayEnds = blocked || there || here != null;
-        if (searchExtends && cutAt < way.size()) { // joined to what it has; a piece behind is kept, to walk back on
+        if (searchExtends
+                && cutAt < way.points.size()) { // joined to what it has; a piece behind is kept, to walk back on
             int first = 0;
-            while (first < cutAt && length[first + 1] < Math.min(along, playerAlong) - 16) first++;
-            double dropped = length[first];
-            List<Vec3> joined = new ArrayList<>(way.subList(first, cutAt + 1));
+            while (first < cutAt && way.length[first + 1] < Math.min(way.along, way.playerAlong) - 16) first++;
+            double dropped = way.length[first];
+            List<Vec3> joined = new ArrayList<>(way.points.subList(first, cutAt + 1));
             joined.addAll(found.subList(1, found.size()));
             int safe = 0; // where the two meet is rounded too, but not under its feet
             while (safe < joined.size() - 1
-                    && length[Math.min(length.length - 1, first + safe)] < along + 1.5
+                    && way.length[Math.min(way.length.length - 1, first + safe)] < way.along + 1.5
                     && first + safe < cutAt) safe++;
             WayShape.bend(joined, Math.max(safe, cutAt - first - 14), path);
-            setWay(joined);
-            along -= dropped;
-            playerAlong -= dropped;
+            way.set(joined);
+            way.along -= dropped;
+            way.playerAlong -= dropped;
             return;
         }
-        setWay(found);
-        along = hidden ? Math.min(length[length.length - 1], 3) : 0;
-        playerAlong = place(player.position(), 0, length[length.length - 1]);
-        playerSpeed = 0;
+        way.set(found);
+        way.along = hidden ? Math.min(way.end(), 3) : 0;
+        way.playerAlong = way.place(player.position(), 0, way.end());
+        way.playerSpeed = 0;
         if (hidden) { // appears a little ahead of the player, on the way
-            Vec3 p = pointAt(along);
+            Vec3 p = way.pointAt(way.along);
             mob.moveTo(p.x, p.y, p.z, WayShape.yawTo(player.position(), p), 0);
             mob.yBodyRot = mob.yBodyRotO = mob.yHeadRot = mob.yHeadRotO = mob.getYRot();
             speed = still > 0 ? 0 : pace; // joins a walk already begun; else a look at the player, then off it goes
@@ -602,53 +665,6 @@ public final class MobGuide {
             onGround = true;
             shown = shownO = 0.01f;
         }
-    }
-
-    private static void setWay(List<Vec3> points) {
-        way = points;
-        length = new double[points.size()];
-        for (int i = 1; i < length.length; i++)
-            length[i] = length[i - 1] + WayShape.flat(points.get(i - 1), points.get(i));
-    }
-
-    private static int index(double at) {
-        int i = Arrays.binarySearch(length, at);
-        return Mth.clamp(i >= 0 ? i : -i - 2, 0, Math.max(0, length.length - 2));
-    }
-
-    private static Vec3 pointAt(double at) {
-        if (way.size() < 2) return way.isEmpty() ? mob.position() : way.getFirst();
-        int i = index(at);
-        double l = length[i + 1] - length[i];
-        return way.get(i).lerp(way.get(i + 1), l < 1.0E-6 ? 0 : Mth.clamp((at - length[i]) / l, 0, 1));
-    }
-
-    /** The place along the way nearest to this point, between two places. Also measures how far aside it is. */
-    private static double place(Vec3 point, double from, double to) {
-        double best = Double.MAX_VALUE, at = from;
-        for (int i = index(Math.max(0, from)); i < way.size() - 1 && length[i] <= to; i++) {
-            Vec3 segmentStart = way.get(i), segmentEnd = way.get(i + 1);
-            double dx = segmentEnd.x - segmentStart.x,
-                    dz = segmentEnd.z - segmentStart.z,
-                    lengthSquared = dx * dx + dz * dz,
-                    fraction =
-                            lengthSquared < 1.0E-9
-                                    ? 0
-                                    : Mth.clamp(
-                                            ((point.x - segmentStart.x) * dx + (point.z - segmentStart.z) * dz)
-                                                    / lengthSquared,
-                                            0,
-                                            1);
-            double ex = segmentStart.x + dx * fraction - point.x,
-                    ez = segmentStart.z + dz * fraction - point.z,
-                    d = ex * ex + ez * ez;
-            if (d < best) {
-                best = d;
-                at = length[i] + Math.sqrt(lengthSquared) * fraction;
-            }
-        }
-        aside = best == Double.MAX_VALUE ? 0 : Math.sqrt(best);
-        return at;
     }
 
     // ------------------------------------------------------------------ the walk
@@ -674,7 +690,7 @@ public final class MobGuide {
             if (shown <= 0) {
                 wayEnds = false;
                 unseen = left = 0;
-                clearWay();
+                way = new Way();
                 search = null;
                 return;
             }
@@ -693,14 +709,14 @@ public final class MobGuide {
         creature.yBodyRotO = creature.yBodyRot;
         creature.yHeadRotO = creature.yHeadRot;
         creature.tickCount++;
-        if (floatEnd != null) {
+        if (flight != null) {
             floating(level);
             return;
         }
         Vec3 pos = creature.position();
-        double end = length[length.length - 1];
+        double end = way.end();
         if (!way.isEmpty()) followPlayer(creature, player, end);
-        double gap = Math.min(along - playerAlong, pos.distanceTo(player.position()) * 1.6 + 2),
+        double gap = Math.min(way.along - way.playerAlong, pos.distanceTo(player.position()) * 1.6 + 2),
                 near = nearest() + pace * 3,
                 most = farthest() + pace * 5; // more room at high speed
         double goal = wantedSpeed(creature, gap, near, most);
@@ -710,9 +726,9 @@ public final class MobGuide {
             rise = 0;
         }
         easeSpeed(goal, gap < near * 0.5 && goal > speed);
-        double before = along;
-        along = way.isEmpty() ? along : Mth.clamp(along + speed, 0, end);
-        if (along == before) speed = 0;
+        double before = way.along;
+        way.along = way.isEmpty() ? way.along : Mth.clamp(way.along + speed, 0, end);
+        if (way.along == before) speed = 0;
         waiting = Math.abs(speed) > 0.01 ? 0 : waiting + 1;
         boolean go = waiting == 0;
         Vec3 move = way.isEmpty() ? Vec3.ZERO : step(level, creature, pos, end, go);
@@ -754,15 +770,15 @@ public final class MobGuide {
 
     /** Where the player is along the way, and how fast they go along it. */
     private static void followPlayer(LivingEntity creature, LocalPlayer player, double end) {
-        double was = playerAlong, window = 3 + pace * 5;
-        playerAlong = place(player.position(), was - window, was + window);
+        double was = way.playerAlong, window = 3 + pace * 5;
+        way.playerAlong = way.place(player.position(), was - window, was + window);
         // a corner cut, a jump down: the player may be much further along than it seems
         if (creature.tickCount % 10 == 0) {
-            double here0 = aside, found = place(player.position(), 0, end);
-            if (aside < here0 - 1.5) playerAlong = found;
-            else aside = here0;
+            double here0 = way.aside, found = way.place(player.position(), 0, end);
+            if (way.aside < here0 - 1.5) way.playerAlong = found;
+            else way.aside = here0;
         }
-        playerSpeed += (Mth.clamp(playerAlong - was, -pace * 1.5, pace * 1.5) - playerSpeed) * 0.2;
+        way.playerSpeed += (Mth.clamp(way.playerAlong - was, -pace * 1.5, pace * 1.5) - way.playerSpeed) * 0.2;
     }
 
     /** The speed it would like: ahead of the player but never far, livelier or calmer as its settings say. */
@@ -781,7 +797,7 @@ public final class MobGuide {
                         : 60 + creature.getRandom().nextInt(120);
             }
             burst += (burstTo * lively - burst) * 0.03;
-            double walk = Math.max(playerSpeed, 0);
+            double walk = Math.max(way.playerSpeed, 0);
             if (still == 0) habit += (pace - habit) * 0.02;
             double calm = Mth.clamp(habit * 0.8, 0.09, 0.22); // its own pace, when the player gives none
             // the player has stopped: it goes on to its farthest place, never round a corner, and waits there
@@ -807,7 +823,9 @@ public final class MobGuide {
                     if (gap > most) goal = Math.max(0, walk * (1 - (gap - most) * 0.08));
                     if (unseen > 10) goal = Math.min(goal, walk * 0.5); // round a corner: lets the player come
                     else if (gap > near + 1) { // a little slower before a step up or a sharp turn
-                        Vec3 a = pointAt(along + 0.4), b1 = pointAt(along + 1.4), c = pointAt(along + 2.4);
+                        Vec3 a = way.pointAt(way.along + 0.4),
+                                b1 = way.pointAt(way.along + 1.4),
+                                c = way.pointAt(way.along + 2.4);
                         double turn = Math.abs(Mth.wrapDegrees(WayShape.yawTo(a, b1) - WayShape.yawTo(b1, c)));
                         if (c.y - a.y > 0.6 || turn > 50) goal *= 0.85;
                     }
@@ -831,10 +849,10 @@ public final class MobGuide {
 
     /** Its next step, on the line or a little beside it, and its body turned that way. */
     private static Vec3 step(ClientLevel level, LivingEntity creature, Vec3 pos, double end, boolean go) {
-        Vec3 to = pointAt(along);
+        Vec3 to = way.pointAt(way.along);
         // Not quite on the line: a little to one side, then the other, where there is room.
-        Vec3 behind = pointAt(Math.max(0, along - 0.5)),
-                before = pointAt(Math.min(end, along + 0.5)),
+        Vec3 behind = way.pointAt(Math.max(0, way.along - 0.5)),
+                before = way.pointAt(Math.min(end, way.along + 0.5)),
                 dir = new Vec3(before.x - behind.x, 0, before.z - behind.z).normalize();
         double side = go ? drift(creature.tickCount, 40) * 0.6 * def.liveliness() : sway;
         if (!roomAt(
@@ -852,7 +870,7 @@ public final class MobGuide {
         double distance = move.horizontalDistance(), step = speed + 0.06;
         if (distance > step) move = move.scale(step / distance);
         if (go) { // turns like a body, toward where it will be in a moment
-            Vec3 next = pointAt(Mth.clamp(along + 1 + speed * 3, 0, end));
+            Vec3 next = way.pointAt(Mth.clamp(way.along + 1 + speed * 3, 0, end));
             if (WayShape.flat(next, pos) > 0.2)
                 creature.yBodyRot += Mth.clamp(
                         Mth.wrapDegrees(WayShape.yawTo(pos, next) - creature.yBodyRot) * 0.18f,
@@ -885,8 +903,8 @@ public final class MobGuide {
 
     /** Its height out of the water: gliding, running over everything, or on its feet, with jumps and falls. */
     private static double onLand(LivingEntity creature, double y, double here, double ahead, double end) {
-        double line = way.isEmpty() ? here : pointAt(along).y,
-                further = way.isEmpty() ? here : pointAt(Math.min(end, along + 1.2)).y;
+        double line = way.isEmpty() ? here : way.pointAt(way.along).y,
+                further = way.isEmpty() ? here : way.pointAt(Math.min(end, way.along + 1.2)).y;
         if (glides) { // half a block above the ground, over steps and small holes alike
             fall = 0;
             onGround = false;
@@ -1028,7 +1046,7 @@ public final class MobGuide {
 
     private static boolean doorAhead(ClientLevel level) {
         if (way.isEmpty()) return false;
-        Vec3 p = pointAt(along + 1.1);
+        Vec3 p = way.pointAt(way.along + 1.1);
         var s = level.getBlockState(BlockPos.containing(p.x, p.y + 0.1, p.z));
         return s.getBlock() instanceof DoorBlock && !s.getValue(DoorBlock.OPEN);
     }
@@ -1055,7 +1073,7 @@ public final class MobGuide {
         else if (go && creature.getRandom().nextInt(120) == 0)
             glance = 15 + creature.getRandom().nextInt(25);
         float yaw = creature.yBodyRot, pitch = 0;
-        boolean stopped = !go && wayEnds && farewell == 0 && left == 0 && length[length.length - 1] - along < 1;
+        boolean stopped = !go && wayEnds && farewell == 0 && left == 0 && way.end() - way.along < 1;
         if (stopped && waiting % 140 > 50) { // no way on: it shows the direction, then looks back at the player
             yaw = (float) Math.toDegrees(
                     Math.atan2(-(lastAim.getX() + 0.5 - creature.getX()), lastAim.getZ() + 0.5 - creature.getZ()));
