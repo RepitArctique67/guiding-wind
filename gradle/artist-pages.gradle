@@ -1,6 +1,6 @@
-// The "For artists" section of the wiki: the PDF of the textures and its pages.
-// The author's script writes them; it is not in this repository. Where it is, ./gradlew spotlessApply runs it and ./gradlew build
-// refuses an outdated PDF. Elsewhere, build only warns: the author refreshes it.
+// The "For artists" section of the wiki: one page per kind of drawing, with pictures and CSS.
+// The author's script writes it; it is not in this repository. Where it is, ./gradlew spotlessApply runs it and ./gradlew build
+// refuses outdated pages. Elsewhere, build only warns: the author refreshes them.
 
 import java.security.MessageDigest
 
@@ -19,22 +19,22 @@ def fingerprint = {
     sum.digest().encodeHex().toString()
 }
 
-def write = tasks.register('texturesPdf', Exec) {
+def write = tasks.register('artistPages', Exec) {
     group = 'documentation'
-    description = 'Writes the PDF of the textures and its wiki section, if a drawing changed'
+    description = 'Writes the "For artists" section of the wiki, if a drawing changed'
     onlyIf { script.exists() }
     commandLine 'python3', script.path
 }
 
-def verify = tasks.register('texturesPdfCheck') {
+def verify = tasks.register('artistPagesCheck') {
     group = 'verification'
-    description = 'Checks that the PDF of the textures matches the drawings'
+    description = 'Checks that the "For artists" section of the wiki matches the drawings'
     mustRunAfter write
     doLast {
         if (stamp.exists() && stamp.text.trim() == fingerprint()) return
-        def message = 'docs/artists: a drawing changed since the PDF of the textures was made'
+        def message = 'docs/artists: a drawing changed since the wiki pages for artists were written'
         if (script.exists()) throw new GradleException("${message}: run ./gradlew spotlessApply")
-        logger.warn("${message}. The author will refresh it.")
+        logger.warn("${message}. The author will refresh them.")
     }
 }
 

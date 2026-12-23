@@ -1,0 +1,130 @@
+---
+# Written by the author's script: do not edit.
+title: "Items and particles"
+hide_meta: true
+---
+
+## Items
+
+Shown in the inventory and in the hand.
+
+### I1 Compass, without needle
+
+![Compass, without needle](@guidingwind:artists/i1){width=128}
+
+The mod's main item, always in the player's hand.
+
+- File: [compass_face.png](https://github.com/RepitArctique67/guiding-wind/blob/main/docs/artists/compass_face.png), 16 x 16
+- Keep: The rune (Raido, the rune of travel). Leave the middle free for the needle.
+
+### I2 Compass needle
+
+![Compass needle](@guidingwind:artists/i2){width=128}
+
+Points at the target. Drawn pointing up, over the compass.
+
+- File: [compass_needle.png](https://github.com/RepitArctique67/guiding-wind/blob/main/docs/artists/compass_needle.png), 16 x 16
+- Keep: Red tip = direction. Only this position is needed: we make the 31 others and send them to you to check.
+
+### I3 Bookmark
+
+![Bookmark](@guidingwind:artists/i3){width=128}
+
+One bookmark per chapter of the book.
+
+- File: [item/bookmark.png](https://github.com/RepitArctique67/guiding-wind/blob/main/src/main/resources/assets/guidingwind/textures/item/bookmark.png), 16 x 16
+- Keep: Grey only. The game tints it, one colour per chapter.
+
+### I4 Bookmark seam
+
+![Bookmark seam](@guidingwind:artists/i4){width=128}
+
+Thread and ring over the bookmark. Not tinted.
+
+- File: [item/bookmark_seam.png](https://github.com/RepitArctique67/guiding-wind/blob/main/src/main/resources/assets/guidingwind/textures/item/bookmark_seam.png), 16 x 16
+- Keep: Must line up with I3.
+
+### I5 Captured guide
+
+![Captured guide](@guidingwind:artists/i5){width=128}
+
+A creature kept on a poster, as an item.
+
+- File: [item/captured_guide.png](https://github.com/RepitArctique67/guiding-wind/blob/main/src/main/resources/assets/guidingwind/textures/item/captured_guide.png), 16 x 16
+- Keep: Must look like the poster B6.
+
+### I6 Wind Lasso
+
+![Wind Lasso](@guidingwind:artists/i6){width=128}
+
+Captures creatures.
+
+- File: [item/wind_lasso.png](https://github.com/RepitArctique67/guiding-wind/blob/main/src/main/resources/assets/guidingwind/textures/item/wind_lasso.png), 16 x 16
+- Keep: Reads as a rope and as wind.
+
+### I7 Ritual knife
+
+![Ritual knife](@guidingwind:artists/i7){width=128}
+
+NEW. A blade used on creatures to collect their soul. Uses the Minecraft iron sword for now.
+
+- File: `item/ritual_knife.png`, to create, 16 x 16
+- Keep: Handle at the bottom left, blade to the top right, like a sword.
+
+### I8 Soul flask
+
+![Soul flask](@guidingwind:artists/i8){width=128}
+
+NEW. A bottle that stores souls. Uses the Minecraft experience bottle for now.
+
+- File: `item/soul_flask.png`, to create, 16 x 16
+- Free design.
+
+## Particles
+
+Each strip shows the frames in order. In the game, one file per frame.
+
+### P1 Firefly
+
+![Firefly](@guidingwind:artists/p1){width=568}
+
+Shows the way in caves. 0.15 s per frame, loops.
+
+- File: [particle/firefly/firefly_0 to _7.png](https://github.com/RepitArctique67/guiding-wind/tree/main/src/main/resources/assets/guidingwind/textures/particle/firefly), 16 x 16, 8 frames
+- Keep: Small bright centre, soft halo.
+
+### P2 Footprint
+
+![Footprint](@guidingwind:artists/p2){width=568}
+
+Flat on the ground, when tracking a creature. 0.15 s per frame, loops.
+
+- File: [particle/footprint/footprint_0 to _7.png](https://github.com/RepitArctique67/guiding-wind/tree/main/src/main/resources/assets/guidingwind/textures/particle/footprint), 16 x 16, 8 frames
+- Keep: Toes toward the top. The rim breathes from frame to frame.
+
+### P3 Footprint glow
+
+![Footprint glow](@guidingwind:artists/p3){width=568}
+
+Outline of P2, stacked upward to make a glow.
+
+- File: [particle/footprint/footprint_glow_0 to _7.png](https://github.com/RepitArctique67/guiding-wind/tree/main/src/main/resources/assets/guidingwind/textures/particle/footprint), 16 x 16, 8 frames
+- Keep: Same frames and outline as P2.
+
+### P4 Mist
+
+![Mist](@guidingwind:artists/p4){width=536}
+
+Low mist drifting toward the target. 0.6 s per frame, loops.
+
+- File: [particle/mist/mist_0 to _3.png](https://github.com/RepitArctique67/guiding-wind/tree/main/src/main/resources/assets/guidingwind/textures/particle/mist), 32 x 32, 4 frames
+- Keep: Grey, half transparent.
+
+### P5 Dust ball
+
+![Dust ball](@guidingwind:artists/p5){width=568}
+
+Rolls along the ground in dry places.
+
+- File: [particle/dust_ball/dust_ball_0 to _7.png](https://github.com/RepitArctique67/guiding-wind/tree/main/src/main/resources/assets/guidingwind/textures/particle/dust_ball), 16 x 16, 8 frames
+- Keep: The 8 frames make one full turn.

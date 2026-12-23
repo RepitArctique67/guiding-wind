@@ -1,0 +1,95 @@
+---
+# Written by the author's script: do not edit.
+title: "The book"
+hide_meta: true
+---
+
+## Textures
+
+### B1 Book
+
+![Book](@guidingwind:artists/b1){width=640}
+
+Background of every page.
+
+- File: [gui/grimoire.png](https://github.com/RepitArctique67/guiding-wind/blob/main/src/main/resources/assets/guidingwind/textures/gui/grimoire.png), 512 x 256, drawing 320 x 200 at the top left
+- Keep: Text covers both pages: keep them light and calm. Spine in the middle, same outline. The game darkens it slightly.
+
+### B2 Book, far dimensions
+
+![Book, far dimensions](@guidingwind:artists/b2){width=640}
+
+Replaces B1 in every other dimension. The game tints it.
+
+- File: [gui/grimoire_away.png](https://github.com/RepitArctique67/guiding-wind/blob/main/src/main/resources/assets/guidingwind/textures/gui/grimoire_away.png), same as B1
+- Keep: Same page and spine positions as B1.
+
+### B3 Book, Nether
+
+![Book, Nether](@guidingwind:artists/b3){width=640}
+
+Replaces B1 in the Nether.
+
+- File: [gui/dimension/minecraft/the_nether.png](https://github.com/RepitArctique67/guiding-wind/blob/main/src/main/resources/assets/guidingwind/textures/gui/dimension/minecraft/the_nether.png), same as B1
+- Keep: Same page and spine positions as B1.
+
+### B4 Glowing edge
+
+![Glowing edge](@guidingwind:artists/b4){width=640}
+
+Embers along the torn edge of B2, coloured by the game.
+
+- File: [gui/grimoire_sparks.png](https://github.com/RepitArctique67/guiding-wind/blob/main/src/main/resources/assets/guidingwind/textures/gui/grimoire_sparks.png), same as B1
+- Keep: White and grey only. Must follow the edge of B2.
+
+### B5 Leather
+
+![Leather](@guidingwind:artists/b5){width=256}
+
+Background of the settings screens.
+
+- File: [gui/leather.png](https://github.com/RepitArctique67/guiding-wind/blob/main/src/main/resources/assets/guidingwind/textures/gui/leather.png), 128 x 128
+- Keep: Repeats in every direction with no visible seam. Dark: light text goes on top.
+
+### B6 Poster
+
+![Poster](@guidingwind:artists/b6){width=256}
+
+Paper behind each creature on the guides board.
+
+- File: [gui/poster.png](https://github.com/RepitArctique67/guiding-wind/blob/main/src/main/resources/assets/guidingwind/textures/gui/poster.png), 64 x 64
+- Keep: Pin at the top. Middle free for the creature, bottom 14 pixels free for its name.
+
+## Zones
+
+![Zones of the book](@guidingwind:artists/zones){width=640}
+
+Positions in pixels, from the top left corner of the 320 x 200 drawing. They are the same for B1, B2 and B3. Outside the zones, the drawing is free.
+
+| Zone | What the game puts there | x | y | Size |
+|---|---|---|---|---|
+| 1 | Chapter and level (U5) | 16 to 153 | 20 to 33 | 137 x 13 |
+| 2 | Search (U4) | 17 to 152 | 35 to 46 | 135 x 11 |
+| 3 | List (U4, U6) | 17 to 152 | 49 to 183 | 135 x 134 |
+| 4 | Name of the place (U5) | 169 to 299 | 18 to 41 | 130 x 23 |
+| 5 | Picture, or description (F1 to F13, U14) | 170 to 298 | 42 to 159 | 128 x 117 |
+| 6 | Buttons (U1 to U3) | 170 to 298 | 163 to 179 | 128 x 16 |
+| 7 | Spine | 158 to 162 | 8 to 192 | 4 x 184 |
+
+- The game darkens the file: pages multiplied by `#ADA392`, leather by `#C6C9DB`. The picture above shows the result.
+- The ribbons (U7) stand out by 18 pixels all round the book, slipped under the cover: keep its edge plain.
+
+## Colours of the code
+
+![Colours](@guidingwind:artists/palette){width=480}
+
+| Use | Colour |
+|---|---|
+| Text | `#2A180C` |
+| Soft text | `#4A3119` |
+| Too expensive | `#6A0E0E` |
+| Affordable | `#1C400F` |
+| Hearts | `#760E22` |
+| Text on dark | `#F3D9C0` |
+| Gold | `#E8C270` |
+| Under the mouse | `#D6AE5C` |

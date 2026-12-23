@@ -295,4 +295,4 @@ spotless {
 }
 
 apply from: 'gradle/code-guide.gradle'
-apply from: 'gradle/textures-pdf.gradle'
+apply from: 'gradle/artist-pages.gradle'

@@ -39,7 +39,7 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 6. **Every text in both languages.** `en_us.json` and `fr_fr.json`. A setting needs a name and a `.tooltip`; a test checks it.
 7. **Client code stays in `client/`.** A dedicated server must never load it.
 8. **Guides change with the code.** Update this file and [ARCHITECTURE.md](ARCHITECTURE.md) when you move something. `spotlessApply` copies them to the wiki pages in `docs/docs/code`.
-9. **The textures PDF follows the drawings.** It is the "For artists" section of the wiki (`docs/artists`, `docs/docs/artists`). If you change a texture or how the book is drawn, `build` warns you: say so in your pull request, the author refreshes it.
+9. **The artist pages follow the drawings.** They are the "For artists" section of the wiki (`docs/docs/artists`). If you change a texture or how the book is drawn, `build` warns you: say so in your pull request, the author refreshes them.
 
 ## Before you send a change
 

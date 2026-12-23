@@ -1,0 +1,277 @@
+---
+# Written by the author's script: do not edit.
+title: "Book parts drawn by the code"
+hide_meta: true
+---
+
+These parts have no file: the game draws them with flat rectangles. The CSS gives the same result, 1 px = 1 pixel of the game. To change one, send a drawing or new colours.
+
+## U1 Button
+
+![Button](@guidingwind:artists/u1){width=336}
+
+Folded sections of the lists, choices on the right page, settings screens. Left: at rest. Right: under the mouse.
+
+- Keep: Must look raised. Gold edge = under the mouse.
+
+```css
+.button {
+  height: 16px; padding: 0 6px;
+  color: #2A180C; background: #B89D70;
+  border: 1px solid #24130A;
+  box-shadow: inset 0 1px #DCBC86, inset 1px 0 #CAAC7B,
+    inset 0 -1px #887452, inset -1px 0 #9A835E,
+    1px 1px #00000070;
+}
+.button:hover { border-color: #D6AE5C; }
+```
+
+## U2 Main button
+
+![Main button](@guidingwind:artists/u2){width=336}
+
+The one important action of a page: Begin journey, pay, choose a guide. Colour of sealing wax.
+
+- Keep: Red, only for this button.
+
+```css
+.button-main {
+  height: 16px; padding: 0 6px;
+  color: #FFEBD2; background: #821919;
+  border: 1px solid #24130A;
+  box-shadow: inset 0 1px #9C1E1E, inset 1px 0 #8F1B1B,
+    inset 0 -1px #601212, inset -1px 0 #6D1515,
+    1px 1px #00000070;
+}
+.button-main:hover { background: #9C2222; border-color: #D6AE5C; }
+```
+
+## U3 Locked button
+
+![Locked button](@guidingwind:artists/u3){width=336}
+
+Too expensive, or not allowed.
+
+- Keep: Flat: no light edge, no shadow.
+
+```css
+.button-locked {
+  height: 16px; padding: 0 6px;
+  color: #DCCFB8; background: #64584A;
+  border: 1px solid #3C3228;
+}
+```
+
+## U4 Sheet
+
+![Sheet](@guidingwind:artists/u4){width=336}
+
+Light paper sunk into the page, under everything there is to read: list, description, search.
+
+- Keep: Light and plain: dark text goes on top.
+
+```css
+.sheet {
+  background: #F2DFB44D;
+  box-shadow: 0 0 0 1px #3A2414,
+    inset 0 1px #301C0E59, inset 1px 0 #301C0E40;
+}
+```
+
+## U5 Title band
+
+![Title band](@guidingwind:artists/u5){width=336}
+
+Behind the name of the chapter and of the place. Prices: green #A8D27A, red #FF9C86, hearts #FFA9B4.
+
+- Keep: Dark: light text goes on top. Thin brass line below.
+
+```css
+.band {
+  color: #F3D9C0; background: #2E1A10F2;
+  box-shadow: inset 0 -1px #8A6A34;
+}
+```
+
+## U6 List
+
+![List](@guidingwind:artists/u6){width=408}
+
+Left page. From top to bottom: open section, line under the mouse, chosen line. Right: scroll bar, a brass knob in a groove.
+
+- Keep: The chosen line is in negative: light on dark.
+
+```css
+.section { height: 14px; background: #482A1250;
+  border-bottom: 1px solid #603C1E99; }
+.section:hover { background: #482A1270; }
+.row { height: 17px; }
+.row:hover { background: #FFF3CE50; }
+.row.chosen { color: #F3D9C0; background: #2E1A10F2;
+  box-shadow: inset 2px 0 #E8C270; }
+.scrollbar { width: 5px; background: #301C0E66; }
+.scrollbar .knob { background: #B08A48; border: 1px solid #24130A;
+  box-shadow: inset 1px 0 #E6CC8C; }
+.scrollbar .knob:active { background: #E8C270; }
+```
+
+## U7 Ribbons
+
+![Ribbons](@guidingwind:artists/u7){width=453}
+
+Bookmarks round the book, one per chapter, with the icon of the chapter (16 x 16) at the tip. Left to right: places: structures, biomes, groups, missions, atlas, guides; bestiary; divination, caves; astronomy, aircraft; dimensions; settings; nothing in the chapter.
+
+- Keep: Worn leather, a seam under the icon, one dye per family. Turned on the other edges of the book.
+
+```css
+.ribbon {
+  width: 18px; height: 22px; /* 6px higher under the mouse */
+  background: #6C7048; border: 1px solid #2C2F1D; border-bottom: 0;
+  border-radius: 1px 1px 0 0;
+  box-shadow: inset 0 1px #87895A, inset 1px 0 #87895A, inset -1px 0 #4E5233;
+}
+/* light, middle, grain, dark, outline */
+/* places   #87895A #6C7048 #626640 #4E5233 #2C2F1D */
+/* living   #A3684F #87503C #7C4836 #63382A #381E16 */
+/* hidden   #80677F #665067 #5D485E #4A394C #29202B */
+/* sky      #6C8090 #536777 #4B5E6D #3C4B58 #202A32 */
+/* nether   #8E3A2E #4A2A2C #5C2E2C #341C20 #180C0E */
+/* settings #9C7A52 #7E5E3C #745636 #5C4228 #2E2014 */
+/* faded    #85796A #6E6457 #665C50 #524A40 #2E2923 */
+```
+
+## U8 Empty slot
+
+![Empty slot](@guidingwind:artists/u8){width=144}
+
+A slit in the cover, where a bookmark is missing. Blinks gold when the player carries it.
+
+- Keep: Dark inside, brass edge.
+
+```css
+.slot { width: 18px; height: 7px;
+  background: #0C0503; border: 1px solid #7A643C; }
+.slot:hover, .slot.ready { border-color: #E0B860; }
+```
+
+## U9 Small menu
+
+![Small menu](@guidingwind:artists/u9){width=336}
+
+Opened by the settings ribbon.
+
+- Keep: Lighter than the page: it floats above the book.
+
+```css
+.menu {
+  background: #E2CE9E; border: 1px solid #2A180C;
+  box-shadow: 2px 2px #00000055;
+}
+.menu .line { height: 16px; }
+.menu .line:hover { color: #6A0E0E; background: #603C1E33; }
+/* mods proposed under the search: same, border #4A3119, no shadow */
+```
+
+## U10 Leather panel
+
+![Leather panel](@guidingwind:artists/u10){width=336}
+
+Settings screens. The leather is the texture B5, the gold line is drawn by the code.
+
+- Keep: Gilded line, 2 pixels from the edge.
+
+```css
+.panel {
+  background: url(leather.png); /* B5, repeated */
+  border: 1px solid #160A06;
+  outline: 1px solid #8A6A34; outline-offset: -3px;
+}
+```
+
+## U11 Slider
+
+![Slider](@guidingwind:artists/u11){width=336}
+
+Settings screens. Top: at rest. Bottom: under the mouse. The label is written over it, in #F3D9C0.
+
+- Keep: A groove in the leather, a brass knob.
+
+```css
+.slider { height: 19px; background: #1A0E08; border: 1px solid #4A3020; }
+.slider:hover { border-color: #8A6A34; }
+.slider .filled { background: #3A2416; }
+.slider .knob { width: 6px; background: #B08A48; border: 1px solid #3A2810;
+  box-shadow: inset 1px 0 #E6CC8C; }
+.slider:hover .knob { background: #E0B860; }
+```
+
+## U12 Thickness of the book
+
+![Thickness of the book](@guidingwind:artists/u12){width=360}
+
+Under the bottom edge of B1: back cover, edges of the pages, spine. The book moves a little with the mouse and casts a shadow (#00000055).
+
+- Keep: Thin lines = stacked pages.
+
+```css
+.cover-back { background: #2D190D; box-shadow: inset 0 -1px #1C0F08; }
+.page-edges { height: 4px;
+  background: repeating-linear-gradient(#9C8864 0 1px, #88714C 1px 2px); }
+.spine { width: 4px; height: 5px; background: #20120A; }
+```
+
+## U13 Small icons
+
+![Small icons](@guidingwind:artists/u13){width=384}
+
+Left to right: settings, favourite, sort, guide settings, delete, locked place.
+
+- Keep: One flat colour, chosen by the game, except the padlock. 
+
+```text
+settings        10 x 10, one colour
+favourite       9 x 9, one colour
+sort            7 x 7, one colour
+guide settings  7 x 7, one colour
+delete          7 x 7, one colour
+locked          14 x 18
+/* padlock: #2A2433 #F0F0F2 #B4B4BC #86868F
+            #5A5A64 #D9BC66 #9A7A32 */
+/* at rest #F3D9C0, favourite #E8C270 */
+```
+
+## U14 Porthole
+
+![Porthole](@guidingwind:artists/u14){width=384}
+
+Frame of the 3D preview of the seas, instead of the ink frame F12.
+
+- Keep: Iron, copper rivets. The middle stays empty: the sea shows.
+
+```css
+.porthole {
+  border: 7px solid #6E757F; /* lit #7F8691, shaded #5E646E */
+  border-radius: 6px; /* inside only */
+  outline: 1px solid #1B1D22;
+  box-shadow: inset 0 0 0 1px #14161A;
+}
+/* edge: light #C4CAD3 top left, dark #3A3E46 bottom right */
+/* rivets 3 x 3: #F0B27A #E09858 #B46A34 #7A4020 #4E2812 */
+/* rust, a few pixels: #8A5530 #6B3D22 */
+```
+
+## U15 Quill and turning page
+
+![Quill and turning page](@guidingwind:artists/u15){width=120}
+
+The mouse in the book is the feather of Minecraft, tinted, with ink on its nib (the picture only shows the idea). When the chapter changes, a page crosses the right side.
+
+- Keep: The nib is the exact point of the mouse, at the bottom left.
+
+```css
+.quill { filter: sepia(.4) brightness(.8); } /* Minecraft's feather */
+.quill .nib { background: #24160C; } /* 1 pixel, then #4A3220 */
+.turning-page { background: #9C8864; opacity: .9 to .36;
+  border-left: 2px solid #7A5A3A;
+  box-shadow: -4px 0 #00000055; }
+```
