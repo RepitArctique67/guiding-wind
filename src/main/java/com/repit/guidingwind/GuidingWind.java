@@ -20,6 +20,7 @@ import com.repit.guidingwind.item.CompassFeature;
 import com.repit.guidingwind.item.WindLassoItem;
 import com.repit.guidingwind.mission.Missions;
 import com.repit.guidingwind.network.Network;
+import com.repit.guidingwind.network.ServerRequests;
 import com.repit.guidingwind.network.WindRulesPayload;
 import com.repit.guidingwind.quest.JourneyFiles;
 import com.repit.guidingwind.quest.Quests;
@@ -29,6 +30,7 @@ import com.repit.guidingwind.search.SearchScheduler;
 import com.repit.guidingwind.search.StructureSearchJob;
 import com.repit.guidingwind.search.TargetCatalog;
 import com.repit.guidingwind.value.AutoPricing;
+import com.repit.guidingwind.value.PreviewQueue;
 import com.repit.guidingwind.value.StructurePreview;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
@@ -102,11 +104,11 @@ public final class GuidingWind {
                                 ServerConfig.MAX_WIND_DENSITY.get()));
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent e) -> {
-            StructurePreview.forget(e.getEntity().getUUID());
+            PreviewQueue.forget(e.getEntity().getUUID());
             if (e.getEntity() instanceof ServerPlayer p) {
                 SearchScheduler.cancel(p.getUUID());
                 GuideManager.forget(p.getUUID());
-                Network.forget(p.getUUID());
+                ServerRequests.forget(p.getUUID());
                 Quests.forget(p.getUUID());
                 Missions.forget(p.getUUID());
                 GustCost.forget(p.getUUID());

@@ -83,7 +83,7 @@ final class GuidePreview {
         if (way.isEmpty() || !now.equals(can)) {
             can = now;
             var p = scene.path(can);
-            way = MobGuide.smooth(p.steps(), p);
+            way = WayShape.smooth(p.steps(), p);
             reached = p.reached();
             along = total = 0;
             for (int i = 1; i < way.size(); i++) total += way.get(i).distanceTo(way.get(i - 1));

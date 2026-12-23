@@ -6,7 +6,7 @@ import com.repit.guidingwind.guide.GuideManager;
 import com.repit.guidingwind.guide.Guides;
 import com.repit.guidingwind.guide.GuidingWindApi;
 import com.repit.guidingwind.guide.PresenceHistory;
-import com.repit.guidingwind.network.Network;
+import com.repit.guidingwind.network.ServerRequests;
 import com.repit.guidingwind.search.SearchJob;
 import com.repit.guidingwind.search.SearchScheduler;
 import java.util.Optional;
@@ -138,12 +138,12 @@ public class RefundGameTest {
     @GameTest(template = "empty")
     public static void exitRequestsFollowTheWorld(GameTestHelper helper) {
         var id = UUID.randomUUID();
-        check(Network.exitAllowed(id, 100_000), "first refused");
-        check(!Network.exitAllowed(id, 100_020), "too soon, yet allowed");
-        check(Network.exitAllowed(id, 100_040), "a refused request delayed the next");
-        check(Network.exitAllowed(id, 50), "refused in a younger world");
-        Network.forget(id);
-        check(Network.exitAllowed(id, 51), "remembered after leaving");
+        check(ServerRequests.exitAllowed(id, 100_000), "first refused");
+        check(!ServerRequests.exitAllowed(id, 100_020), "too soon, yet allowed");
+        check(ServerRequests.exitAllowed(id, 100_040), "a refused request delayed the next");
+        check(ServerRequests.exitAllowed(id, 50), "refused in a younger world");
+        ServerRequests.forget(id);
+        check(ServerRequests.exitAllowed(id, 51), "remembered after leaving");
         helper.succeed();
     }
 }

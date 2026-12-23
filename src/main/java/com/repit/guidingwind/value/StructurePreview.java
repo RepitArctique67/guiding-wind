@@ -4,23 +4,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import com.repit.guidingwind.GuidingWind;
-import com.repit.guidingwind.config.ServerConfig;
 import com.repit.guidingwind.search.StructureSearchJob;
-import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Proxy;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.IntBinaryOperator;
-import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -34,7 +21,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
@@ -42,11 +28,7 @@ import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.chunk.ProtoChunk;
-import net.minecraft.world.level.chunk.UpgradeData;
-import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
@@ -54,8 +36,6 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
-import net.minecraft.world.level.material.FluidState;
-import net.minecraft.world.ticks.BlackholeTickAccess;
 
 /**
  * 3D preview of any structure (automatic, every mod): the whole structure generated in a fake world (see generateFull); failing that, its jigsaw start piece, read from the structure
@@ -63,8 +43,7 @@ import net.minecraft.world.ticks.BlackholeTickAccess;
  * built without templates (strongholds, mineshafts...) have no preview. Cached per structure.
  */
 public final class StructurePreview {
-    private static final int MAX = 2500;
-    private static final Map<String, List<Long>> CACHE = new ConcurrentHashMap<>();
+    static final Map<String, List<Long>> CACHE = new ConcurrentHashMap<>();
 
     /** Previews that ran out of time, and how many times: after a few tries, what there is stays. */
     private static final Map<String, Integer> UNFINISHED = new ConcurrentHashMap<>();
@@ -191,7 +170,7 @@ public final class StructurePreview {
                                 || z == b.maxZ()) shell.put(new BlockPos(x, y, z), ink);
         }
         if (shell.isEmpty()) return v;
-        List<Long> out = new ArrayList<>(pack(shell));
+        List<Long> out = new ArrayList<>(Voxels.pack(shell));
         out.add(SILHOUETTE);
         return out;
     }
@@ -213,7 +192,7 @@ public final class StructurePreview {
                         structureId,
                         full.size(),
                         (System.nanoTime() - t0) / 1_000_000);
-                if (!full.isEmpty()) return pack(full);
+                if (!full.isEmpty()) return Voxels.pack(full);
             } catch (RuntimeException | LinkageError ignored) { // fall back to the start piece
             }
             var ops = access.createSerializationContext(JsonOps.INSTANCE);
@@ -251,7 +230,7 @@ public final class StructurePreview {
                 colors[i] = skip ? -1 : Block.getId(state);
             }
             ListTag blocks = nbt.getList("blocks", Tag.TAG_COMPOUND);
-            int step = Math.max(1, blocks.size() / MAX + 1);
+            int step = Math.max(1, blocks.size() / Voxels.MAX + 1);
             List<Long> out = new ArrayList<>();
             for (int i = 0; i < blocks.size(); i += step) {
                 CompoundTag b = blocks.getCompound(i);
@@ -388,7 +367,7 @@ public final class StructurePreview {
                                 forced != null ? forced : gen.getBiomeSource(),
                                 source.randomState(),
                                 server.getStructureManager(),
-                                si < real ? level.getSeed() : SEED,
+                                si < real ? level.getSeed() : PreviewLevel.SEED,
                                 spots.get(si),
                                 0,
                                 level,
@@ -403,8 +382,8 @@ public final class StructurePreview {
                     Map<BlockPos, BlockState> blocks = new HashMap<>();
                     Map<Long, ProtoChunk> chunks = new HashMap<>();
                     WorldGenLevel fake = careful
-                            ? reliefLevel(server, level, blocks, plains, chunks)
-                            : fakeLevel(server, level, blocks, plains, chunks);
+                            ? PreviewLevel.reliefLevel(server, level, blocks, plains, chunks)
+                            : PreviewLevel.fakeLevel(server, level, blocks, plains, chunks);
                     // Full height (and a margin): pieces that settle on the ground while placing (shipwrecks, buried
                     // treasure,
                     // trail ruins...) move away from the height they were generated at, and must not be clipped.
@@ -421,7 +400,7 @@ public final class StructurePreview {
                             first.getCenter().getX(),
                             first.minY(),
                             first.getCenter().getZ());
-                    RandomSource random = RandomSource.create(SEED);
+                    RandomSource random = RandomSource.create(PreviewLevel.SEED);
                     // Each piece once, in one big box (fast). If the whole structure placed nothing that way, its
                     // pieces only draw
                     // the chunk they are given (terrain shapes: plateaus): it is placed again chunk by chunk, as the
@@ -508,48 +487,6 @@ public final class StructurePreview {
         return out;
     }
 
-    /**
-     * The fake world over the real relief of that spot: below the world's own ground height (read on its noise, per
-     * column, no chunk loaded) is its rock, then its sea up to sea level, then air. Structures that settle on the
-     * ground or dig into it find their real ground.
-     */
-    private static WorldGenLevel reliefLevel(
-            MinecraftServer server,
-            ServerLevel level,
-            Map<BlockPos, BlockState> blocks,
-            Holder<Biome> biome,
-            Map<Long, ProtoChunk> chunks) {
-        var gen = level.getChunkSource().getGenerator();
-        var random = level.getChunkSource().randomState();
-        int sea = gen.getSeaLevel();
-        BlockState rock = gen instanceof NoiseBasedChunkGenerator ng
-                ? ng.generatorSettings().value().defaultBlock()
-                : Blocks.STONE.defaultBlockState();
-        BlockState fluid = gen instanceof NoiseBasedChunkGenerator ng
-                ? ng.generatorSettings().value().defaultFluid()
-                : Blocks.WATER.defaultBlockState();
-        Long2IntOpenHashMap floors = new Long2IntOpenHashMap();
-        IntBinaryOperator floor = (x, z) -> {
-            long k = (long) x << 32 | (z & 0xFFFFFFFFL);
-            if (floors.containsKey(k)) return floors.get(k);
-            int h;
-            try {
-                h = gen.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
-            } catch (RuntimeException e) {
-                h = GROUND;
-            }
-            floors.put(k, h);
-            return h;
-        };
-        Function<BlockPos, BlockState> ground = p -> {
-            BlockState s = blocks.get(p);
-            if (s != null) return s;
-            int f = floor.applyAsInt(p.getX(), p.getZ());
-            return p.getY() < f ? rock : p.getY() < sea ? fluid : Blocks.AIR.defaultBlockState();
-        };
-        return fakeLevel(server, level, blocks, biome, ground, (x, z) -> Math.max(floor.applyAsInt(x, z), sea), chunks);
-    }
-
     /** The blocks written straight into the scratch chunks (not through the world), added to the preview. */
     private static void harvest(Map<Long, ProtoChunk> chunks, Map<BlockPos, BlockState> blocks) {
         for (var c : chunks.values()) {
@@ -568,8 +505,6 @@ public final class StructurePreview {
             }
         }
     }
-
-    private static final long SEED = 0x6A1D1A6L;
     /** Time a structure may take to build: a piece that loops forever in the empty fake world (searching for ground...) is stopped. */
     static final long BUDGET_NS = 3_000_000_000L;
     /** A structure's own budget: big terrain shapes (arches, lakes) are built block by block. Once, off-thread, cached. */
@@ -589,312 +524,6 @@ public final class StructurePreview {
         if (System.nanoTime() <= deadline()) return false;
         cut(true);
         return true;
-    }
-
-    /** The fake world's flat ground: stone up to y 63, air above (the heightmaps answer 64), unless a piece set something there. */
-    private static final int GROUND = 64;
-
-    private static BlockState at(Map<BlockPos, BlockState> blocks, BlockPos p) {
-        BlockState s = blocks.get(p);
-        return s != null ? s : p.getY() < GROUND ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
-    }
-
-    /** A world that keeps the blocks set in a map and answers everything else with neutral values. */
-    private static WorldGenLevel fakeLevel(
-            MinecraftServer server,
-            ServerLevel real,
-            Map<BlockPos, BlockState> blocks,
-            Holder<Biome> biome,
-            Map<Long, ProtoChunk> chunks) {
-        return fakeLevel(server, real, blocks, biome, p -> at(blocks, p), (x, z) -> GROUND, chunks);
-    }
-
-    /** The same fake world on any ground: {@code ground} answers the blocks, {@code height} the heightmaps (first free y). */
-    static WorldGenLevel fakeLevel(
-            MinecraftServer server,
-            ServerLevel real,
-            Map<BlockPos, BlockState> blocks,
-            Holder<Biome> biome,
-            Function<BlockPos, BlockState> ground,
-            IntBinaryOperator height) {
-        return fakeLevel(server, real, blocks, biome, ground, height, null);
-    }
-
-    /**
-     * {@code chunks}: when given, each chunk asked for is its own scratch chunk, kept there, so a piece that writes straight
-     * into chunks (terrain shapes: plateaus, arches, lakes) can be read back afterwards ({@link #harvest}).
-     */
-    static WorldGenLevel fakeLevel(
-            MinecraftServer server,
-            ServerLevel real,
-            Map<BlockPos, BlockState> blocks,
-            Holder<Biome> biome,
-            Function<BlockPos, BlockState> ground,
-            IntBinaryOperator height,
-            Map<Long, ProtoChunk> chunks) {
-        RandomSource rnd = RandomSource.create(SEED);
-        // One scratch chunk answers getChunk (pieces mark fences and stairs there for later shape updates: nothing to
-        // do here).
-        ProtoChunk scratch = new ProtoChunk(
-                ChunkPos.ZERO,
-                UpgradeData.EMPTY,
-                real,
-                server.registryAccess().registryOrThrow(Registries.BIOME),
-                null);
-        InvocationHandler h = (proxy, m, args) -> {
-            if (late()) throw new IllegalStateException("structure preview: out of time");
-            switch (m.getName()) {
-                case "setBlock": {
-                    blocks.put(((BlockPos) args[0]).immutable(), (BlockState) args[1]);
-                    return true;
-                }
-                case "getBlockState":
-                    return ground.apply((BlockPos) args[0]);
-                case "getFluidState":
-                    return ground.apply((BlockPos) args[0]).getFluidState();
-                case "removeBlock":
-                case "destroyBlock": {
-                    blocks.put(((BlockPos) args[0]).immutable(), Blocks.AIR.defaultBlockState());
-                    return true;
-                }
-                case "isStateAtPosition":
-                    return ((Predicate<BlockState>) args[1]).test(ground.apply((BlockPos) args[0]));
-                case "isFluidAtPosition":
-                    return ((Predicate<FluidState>) args[1])
-                            .test(ground.apply((BlockPos) args[0]).getFluidState());
-                case "getHeight":
-                    if (args != null && args.length == 3)
-                        return surface(ground, height, (Heightmap.Types) args[0], (Integer) args[1], (Integer) args[2]);
-                    return real.getHeight();
-                case "getHeightmapPos": {
-                    BlockPos p = (BlockPos) args[1];
-                    return new BlockPos(
-                            p.getX(), surface(ground, height, (Heightmap.Types) args[0], p.getX(), p.getZ()), p.getZ());
-                }
-                case "getChunk": {
-                    if (chunks == null) return scratch;
-                    int cx, cz;
-                    if (args[0] instanceof BlockPos bp) {
-                        cx = bp.getX() >> 4;
-                        cz = bp.getZ() >> 4;
-                    } else {
-                        cx = (Integer) args[0];
-                        cz = (Integer) args[1];
-                    }
-                    return chunks.computeIfAbsent(
-                            ChunkPos.asLong(cx, cz),
-                            k -> new ProtoChunk(
-                                    new ChunkPos(cx, cz),
-                                    UpgradeData.EMPTY,
-                                    real,
-                                    server.registryAccess().registryOrThrow(Registries.BIOME),
-                                    null));
-                }
-                case "getLevel":
-                    return real; // read only in practice: the seed, the server, the registries
-                case "getLevelData":
-                    return real.getLevelData();
-                case "getMinBuildHeight":
-                    return real.getMinBuildHeight();
-                case "getSeaLevel":
-                    return real.getSeaLevel();
-                case "getBrightness":
-                    return args[0] == LightLayer.SKY ? 15 : 0; // no light engine: open sky, no torches
-                case "getRawBrightness":
-                    return 15;
-                case "getRandom":
-                    return rnd;
-                case "getSeed":
-                    return SEED;
-                case "getBiome":
-                case "getUncachedNoiseBiome":
-                case "getNoiseBiome":
-                    return biome;
-                case "registryAccess":
-                    return server.registryAccess();
-                case "enabledFeatures":
-                    return real.enabledFeatures();
-                case "dimensionType":
-                    return real.dimensionType();
-                case "getServer":
-                    return server;
-                case "getWorldBorder":
-                    return new WorldBorder();
-                case "getBlockTicks":
-                case "getFluidTicks":
-                    return BlackholeTickAccess.emptyLevelList();
-                case "isClientSide":
-                    return false;
-                case "hashCode":
-                    return System.identityHashCode(proxy);
-                case "equals":
-                    return proxy == args[0];
-                case "toString":
-                    return "GuidingWindPreviewLevel";
-                default:
-            }
-            if (m.isDefault()) return InvocationHandler.invokeDefault(proxy, m, args);
-            Class<?> t = m.getReturnType();
-            if (t == boolean.class) return false;
-            if (t == int.class) return 0;
-            if (t == long.class) return 0L;
-            if (t == float.class) return 0f;
-            if (t == double.class) return 0d;
-            if (t == short.class) return (short) 0;
-            if (t == byte.class) return (byte) 0;
-            if (t == char.class) return (char) 0;
-            return null;
-        };
-        return (WorldGenLevel)
-                Proxy.newProxyInstance(WorldGenLevel.class.getClassLoader(), new Class<?>[] {WorldGenLevel.class}, h);
-    }
-
-    /** First free y of a column; the ocean-floor heightmaps look through water (kelp and seagrass grow on the floor). */
-    private static int surface(
-            Function<BlockPos, BlockState> ground, IntBinaryOperator height, Heightmap.Types type, int x, int z) {
-        int y = height.applyAsInt(x, z);
-        if (type == Heightmap.Types.OCEAN_FLOOR || type == Heightmap.Types.OCEAN_FLOOR_WG)
-            for (int k = 0;
-                    k < 64
-                            && !ground.apply(new BlockPos(x, y - 1, z))
-                                    .getFluidState()
-                                    .isEmpty();
-                    k++) y--;
-        return y;
-    }
-
-    /**
-     * Visible blocks only (a face touching air), recentred to 0..255, packed for the client. Too many? The structure
-     * is rebuilt in cells of k x k x k blocks (each cell = its top block, drawn k times bigger): a solid low-resolution
-     * model instead of scattered dots. A negative first value tells the client the cell size k.
-     */
-    private static List<Long> pack(Map<BlockPos, BlockState> blocks) {
-        return pack(blocks, MAX, false);
-    }
-
-    /** {@code seeThrough}: water and see-through blocks do not hide what lies behind them (a pond's floor). */
-    static List<Long> pack(Map<BlockPos, BlockState> blocks, int max, boolean seeThrough) {
-        for (int k = 1; ; k++) {
-            Map<BlockPos, BlockState> cells = k == 1 ? blocks : coarse(blocks, k);
-            List<BlockPos> visible = new ArrayList<>();
-            for (BlockPos p : cells.keySet())
-                for (Direction d : Direction.values()) {
-                    BlockState n = cells.get(p.relative(d));
-                    if (n == null || seeThrough && (!n.getFluidState().isEmpty() || !n.canOcclude())) {
-                        visible.add(p);
-                        break;
-                    }
-                }
-            if (visible.size() > max && k < 16) continue;
-            int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
-            for (BlockPos p : visible) {
-                minX = Math.min(minX, p.getX());
-                minY = Math.min(minY, p.getY());
-                minZ = Math.min(minZ, p.getZ());
-            }
-            int step = Math.max(1, visible.size() / max + 1);
-            List<Long> out = new ArrayList<>();
-            if (k > 1) out.add((long) -k);
-            for (int i = 0; i < visible.size(); i += step) {
-                BlockPos p = visible.get(i);
-                int x = p.getX() - minX, y = p.getY() - minY, z = p.getZ() - minZ;
-                if (x > 255 || y > 255 || z > 255) continue;
-                out.add((long) x | (long) y << 8 | (long) z << 16 | (long) Block.getId(cells.get(p)) << 24);
-            }
-            return out;
-        }
-    }
-
-    /** Cells of k blocks: each keeps the highest block inside it (roofs and grass show from above). */
-    private static Map<BlockPos, BlockState> coarse(Map<BlockPos, BlockState> blocks, int k) {
-        Map<BlockPos, BlockState> cells = new HashMap<>();
-        Map<BlockPos, Integer> top = new HashMap<>();
-        blocks.forEach((p, st) -> {
-            BlockPos c =
-                    new BlockPos(Math.floorDiv(p.getX(), k), Math.floorDiv(p.getY(), k), Math.floorDiv(p.getZ(), k));
-            Integer y = top.get(c);
-            if (y == null || p.getY() > y) {
-                top.put(c, p.getY());
-                cells.put(c, st);
-            }
-        });
-        return cells;
-    }
-
-    /** Builds previews off the server thread (one at a time), then answers on the server thread. */
-    /** Structures and biomes each have their own background thread: a slow structure never makes a biome wait. */
-    private static final ExecutorService WORKER = worker("GuidingWind-preview"),
-            BIOME_WORKER = worker("GuidingWind-biome-preview");
-    /** Each player's latest request: an older one still waiting is dropped (that page was left; it is asked again on return). */
-    private static final Map<UUID, String> LATEST = new ConcurrentHashMap<>();
-
-    private static ExecutorService worker(String name) {
-        return Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, name);
-            t.setDaemon(true);
-            t.setPriority(Thread.NORM_PRIORITY - 1);
-            return t;
-        });
-    }
-
-    private static final ScheduledExecutorService DELAY = Executors.newSingleThreadScheduledExecutor(r -> {
-        Thread t = new Thread(r, "GuidingWind-preview-queue");
-        t.setDaemon(true);
-        return t;
-    });
-    private static final Map<UUID, ArrayDeque<Long>> BUILDS = new ConcurrentHashMap<>();
-
-    /** One more new build for this player, if their last minute allows it. */
-    private static boolean takeBuild(UUID player) {
-        var times = BUILDS.computeIfAbsent(player, k -> new ArrayDeque<>());
-        synchronized (times) {
-            long now = System.currentTimeMillis();
-            while (!times.isEmpty() && now - times.peekFirst() > 60_000) times.pollFirst();
-            int max;
-            try {
-                max = ServerConfig.MAX_BUILDS.get();
-            } catch (IllegalStateException e) {
-                max = 30;
-            }
-            if (times.size() >= max) return false;
-            times.addLast(now);
-            return true;
-        }
-    }
-
-    /** A player left: forget their latest request. */
-    public static void forget(UUID player) {
-        LATEST.remove(player);
-        BUILDS.remove(player);
-    }
-
-    /** Builds a preview off the server thread, then answers on the server thread. {@code player} may be null (no dropping). */
-    public static void request(MinecraftServer server, String id, UUID player, Consumer<List<Long>> done) {
-        if (player != null) LATEST.put(player, id);
-        queue(server, id, player, done);
-    }
-
-    private static void queue(MinecraftServer server, String id, UUID player, Consumer<List<Long>> done) {
-        if (!server.isRunning() || player != null && !id.equals(LATEST.get(player)))
-            return; // the world closed, or the player moved on while it waited
-        var exec = id.startsWith(BiomePreview.PREFIX) ? BIOME_WORKER : WORKER;
-        // Per-player quota of new builds per minute: past it the request waits (a page left meanwhile is dropped).
-        if (player != null && !CACHE.containsKey(id) && !takeBuild(player)) {
-            DELAY.schedule(() -> queue(server, id, player, done), 2, TimeUnit.SECONDS);
-            return;
-        }
-        exec.execute(() -> {
-            if (player != null && !id.equals(LATEST.get(player)) && !CACHE.containsKey(id))
-                return; // the player moved on
-            List<Long> v;
-            try {
-                v = of(server, id);
-            } catch (RuntimeException | LinkageError e) {
-                v = List.of();
-            }
-            List<Long> result = v;
-            server.execute(() -> done.accept(result));
-        });
     }
 
     private StructurePreview() {}

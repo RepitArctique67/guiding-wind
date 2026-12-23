@@ -1,13 +1,22 @@
 package com.repit.guidingwind.client;
 
 import com.repit.guidingwind.client.screen.CompassScreen;
+import com.repit.guidingwind.client.screen.PreviewView;
+import com.repit.guidingwind.client.wind.WindRules;
 import com.repit.guidingwind.network.BoardRequestPayload;
 import com.repit.guidingwind.network.DimensionPlacesPayload;
+import com.repit.guidingwind.network.GroupMembersPayload;
+import com.repit.guidingwind.network.GuideAccessPayload;
 import com.repit.guidingwind.network.GuidePayload;
 import com.repit.guidingwind.network.OpenCompassPayload;
+import com.repit.guidingwind.network.SoulTrailsPayload;
+import com.repit.guidingwind.network.StructurePreviewPayload;
+import com.repit.guidingwind.network.WindRulesPayload;
+import com.repit.guidingwind.network.WindSharePayload;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Client entry points called from common code. Only ever invoked on the physical client. */
@@ -54,6 +63,31 @@ public final class ClientHooks {
     /** A creature shows the way instead of the wind. */
     public static boolean creatureLeads() {
         return MobGuide.on();
+    }
+
+    public static void onWindRules(WindRulesPayload p) {
+        WindRules.apply(p.shared(), p.blacklist(), p.maxDensity());
+    }
+
+    /** The wind of a guided player nearby. */
+    public static void onSharedWind(WindSharePayload p) {
+        WindRules.remote(p.player(), p.style(), new Vec3(p.x(), p.y(), p.z()));
+    }
+
+    public static void onSouls(SoulTrailsPayload p) {
+        SoulGhosts.set(p.lantern(), p.passages());
+    }
+
+    public static void onGuideAccess(GuideAccessPayload p) {
+        GuideAccess.set(p.posters(), p.free(), p.locked(), p.tweaks());
+    }
+
+    public static void onPreview(StructurePreviewPayload p) {
+        PreviewView.onPreview(p.structure(), p.voxels(), p.locked(), p.revealCost());
+    }
+
+    public static void onMembers(GroupMembersPayload p) {
+        PreviewView.onMembers(p.group(), p.members());
     }
 
     private ClientHooks() {}

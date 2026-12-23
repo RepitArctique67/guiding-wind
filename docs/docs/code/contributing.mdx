@@ -28,6 +28,7 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 | `./gradlew runGameTestServer` | Server tests, no window |
 | `./gradlew clientTest` | Tests in a real, hidden client, with Windy. Report in `build/clienttest/report.txt`, pictures in `build/screenshots/` |
 | `./gradlew clientTest -Plw=server` | The same with Living Wind |
+| `./gradlew clientTest -Pbench` | Performance figures in `build/bench.txt`, 2 minutes. Run nothing else meanwhile |
 | `./gradlew spotlessApply` | Formats the code. `build` fails if a file is not formatted |
 
 `-Pquests=none`, `questlog`, `ftb` or `both` picks the quest mods present. Run the server tests with `none` too: every integration is optional.
@@ -48,6 +49,7 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 - `./gradlew spotlessApply build`
 - Server tests with `-Pquests=both` and `-Pquests=none`
 - `clientTest` if you touched the book, the wind or a guide, then look at the pictures
+- `clientTest -Pbench` before and after, if you touched what runs every tick or frame
 - A test for each bug fixed
 
 One subject per pull request. Say what changes for the player.

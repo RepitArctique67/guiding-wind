@@ -5,6 +5,7 @@ import com.repit.guidingwind.GuidingWind;
 import com.repit.guidingwind.config.CommonConfig;
 import com.repit.guidingwind.config.ServerConfig;
 import com.repit.guidingwind.guide.GuideManager;
+import com.repit.guidingwind.mission.MissionRoutes;
 import com.repit.guidingwind.mission.Missions;
 import com.repit.guidingwind.search.SearchScheduler;
 import java.util.ArrayList;
@@ -202,7 +203,7 @@ public final class Quests {
             if (done.contains(w.key())) continue;
             Journey.Mode m = mode(w, c, ServerConfig.AUTO_GUIDE_QUESTS.get());
             if (m != Journey.Mode.AUTO && m != Journey.Mode.ASK) continue;
-            if (Missions.questRoutes(player, w).stream().noneMatch(Missions::leads))
+            if (MissionRoutes.questRoutes(player, w).stream().noneMatch(MissionRoutes::leads))
                 continue; // nothing to find from here for now
             if (m == Journey.Mode.ASK) {
                 done.add(w.key());
@@ -217,8 +218,8 @@ public final class Quests {
 
     /** Begins the journey of a quest; false: nothing leads there from here. */
     static boolean begin(ServerPlayer player, Way w) {
-        for (var r : Missions.questRoutes(player, w)) {
-            if (!Missions.leads(r)) continue;
+        for (var r : MissionRoutes.questRoutes(player, w)) {
+            if (!MissionRoutes.leads(r)) continue;
             Missions.run(r);
             return true;
         }
@@ -288,8 +289,8 @@ public final class Quests {
         QuestTarget t = QuestTarget.written(j, player.registryAccess());
         if (t == null) return "no valid target";
         Journey journey = Journey.parse(j, where);
-        for (var r : Missions.routes(player, t, JourneyRequest.of(journey, null, "", true))) {
-            if (!Missions.leads(r)) continue;
+        for (var r : MissionRoutes.routes(player, t, JourneyRequest.of(journey, null, "", true))) {
+            if (!MissionRoutes.leads(r)) continue;
             Missions.run(r);
             return null;
         }

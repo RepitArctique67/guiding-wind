@@ -2,28 +2,15 @@ package com.repit.guidingwind.client.screen;
 
 import static com.repit.guidingwind.client.screen.Ink.*;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.repit.guidingwind.GuidingWind;
 import com.repit.guidingwind.client.ClientConfig;
-import com.repit.guidingwind.client.GuideAccess;
-import com.repit.guidingwind.client.GuideDef;
-import com.repit.guidingwind.client.GuideScreen;
-import com.repit.guidingwind.client.wind.MyWindsScreen;
-import com.repit.guidingwind.compat.livingwind.LivingWindLink;
-import com.repit.guidingwind.compat.livingwind.LivingWindScreen;
-import com.repit.guidingwind.item.BookmarkItem;
 import com.repit.guidingwind.item.CompassFeature;
-import com.repit.guidingwind.mission.Missions;
+import com.repit.guidingwind.mission.MissionRoutes;
 import com.repit.guidingwind.network.BoardRequestPayload;
 import com.repit.guidingwind.network.DimensionRequestPayload;
-import com.repit.guidingwind.network.InsertBookmarkPayload;
 import com.repit.guidingwind.network.OpenCompassPayload;
 import com.repit.guidingwind.target.CompassTarget;
-import java.awt.Color;
 import java.util.*;
 import java.util.function.Predicate;
-import java.util.stream.IntStream;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.narration.NarratedElementType;
@@ -36,7 +23,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.RecipeType;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
@@ -58,6 +44,10 @@ import org.lwjgl.glfw.GLFW;
  * Built to grow: {@link #CATEGORIES}, {@link Special}, {@link TargetIcons}.
  */
 public class CompassScreen extends Screen {
+    final Ribbons ribbons = new Ribbons(this);
+    final BookCover cover = new BookCover(this);
+    final BookMenu menu = new BookMenu(this);
+    final Suggestions suggested = new Suggestions(this);
 
     /** A chapter of the table of contents: label key, icon, filter, optional special rows. */
     public record Category(String key, ItemStack icon, Predicate<CompassTarget> filter, List<Special> specials) {
@@ -93,38 +83,16 @@ public class CompassScreen extends Screen {
     static final Set<String> SOON = ModList.get().isLoaded("simulated")
             ? Set.of()
             : Set.of("aircraft"); // the Aircraft page needs Create Aeronautics
-    /** Book offset following the mouse (a few pixels: the book feels held, not pinned). */
-    private double tiltX, tiltY;
 
-    private int baseX, baseY;
-    private static final int SEARCH_Y = 36;
-    /** How far each bookmark has risen, in pixels, and when it was last moved. */
-    private final Map<String, Float> risen = new HashMap<>();
-
-    private long movedAt;
-    /** The little menu of the gear: the winds, or who shows the way. */
-    private boolean menuOpen;
-    /** The settings ribbon the menu opened from, and its edge; null: the menu opened from a page. */
-    private int[] menuFrom;
-
-    private Bookmark.Edge menuSide = Bookmark.Edge.LEFT;
-    private int menuX, menuY;
+    static final int SEARCH_Y = 36;
     /** The button reached with the keyboard (its label), null: the search line or the list. */
-    private String focused;
+    String focused;
     /** Said by the narrator: the row reached with the arrows. */
     private String spoken = "";
     /** The text to show beside the mouse this frame. */
-    private List<Component> tip;
-
-    private static final ResourceLocation BOOK = GuidingWind.id("textures/gui/grimoire.png");
-    /** The book in another dimension: dark cover and singed paper, then the sparks in its edges, in grey, to be tinted. */
-    private static final ResourceLocation AWAY = GuidingWind.id("textures/gui/grimoire_away.png"),
-            SPARKS = GuidingWind.id("textures/gui/grimoire_sparks.png");
-    /** Books drawn for one dimension, textures/gui/dimension/<namespace>/<path>.png: ours for the Nether, or any pack's. */
-    private final Map<ResourceLocation, Optional<ResourceLocation>> own = new HashMap<>();
+    List<Component> tip;
 
     static final int BW = 320, BH = 200;
-    private static final int SUGGEST_H = 11, MAX_SUGGEST = 6;
 
     private BookPage newPage(Category c) {
         return switch (c.key()) {
@@ -182,7 +150,7 @@ public class CompassScreen extends Screen {
     Price price(int cost) {
         if (cost < 0)
             return new Price(
-                    Component.translatable("screen.guidingwind.hearts", Missions.hearts(-cost))
+                    Component.translatable("screen.guidingwind.hearts", MissionRoutes.hearts(-cost))
                             .getString(),
                     canPay(cost) ? INK_HEART : INK_SOFT);
         if (cost == 0)
@@ -214,7 +182,8 @@ public class CompassScreen extends Screen {
     /** The same, as wide as asked. */
     int button(GuiGraphics g, int x, int y, int w, String label, Style s, int mouseX, int mouseY, Runnable action) {
         int h = s == Style.LINK ? 10 : BTN_H;
-        boolean hover = !menuOpen && action != null && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
+        boolean hover =
+                !menu.menuShown && action != null && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
         if (s == Style.LINK) {
             g.drawString(font, label, x, y + 1, hover ? INK_RED : INK_SOFT, false);
         } else {
@@ -235,7 +204,7 @@ public class CompassScreen extends Screen {
         return w;
     }
 
-    private static int lastCategory;
+    static int lastCategory;
     /** Folded sections, kept while the game runs. */
     static final Set<String> FOLDED_MODS = new HashSet<>();
 
@@ -251,20 +220,15 @@ public class CompassScreen extends Screen {
     final Map<String, Mod> mods = new HashMap<>();
     final List<OpenCompassPayload.MissionEntry> missions = new ArrayList<>(), beasts = new ArrayList<>();
     /** The tabs shown: the Bestiary only when Field Guide is installed. */
-    private final List<Category> tabs = new ArrayList<>();
-    /** The chapters and the empty slots, in the order of the book; and what each empty one waits for. */
-    private final List<Category> marks = new ArrayList<>();
-
-    private final Map<String, CompassFeature> slots = new HashMap<>();
+    final List<Category> tabs = new ArrayList<>();
     /** The chapter just added: the book opens at it. */
-    private static String openNext;
+    static String openNext;
 
-    private final List<Mod> suggestions = new ArrayList<>();
-    private EditBox search;
-    private int bx, by;
+    EditBox search;
+    int bx, by;
     final List<OpenCompassPayload.Entry> entries;
     /** The page of each chapter. */
-    private final Map<String, BookPage> pages = new HashMap<>();
+    final Map<String, BookPage> pages = new HashMap<>();
 
     /** What the player may do (compass features, opened tiers), as the server sent it. */
     final OpenCompassPayload.Progress progress;
@@ -300,27 +264,28 @@ public class CompassScreen extends Screen {
         // The chapters of the compass in hand; those it could still have leave an empty slot.
         Map<String, CompassFeature> need = new HashMap<>();
         for (CompassFeature f : CompassFeature.values()) need.put(f.chapter(), f);
-        for (Category c : ordered()) {
+        for (Category c : Ribbons.ordered()) {
             if (c.key().equals(MISSIONS) && !progress.missionsEnabled()) continue;
             CompassFeature f = need.get(c.key());
             boolean has = f == null
                     || f.in(progress.features())
                             && !(f == CompassFeature.BESTIARY && !ModList.get().isLoaded("fieldguide"));
             if (has) tabs.add(c);
-            if (has || f.in(extra.offered())) marks.add(c);
-            if (!has) slots.put(c.key(), f);
+            if (has || f.in(extra.offered())) ribbons.marks.add(c);
+            if (!has) ribbons.slots.put(c.key(), f);
         }
         // The settings ribbon: at the top of the left edge, unless moved.
-        List<String> saved = savedOrder();
+        List<String> saved = Ribbons.savedOrder();
         int at = saved.indexOf(SETTINGS.key());
         int place = 0;
-        if (at >= 0) for (Category c : marks) if (saved.indexOf(c.key()) >= 0 && saved.indexOf(c.key()) < at) place++;
-        marks.add(at < 0 ? marks.size() : Math.min(place, marks.size()), SETTINGS);
+        if (at >= 0)
+            for (Category c : ribbons.marks) if (saved.indexOf(c.key()) >= 0 && saved.indexOf(c.key()) < at) place++;
+        ribbons.marks.add(at < 0 ? ribbons.marks.size() : Math.min(place, ribbons.marks.size()), SETTINGS);
         if (openNext != null)
             for (int i = 0; i < tabs.size(); i++)
                 if (tabs.get(i).key().equals(openNext)) {
                     lastCategory = i;
-                    flipStart = System.currentTimeMillis();
+                    BookCover.flipStart = System.currentTimeMillis();
                 }
         openNext = null;
         lastCategory = Mth.clamp(lastCategory, 0, tabs.size() - 1);
@@ -369,9 +334,9 @@ public class CompassScreen extends Screen {
                 GLFW.GLFW_CURSOR_HIDDEN); // the quill is the cursor
         bx = (width - BW) / 2;
         by = (height - BH) / 2 + 6; // the bookmarks stick out above it
-        baseX = bx;
-        baseY = by;
-        tiltX = tiltY = 0;
+        cover.baseX = bx;
+        cover.baseY = by;
+        cover.tiltX = cover.tiltY = 0;
         pages.values().forEach(p -> p.place(bx, by));
         String previous = search == null ? "" : search.getValue();
         search = new EditBox(
@@ -384,15 +349,6 @@ public class CompassScreen extends Screen {
         addRenderableWidget(search);
         setInitialFocus(search);
         refresh();
-    }
-
-    // ------------------------------------------------------------------ filtering
-
-    /** The colour of a dimension as light: its hue, a little stronger, at full brightness. */
-    private static float[] tint(int rgb) {
-        float[] hsb = Color.RGBtoHSB(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, null);
-        int c = Mth.hsvToRgb(hsb[0], Math.min(0.85f, hsb[1] * 1.5f), 1f);
-        return new float[] {(c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f};
     }
 
     private final Map<ResourceLocation, List<OpenCompassPayload.Entry>> places = new HashMap<>();
@@ -428,35 +384,11 @@ public class CompassScreen extends Screen {
             else text.append(text.isEmpty() ? "" : " ").append(tok);
         }
         String q = text.toString();
-        updateSuggestions(raw);
+        suggested.updateSuggestions(raw);
 
         if (page() instanceof ListPage l) l.start(!q.isEmpty() || !modTokens.isEmpty());
         page().build(q, modTokens);
         page().layout();
-    }
-
-    /** Suggestions while the word being typed starts with '#'. */
-    private void updateSuggestions(String raw) {
-        suggestions.clear();
-        if (tabs.get(lastCategory).key().equals(MISSIONS)) return;
-        int sp = raw.lastIndexOf(' ');
-        String last = raw.substring(sp + 1);
-        if (!last.startsWith("#")) return;
-        String tok = last.substring(1);
-        mods.values().stream()
-                .filter(m -> tok.isEmpty() || m.matches(tok))
-                .sorted(Comparator.comparing((Mod m) -> !m.ns().equals("minecraft"))
-                        .thenComparing(m -> m.name().toLowerCase(Locale.ROOT)))
-                .limit(MAX_SUGGEST)
-                .forEach(suggestions::add);
-        if (suggestions.size() == 1 && suggestions.get(0).ns().equals(tok)) suggestions.clear(); // already complete
-    }
-
-    private void pickSuggestion(Mod mod) {
-        String v = search.getValue();
-        int sp = v.lastIndexOf(' ');
-        search.setValue(v.substring(0, sp + 1) + "#" + mod.ns() + " ");
-        search.moveCursorToEnd(false);
     }
 
     // ------------------------------------------------------------------ drawing
@@ -465,79 +397,13 @@ public class CompassScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderBackground(g, mouseX, mouseY, partialTick);
         hits.clear();
-        followMouse(mouseX, mouseY);
-        drawVolume(g);
+        cover.followMouse(mouseX, mouseY);
+        cover.drawVolume(g);
 
-        boolean still = !ClientConfig.BOOK_MOTION.get();
-        long now = System.currentTimeMillis();
-        float step = still ? Bookmark.RISE : Math.min(100, now - movedAt) * Bookmark.RISE / 120f;
-        long passed = Math.min(100, now - movedAt);
-        movedAt = now;
-        tip = null;
-        int over = menuOpen || !suggestions.isEmpty() ? -1 : bookmarkAt(mouseX, mouseY);
-        if (!marks.containsAll(tabs)) for (Category c : tabs) if (!marks.contains(c)) marks.add(c);
-        placeMarks(mouseX, mouseY, passed);
-        String open = tabs.get(lastCategory).key();
-        for (int n = 0, lift = held == null ? -1 : indexOf(held);
-                n < marks.size();
-                n++) { // the one held is drawn last, over the others
-            int i = lift < 0 ? n : n == marks.size() - 1 ? lift : n < lift ? n : n + 1;
-            Category c = marks.get(i);
-            int tab = tabs.indexOf(c);
-            if (tab < 0 && c != SETTINGS) continue;
-            Component name = tabName(c);
-            boolean chosen = c.key().equals(open),
-                    up =
-                            chosen
-                                    || i == over
-                                    || sliding && c.key().equals(held)
-                                    || name.getString().equals(focused);
-            float at = risen.getOrDefault(c.key(), chosen ? (float) Bookmark.RISE : 0f);
-            at = up ? Math.min(Bookmark.RISE, at + step) : Math.max(0, at - step);
-            risen.put(c.key(), at);
-            int[] r = ribbon(i, at);
-            Bookmark.draw(g, c.key(), c.icon(), edge(c), r[4], r[5], length(i, at), SOON.contains(c.key()));
-            if (i == over && !sliding) tip = List.of(name);
-            Bookmark.Edge side = edge(c);
-            Runnable act = c == SETTINGS
-                    ? () -> {
-                        menuOpen = true;
-                        menuFrom = r.clone();
-                        menuSide = side;
-                    }
-                    : () -> openChapter(tab);
-            hits.add(new Hit(r[0], r[1], r[2], r[3], act, name.getString()));
-        }
-        // The cover comes over the ribbons: they are slipped into the book. Then the paper, in its own tone.
-        g.flush();
-        var mood = page().mood();
-        ResourceLocation drawn = mood == null
-                ? BOOK
-                : own.computeIfAbsent(mood.id(), d -> Optional.of(GuidingWind.id(
-                                        "textures/gui/dimension/" + d.getNamespace() + "/" + d.getPath() + ".png"))
-                                .filter(t -> minecraft
-                                        .getResourceManager()
-                                        .getResource(t)
-                                        .isPresent()))
-                        .orElse(null);
-        ResourceLocation paper = drawn == null ? AWAY : drawn;
-        float[] tint = drawn == null ? tint(mood.color()) : null;
-        RenderSystem.setShaderColor(
-                COVER[0] * (tint == null ? 1 : 0.55f + 0.6f * tint[0]),
-                COVER[1] * (tint == null ? 1 : 0.55f + 0.6f * tint[1]),
-                COVER[2] * (tint == null ? 1 : 0.55f + 0.6f * tint[2]),
-                1f);
-        g.blit(paper, bx, by, 0, 0, BW, BH, 512, 256);
-        RenderSystem.setShaderColor(PAPER[0], PAPER[1], PAPER[2], 1f);
-        g.blit(paper, bx + 12, by + 11, 12, 11, 296, 183, 512, 256);
-        if (tint != null) {
-            RenderSystem.enableBlend();
-            RenderSystem.setShaderColor(tint[0], tint[1], tint[2], 1f);
-            g.blit(SPARKS, bx, by, 0, 0, BW, BH, 512, 256);
-        }
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-
-        for (int i = 0; i < marks.size(); i++) if (!tabs.contains(marks.get(i))) drawSlot(g, i, i == over);
+        int over = ribbons.drawRibbons(g, mouseX, mouseY);
+        cover.drawCover(g);
+        for (int i = 0; i < ribbons.marks.size(); i++)
+            if (!tabs.contains(ribbons.marks.get(i))) ribbons.drawSlot(g, i, i == over);
 
         // ---- Left page: the chapter's name, the player's levels, the search line.
         int lx = bx + 20, lw = 130;
@@ -554,15 +420,15 @@ public class CompassScreen extends Screen {
                         by + SEARCH_Y + 1,
                         INK_SOFT,
                         false); // after the blinking line
-        } else suggestions.clear();
+        } else suggested.suggestions.clear();
 
         page().draw(g, mouseX, mouseY);
-        drawFlip(g);
+        cover.drawFlip(g);
         if (search.visible) {
             search.render(g, mouseX, mouseY, partialTick);
-            drawSuggestions(g, mouseX, mouseY);
+            suggested.drawSuggestions(g, mouseX, mouseY);
         }
-        if (menuOpen) drawMenu(g, mouseX, mouseY);
+        if (menu.menuShown) menu.drawMenu(g, mouseX, mouseY);
         Hit f = focusedHit();
         if (f == null) focused = null;
         else { // what the keyboard is on: two frames, dark and light, seen on any background
@@ -572,8 +438,8 @@ public class CompassScreen extends Screen {
             outline(g, f.x0() - 2, f.y0() - 2, f.x1() + 2, f.y1() + 2, CREAM);
             g.pose().popPose();
         }
-        if (tip != null && suggestions.isEmpty()) g.renderComponentTooltip(font, tip, mouseX, mouseY);
-        drawQuill(g);
+        if (tip != null && suggested.suggestions.isEmpty()) g.renderComponentTooltip(font, tip, mouseX, mouseY);
+        cover.drawQuill(g);
     }
 
     /** The chapter's name after its ribbon, and the player's levels on the right. */
@@ -591,318 +457,11 @@ public class CompassScreen extends Screen {
         g.drawString(font, levels, end - font.width(levels), by + 22, BAND_GREEN, false);
     }
 
-    /** A chapter the book does not have yet: a cut in the binding; it shines when its bookmark is in the bag. */
-    private void drawSlot(GuiGraphics g, int i, boolean over) {
-        CompassFeature f = slots.get(marks.get(i).key());
-        if (f == null) return;
-        int[] s = slotRect(i);
-        boolean ready = carried(f),
-                lit = ready && (!ClientConfig.BOOK_MOTION.get() || System.currentTimeMillis() / 500 % 2 == 0);
-        outline(g, s[0] + 1, s[1] + 2, s[2] - 1, s[3] - 2, over || lit ? 0xFFE0B860 : 0xFF7A643C);
-        g.fill(s[0] + 2, s[1] + 3, s[2] - 2, s[3] - 3, 0xFF0C0503);
-        Component name = tabName(marks.get(i));
-        String label = Component.translatable("screen.guidingwind.slot", name).getString();
-        hits.add(new Hit(
-                s[0],
-                s[1],
-                s[2],
-                s[3],
-                ready
-                        ? () -> {
-                            openNext = marks.get(i).key();
-                            PacketDistributor.sendToServer(new InsertBookmarkPayload(f.id()));
-                        }
-                        : null,
-                label));
-        if (!over && !label.equals(focused)) return;
-        List<Component> lines = new ArrayList<>(List.of(Component.literal(label)));
-        lines.add(
-                Component.translatable("tooltip.guidingwind.feature." + f.id()).withStyle(ChatFormatting.GRAY));
-        if (ready)
-            lines.add(Component.translatable("screen.guidingwind.slot.ready").withStyle(ChatFormatting.GOLD));
-        else {
-            String made = recipes.computeIfAbsent(f, this::recipe);
-            if (!made.isEmpty())
-                lines.add(Component.translatable("screen.guidingwind.slot.craft", made)
-                        .withStyle(ChatFormatting.GRAY));
-            lines.add(Component.translatable("screen.guidingwind.slot.find").withStyle(ChatFormatting.GRAY));
-        }
-        List<Component> wrapped = new ArrayList<>();
-        for (Component c : lines)
-            font.getSplitter()
-                    .splitLines(c, 190, net.minecraft.network.chat.Style.EMPTY)
-                    .forEach(t -> wrapped.add(Component.literal(t.getString()).withStyle(c.getStyle())));
-        tip = wrapped;
-    }
-
-    /** Read once for each while the book is open. */
-    private final Map<CompassFeature, String> recipes = new HashMap<>();
-
-    private boolean carried(CompassFeature f) {
-        var p = minecraft.player;
-        return p != null && p.getInventory().hasAnyMatching(s -> BookmarkItem.chapter(s) == f);
-    }
-
-    /** What its bookmark is made of, read from the loaded recipes: a pack may have changed them. */
-    private String recipe(CompassFeature f) {
-        if (minecraft.level == null) return "";
-        for (var h : minecraft.level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
-            if (BookmarkItem.chapter(h.value().getResultItem(minecraft.level.registryAccess())) != f) continue;
-            Map<String, Integer> count = new LinkedHashMap<>();
-            for (var in : h.value().getIngredients())
-                if (in.getItems().length > 0)
-                    count.merge(in.getItems()[0].getHoverName().getString(), 1, Integer::sum);
-            StringBuilder sb = new StringBuilder();
-            count.forEach((n, c) -> sb.append(sb.isEmpty() ? "" : ", ")
-                    .append(c > 1 ? c + " " : "")
-                    .append(n));
-            return sb.toString();
-        }
-        return "";
-    }
-
-    // ------------------------------------------------------------------ bookmarks held and slid
-
-    /** The bookmark under the button, since when and from where; it can be moved once {@link #sliding}. */
-    private String held;
-
-    private long heldAt;
-    private double heldFrom, heldFromY, heldX;
-    private boolean sliding;
-
     /** The settings ribbon: not a chapter, the menu of the winds and of who shows the way. */
     static final Category SETTINGS = new Category("settings", ItemStack.EMPTY, t -> false);
 
-    /** The ribbons in the player's order, each written "key" (at the top) or "key|L", "key|R", "key|B" (another edge). */
-    private static List<String> savedOrder() {
-        List<String> out = new ArrayList<>();
-        for (String k : ClientConfig.BOOK_TABS.get().split(","))
-            if (!k.isBlank()) out.add(k.trim().split("\\|")[0]);
-        return out;
-    }
-
-    /** The edge of each ribbon: the top, but the settings at the left, unless moved. */
-    private static Map<String, Bookmark.Edge> savedEdges() {
-        Map<String, Bookmark.Edge> out = new HashMap<>();
-        out.put(SETTINGS.key(), Bookmark.Edge.LEFT);
-        for (String k : ClientConfig.BOOK_TABS.get().split(",")) {
-            String[] p = k.trim().split("\\|");
-            if (p.length == 2)
-                out.put(
-                        p[0],
-                        switch (p[1]) {
-                            case "L" -> Bookmark.Edge.LEFT;
-                            case "R" -> Bookmark.Edge.RIGHT;
-                            case "B" -> Bookmark.Edge.BOTTOM;
-                            default -> Bookmark.Edge.TOP;
-                        });
-            else if (p.length == 1 && p[0].equals(SETTINGS.key())) out.put(p[0], Bookmark.Edge.TOP);
-        }
-        return out;
-    }
-
-    private final Map<String, Bookmark.Edge> edges = savedEdges();
-
-    private Bookmark.Edge edge(Category c) {
-        return edges.getOrDefault(c.key(), Bookmark.Edge.TOP);
-    }
-
-    /** The chapters in the player's order; one this order does not know stays after the same neighbour as usual. */
-    private static List<Category> ordered() {
-        List<Category> out = new ArrayList<>();
-        for (String k : savedOrder())
-            for (Category c : CATEGORIES) if (c.key().equals(k) && !out.contains(c)) out.add(c);
-        for (int i = 0; i < CATEGORIES.size(); i++)
-            if (!out.contains(CATEGORIES.get(i)))
-                out.add(i == 0 ? 0 : out.indexOf(CATEGORIES.get(i - 1)) + 1, CATEGORIES.get(i));
-        return out;
-    }
-
-    /** Where each ribbon is: the corner of its tip at rest, gliding to its place (also from one edge to another). */
-    private final Map<String, float[]> where = new HashMap<>();
-
-    private double heldY;
-
-    /** Place along its edge, and how many ribbons share the edge. */
-    private int[] rank(int i) {
-        Bookmark.Edge e = edge(marks.get(i));
-        int k = 0, n = 0;
-        for (int j = 0; j < marks.size(); j++)
-            if (edge(marks.get(j)) == e && !pinned(marks.get(j))) {
-                if (j < i) k++;
-                n++;
-            }
-        if (pinned(marks.get(i))) return new int[] {-1, n + 1}; // the settings, at the top of the left edge
-        return new int[] {k, n + (pinnedOn(e) ? 1 : 0)};
-    }
-
-    /** The settings ribbon keeps the top of the left edge; the others fill it from the bottom. */
-    private boolean pinned(Category c) {
-        return c == SETTINGS && edge(c) == Bookmark.Edge.LEFT;
-    }
-
-    private boolean pinnedOn(Bookmark.Edge e) {
-        return e == Bookmark.Edge.LEFT && edge(SETTINGS) == Bookmark.Edge.LEFT && marks.contains(SETTINGS);
-    }
-
-    private int stepOn(Bookmark.Edge e, int n) {
-        int room = e == Bookmark.Edge.LEFT || e == Bookmark.Edge.RIGHT ? BH - 32 : BW - 36;
-        return Math.min(Bookmark.W + 2, room / Math.max(1, n));
-    }
-
-    /** The corner of the tip at rest of the ribbon with this rank on this edge, from the book's corner. Sides fill upward, the bottom leftward. */
-    private float[] spot(Bookmark.Edge e, int k, int n) {
-        int s = stepOn(e, n);
-        if (k < 0) return new float[] {-Bookmark.REST, 16};
-        return switch (e) {
-            case TOP -> new float[] {16 + k * s, -Bookmark.REST};
-            case BOTTOM -> new float[] {BW - 16 - Bookmark.W - k * s, BH + Bookmark.REST};
-            case LEFT -> new float[] {-Bookmark.REST, BH - 16 - Bookmark.W - k * s};
-            case RIGHT -> new float[] {BW + Bookmark.REST, BH - 16 - Bookmark.W - k * s};
-        };
-    }
-
-    private void placeMarks(double mouseX, double mouseY, long passed) {
-        if (held != null && !sliding && System.currentTimeMillis() - heldAt > 220) sliding = true;
-        if (sliding) { // to the nearest edge, between the ribbons already there
-            int from = indexOf(held);
-            if (from >= 0) {
-                double mx = mouseX - bx, my = mouseY - by;
-                Bookmark.Edge e = Bookmark.Edge.TOP;
-                double best = Math.abs(my);
-                if (Math.abs(my - BH) < best) {
-                    best = Math.abs(my - BH);
-                    e = Bookmark.Edge.BOTTOM;
-                }
-                if (Math.abs(mx) < best) {
-                    best = Math.abs(mx);
-                    e = Bookmark.Edge.LEFT;
-                }
-                if (Math.abs(mx - BW) < best) e = Bookmark.Edge.RIGHT;
-                Category c = marks.remove(from);
-                List<Integer> on = new ArrayList<>();
-                for (int j = 0; j < marks.size(); j++) if (edge(marks.get(j)) == e) on.add(j);
-                int s = stepOn(e, on.size() + 1);
-                double along =
-                        switch (e) {
-                            case TOP -> (mx - heldX - 16) / s;
-                            case BOTTOM -> (BW - 16 - Bookmark.W - (mx - heldX)) / s;
-                            default -> (BH - 16 - Bookmark.W - (my - heldY)) / s;
-                        };
-                int k = Mth.clamp((int) Math.round(along), 0, on.size());
-                int to = on.isEmpty() ? marks.size() : k < on.size() ? on.get(k) : on.getLast() + 1;
-                marks.add(to, c);
-                edges.put(c.key(), e);
-                String open = tabs.get(lastCategory).key();
-                tabs.sort(Comparator.comparingInt(marks::indexOf));
-                for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).key().equals(open)) lastCategory = i;
-                where.put(held, new float[] {(float) (mx - heldX), (float) (my - heldY)}); // in the hand
-            }
-        }
-        float go = ClientConfig.BOOK_MOTION.get() ? 1 - (float) Math.exp(-passed / 60.0) : 1;
-        for (int i = 0; i < marks.size(); i++) {
-            String k = marks.get(i).key();
-            if (sliding && k.equals(held)) continue;
-            int[] r = rank(i);
-            float[] want = spot(edge(marks.get(i)), r[0], r[1]), now = where.get(k);
-            if (now == null) where.put(k, want.clone());
-            else
-                for (int a = 0; a < 2; a++)
-                    now[a] = Math.abs(want[a] - now[a]) < 0.5f ? want[a] : now[a] + (want[a] - now[a]) * go;
-        }
-    }
-
-    /** The screen rectangle of a ribbon (risen by {@code rise}), for drawing and for the mouse: x0, y0, x1, y1, and the corner its drawing starts from. */
-    private int[] ribbon(int i, float rise) {
-        float[] p = where.getOrDefault(marks.get(i).key(), spot(edge(marks.get(i)), rank(i)[0], rank(i)[1]));
-        int x = bx + Math.round(p[0]),
-                y = by + Math.round(p[1]),
-                r = Math.round(rise),
-                s = stepOn(edge(marks.get(i)), rank(i)[1]);
-        return switch (edge(marks.get(i))) {
-            case TOP -> new int[] {x - 1, y - r, x - 1 + s, by, x, y - r};
-            case BOTTOM -> new int[] {x - 1, by + BH, x - 1 + s, y + r, x, y + r};
-            case LEFT -> new int[] {x - r, y - 1, bx, y - 1 + s, x - r, y};
-            case RIGHT -> new int[] {bx + BW, y - 1, x + r, y - 1 + s, x + r, y};
-        };
-    }
-
-    /** How long a ribbon is drawn: from its tip to just under the cover. */
-    private int length(int i, float rise) {
-        float[] p = where.getOrDefault(marks.get(i).key(), new float[2]);
-        return switch (edge(marks.get(i))) {
-            case TOP -> Math.round(-p[1] + rise) + 4;
-            case BOTTOM -> Math.round(p[1] - BH + rise) + 4;
-            case LEFT -> Math.round(-p[0] + rise) + 4;
-            case RIGHT -> Math.round(p[0] - BW + rise) + 4;
-        };
-    }
-
-    private int indexOf(String key) {
-        for (int i = 0; i < marks.size(); i++) if (marks.get(i).key().equals(key)) return i;
-        return -1;
-    }
-
-    /** Let go: it stays there, or, if it did not move, its chapter opens. */
-    private void letGo() {
-        String k = held;
-        boolean moved = sliding;
-        held = null;
-        sliding = false;
-        if (moved) {
-            List<String> order = new ArrayList<>();
-            for (Category c : marks)
-                order.add(c.key()
-                        + switch (edge(c)) {
-                            case LEFT -> "|L";
-                            case RIGHT -> "|R";
-                            case BOTTOM -> "|B";
-                            default -> c == SETTINGS ? "|T" : "";
-                        });
-            for (Category c : ordered())
-                if (marks.stream().noneMatch(m -> m.key().equals(c.key())))
-                    order.add(c.key()); // those that are not shown now
-            ClientConfig.BOOK_TABS.set(String.join(",", order));
-            ClientConfig.SPEC.save();
-            return;
-        }
-        int i = indexOf(k);
-        String name = i < 0 ? "" : tabName(marks.get(i)).getString(),
-                slot = Component.translatable("screen.guidingwind.slot", name).getString();
-        for (Hit h : List.copyOf(hits))
-            if (h.action() != null && (h.label().equals(name) || h.label().equals(slot))) {
-                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F, 0.6F));
-                h.action().run();
-                return;
-            }
-    }
-
-    private int markX(int i) {
-        return ribbon(i, 0)[4];
-    }
-
-    private int bookmarkAt(double mx, double my) {
-        for (int i = marks.size() - 1; i >= 0; i--) {
-            boolean has = tabs.contains(marks.get(i)) || marks.get(i) == SETTINGS;
-            int[] r = has ? ribbon(i, risen.getOrDefault(marks.get(i).key(), 0f)) : slotRect(i);
-            if (mx >= r[0] && mx < r[2] && my >= r[1] && my < r[3]) return i;
-        }
-        return -1;
-    }
-
-    /** The cut in the binding of a chapter not yet in the book. */
-    private int[] slotRect(int i) {
-        int[] r = ribbon(i, 0);
-        return switch (edge(marks.get(i))) {
-            case TOP -> new int[] {r[0], by - 4, r[2], by + 7};
-            case BOTTOM -> new int[] {r[0], by + BH - 7, r[2], by + BH + 4};
-            case LEFT -> new int[] {bx - 4, r[1], bx + 7, r[3]};
-            case RIGHT -> new int[] {bx + BW - 7, r[1], bx + BW + 4, r[3]};
-        };
-    }
-
-    private void openChapter(int i) {
-        if (i != lastCategory) flipStart = System.currentTimeMillis(); // the page turns
+    void openChapter(int i) {
+        if (i != lastCategory) BookCover.flipStart = System.currentTimeMillis(); // the page turns
         lastCategory = i;
         spoken = "";
         page().opened();
@@ -912,7 +471,7 @@ public class CompassScreen extends Screen {
     // ------------------------------------------------------------------ the gear: winds, or who shows the way
 
     /** The bookmarks and the posters back in their usual order; the starred ones stay starred. */
-    private void tidy() {
+    void tidy() {
         ClientConfig.BOOK_TABS.set("");
         ClientConfig.GUIDE_ORDER.set("");
         ClientConfig.SPEC.save();
@@ -920,95 +479,8 @@ public class CompassScreen extends Screen {
         PacketDistributor.sendToServer(new BoardRequestPayload()); // the book opens again, tidy
     }
 
-    private void drawMenu(GuiGraphics g, int mouseX, int mouseY) {
-        String guide = GuideDef.name(ClientConfig.GUIDE.get().trim()).getString();
-        boolean tweaks = GuideAccess.creative() || GuideAccess.tweaks();
-        boolean lw = LivingWindLink.present();
-        String[] all = {
-            Component.translatable("screen.guidingwind.gear.winds").getString(),
-            Component.translatable("screen.guidingwind.guide", guide).getString(),
-            Component.translatable("screen.guidingwind.livingwind.title").getString(),
-            Component.translatable("screen.guidingwind.gear.tidy").getString()
-        };
-        Runnable[] allOpens = {
-            () -> minecraft.setScreen(new MyWindsScreen(this)),
-            () -> minecraft.setScreen(new GuideScreen(this)),
-            () -> minecraft.setScreen(new LivingWindScreen(this)),
-            this::tidy
-        };
-        boolean moved = !ClientConfig.BOOK_TABS.get().isBlank()
-                || !ClientConfig.GUIDE_ORDER.get().isBlank();
-        // Living Wind's settings only when it is installed; what puts things back only when something was moved.
-        int[] shown = IntStream.range(0, 4)
-                .filter(i -> i == 0 || i == 1 && tweaks || i == 2 && lw || i == 3 && moved)
-                .toArray();
-        int count = shown.length, mh = count * 16 + 4;
-        String[] lines = new String[count];
-        Runnable[] opens = new Runnable[count];
-        for (int i = 0; i < count; i++) {
-            lines[i] = all[shown[i]];
-            opens[i] = allOpens[shown[i]];
-        }
-        int w = 60;
-        for (int i = 0; i < count; i++) {
-            lines[i] = fit(lines[i], 120);
-            w = Math.max(w, font.width(lines[i]) + 12);
-        }
-        int x, y;
-        if (menuFrom != null) { // beside the settings ribbon, on the book's side of it
-            int[] r = menuFrom;
-            switch (menuSide) {
-                case LEFT -> {
-                    x = r[2] + 2;
-                    y = r[1];
-                }
-                case RIGHT -> {
-                    x = r[0] - w - 2;
-                    y = r[1];
-                }
-                case TOP -> {
-                    x = r[0];
-                    y = r[3] + 2;
-                }
-                default -> {
-                    x = r[0];
-                    y = r[1] - mh - 2;
-                }
-            }
-        } else {
-            x = menuX - w;
-            y = menuY - 36;
-        }
-        x = Mth.clamp(x, 2, width - w - 2);
-        y = Mth.clamp(y, 2, height - mh - 2);
-        hits.clear(); // only the menu can be clicked while it is open
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 500); // above a 3D preview
-        g.fill(x + 2, y + 2, x + w + 2, y + mh + 2, 0x55000000);
-        g.fill(x, y, x + w, y + mh, INK);
-        g.fill(x + 1, y + 1, x + w - 1, y + mh - 1, 0xFFE2CE9E);
-        for (int i = 0; i < count; i++) {
-            int ly = y + 2 + i * 16;
-            boolean hover = mouseX >= x && mouseX < x + w && mouseY >= ly && mouseY < ly + 16;
-            if (hover) g.fill(x + 1, ly, x + w - 1, ly + 16, 0x33603C1E);
-            g.drawString(font, lines[i], x + 6, ly + 4, hover ? INK_RED : INK, false);
-            Runnable open = opens[i];
-            hits.add(new Hit(
-                    x,
-                    ly,
-                    x + w,
-                    ly + 16,
-                    () -> {
-                        menuOpen = false;
-                        open.run();
-                    },
-                    lines[i]));
-        }
-        g.pose().popPose();
-    }
-
     void tooltip(List<Component> lines) {
-        if (!menuOpen) tip = lines;
+        if (!menu.menuShown) tip = lines;
     }
 
     int left() {
@@ -1016,7 +488,7 @@ public class CompassScreen extends Screen {
     }
 
     boolean menuOpen() {
-        return menuOpen;
+        return menu.menuShown;
     }
 
     // ------------------------------------------------------------------ keyboard and narrator
@@ -1029,7 +501,7 @@ public class CompassScreen extends Screen {
     /** The next thing the keyboard can reach: the search line, then every button of the page, bookmarks first. */
     private void moveFocus(int way) {
         List<String> stops = new ArrayList<>();
-        if (!menuOpen && search.visible) stops.add(null);
+        if (!menu.menuShown && search.visible) stops.add(null);
         for (Hit h : hits) if (h.label() != null && !stops.contains(h.label())) stops.add(h.label());
         if (stops.isEmpty()) return;
         int at = stops.indexOf(focused);
@@ -1066,44 +538,6 @@ public class CompassScreen extends Screen {
         else out.add(NarratedElementType.TITLE, text);
     }
 
-    /**
-     * The book's cursor: a quill (the game's feather, warmed to the paper's ink tones, with an ink nib). Its nib sits
-     * exactly on the mouse, read in fractional GUI pixels so it never drifts by a pixel; the system cursor is hidden
-     * while the book is open.
-     */
-    private void drawQuill(GuiGraphics g) {
-        var window = minecraft.getWindow();
-        double mx = minecraft.mouseHandler.xpos() * width / window.getScreenWidth(),
-                my = minecraft.mouseHandler.ypos() * height / window.getScreenHeight();
-        var pose = g.pose();
-        pose.pushPose();
-        pose.translate(mx - 1, my - 15, 900); // the nib pixel (1, 14) of the 16 x 16 feather lands on the mouse
-        RenderSystem.setShaderColor(0.86f, 0.76f, 0.62f, 1f);
-        g.blit(ResourceLocation.withDefaultNamespace("textures/item/feather.png"), 0, 0, 0, 0, 16, 16, 16, 16);
-        RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
-        g.fill(1, 14, 2, 15, 0xFF24160C); // ink on the nib
-        g.fill(2, 13, 3, 14, 0xFF4A3220);
-        pose.popPose();
-    }
-
-    /** When a bookmark is clicked, the right page turns: a parchment leaf sweeps from the edge to the spine. */
-    private static long flipStart;
-
-    private static final float FLIP_MS = 260;
-
-    private void drawFlip(GuiGraphics g) {
-        if (!ClientConfig.BOOK_MOTION.get()) return;
-        float t = (System.currentTimeMillis() - flipStart) / FLIP_MS;
-        if (t >= 1 || t < 0) return;
-        int x0 = bx + BW / 2 + 2, x1 = bx + BW - 12, top = by + 12, bottom = by + BH - 12;
-        float ease = 1 - (1 - t) * (1 - t);
-        int edge = (int) (x1 - (x1 - x0) * ease);
-        int a = (int) (230 * (1 - t * 0.6f));
-        g.fill(edge, top, x1, bottom, (a << 24) | tone(0xE6D5AE, PAPER)); // the leaf
-        g.fill(edge - 2, top, edge, bottom, (Math.min(255, a) << 24) | 0x7A5A3A); // its edge
-        g.fill(edge - 6, top, edge - 2, bottom, ((a / 3) << 24)); // its shadow on the next page
-    }
-
     @Override
     public void removed() {
         super.removed();
@@ -1125,58 +559,7 @@ public class CompassScreen extends Screen {
         };
     }
 
-    private void drawSuggestions(GuiGraphics g, int mouseX, int mouseY) {
-        if (suggestions.isEmpty()) return;
-        int x = bx + 30, y = by + SEARCH_Y + 12, w = 116, h = suggestions.size() * SUGGEST_H + 4;
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 300); // above the item icons of the table of contents
-        g.fill(x - 1, y - 1, x + w + 1, y + h + 1, INK_SOFT);
-        g.fill(x, y, x + w, y + h, 0xFFE2CE9E);
-        for (int i = 0; i < suggestions.size(); i++) {
-            Mod m = suggestions.get(i);
-            int sy = y + 2 + i * SUGGEST_H;
-            boolean hover = mouseX >= x && mouseX < x + w && mouseY >= sy && mouseY < sy + SUGGEST_H;
-            if (hover) g.fill(x, sy, x + w, sy + SUGGEST_H, 0x33603C1E);
-            String line = "#" + m.ns() + (m.name().equalsIgnoreCase(m.ns()) ? "" : "  " + m.name());
-            g.drawString(font, fit(line, w - 4), x + 2, sy + 1, i == 0 ? INK : INK_SOFT, false);
-        }
-        g.pose().popPose();
-    }
-
-    // ------------------------------------------------------------------ the book as an object
-
-    /** The book drifts a few pixels toward the mouse, smoothly: it feels held in the hands. Everything (drawing and clicks) follows. */
-    private void followMouse(int mouseX, int mouseY) {
-        double txp = Mth.clamp((mouseX - width / 2.0) * 0.012, -4, 4),
-                typ = Mth.clamp((mouseY - height / 2.0) * 0.012, -3, 3);
-        if (!ClientConfig.BOOK_MOTION.get()) txp = typ = 0;
-        if (width < BW + 14) txp = 0; // a small window: the book has no room to move
-        if (height < BH + 50) typ = 0;
-        tiltX += (txp - tiltX) * 0.12;
-        tiltY += (typ - tiltY) * 0.12;
-        int nx = baseX + (int) Math.round(tiltX), ny = baseY + (int) Math.round(tiltY);
-        if (nx == bx && ny == by) return;
-        bx = nx;
-        by = ny;
-        pages.values().forEach(p -> p.place(bx, by));
-        if (search != null) search.setPosition(bx + 32, by + SEARCH_Y + 1);
-    }
-
-    /** Thickness of the book: a soft shadow on the table, the leather back, and the stacked page edges. */
-    private void drawVolume(GuiGraphics g) {
-        int sx = (int) Math.round(-tiltX * 1.5), sy = (int) Math.round(-tiltY * 1.5) + 6; // shadow away from the light
-        g.fill(bx + 6 + sx, by + 8 + sy, bx + BW - 2 + sx, by + BH + 4 + sy, 0x55000000);
-        g.fill(bx - 3, by + 4, bx + BW + 3, by + BH + 6, tone(0xFF3A2010, COVER)); // leather back cover
-        g.fill(bx - 3, by + BH + 5, bx + BW + 3, by + BH + 6, tone(0xFF24130A, COVER));
-        for (int i = 0; i < 4; i++) { // page edges: thin alternating lines under the open pages
-            int c = tone((i & 1) == 0 ? 0xFFE6D5AE : 0xFFC8B285, PAPER);
-            g.fill(bx + 4, by + BH - 1 + i, bx + BW / 2 - 2, by + BH + i, c);
-            g.fill(bx + BW / 2 + 2, by + BH - 1 + i, bx + BW - 4, by + BH + i, c);
-        }
-        g.fill(bx + BW / 2 - 2, by + BH - 1, bx + BW / 2 + 2, by + BH + 4, tone(0xFF2A170C, COVER)); // spine
-    }
-
-    private Component tabName(Category c) {
+    Component tabName(Category c) {
         Component name = Component.translatable("screen.guidingwind.tab." + c.key());
         if (c.key().equals(MISSIONS) && !missions.isEmpty()) name = name.copy().append(" (" + missions.size() + ")");
         if (c.key().equals(BESTIARY) && !beasts.isEmpty()) name = name.copy().append(" (" + beasts.size() + ")");
@@ -1193,14 +576,14 @@ public class CompassScreen extends Screen {
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
         if (page().writing()) return page().key(key);
-        if (key == GLFW.GLFW_KEY_TAB && !suggestions.isEmpty() && search.isFocused()) {
-            pickSuggestion(suggestions.get(0));
+        if (key == GLFW.GLFW_KEY_TAB && !suggested.suggestions.isEmpty() && search.isFocused()) {
+            suggested.pickSuggestion(suggested.suggestions.get(0));
             return true;
         }
         boolean shift = (mods & GLFW.GLFW_MOD_SHIFT) != 0,
                 enter = key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER;
-        if (key == GLFW.GLFW_KEY_ESCAPE && menuOpen) {
-            menuOpen = false;
+        if (key == GLFW.GLFW_KEY_ESCAPE && menu.menuShown) {
+            menu.menuShown = false;
             focused = Component.translatable("screen.guidingwind.gear").getString();
             return true;
         }
@@ -1212,19 +595,19 @@ public class CompassScreen extends Screen {
         if (h != null) {
             if (enter || key == GLFW.GLFW_KEY_SPACE) {
                 if (h.action() != null) h.action().run();
-                if (menuOpen)
+                if (menu.menuShown)
                     focused = Component.translatable("screen.guidingwind.gear.winds")
                             .getString();
                 return true;
             }
             if (key == GLFW.GLFW_KEY_LEFT
                     || key == GLFW.GLFW_KEY_RIGHT
-                    || menuOpen && (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN)) {
+                    || menu.menuShown && (key == GLFW.GLFW_KEY_UP || key == GLFW.GLFW_KEY_DOWN)) {
                 moveFocus(key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_UP ? -1 : 1);
                 return true;
             }
         }
-        if (!menuOpen && page().key(key)) return true;
+        if (!menu.menuShown && page().key(key)) return true;
         return super.keyPressed(key, scan, mods);
     }
 
@@ -1236,18 +619,18 @@ public class CompassScreen extends Screen {
             return true;
         }
         if (c == ' ' && focused != null) return true; // it pressed the button
-        if (focused != null && search.visible && !menuOpen) focus(null);
+        if (focused != null && search.visible && !menu.menuShown) focus(null);
         return super.charTyped(c, mods);
     }
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (!suggestions.isEmpty()) {
+        if (!suggested.suggestions.isEmpty()) {
             int x = bx + 30, y = by + SEARCH_Y + 12, w = 116;
-            for (int i = 0; i < suggestions.size(); i++) {
-                int sy = y + 2 + i * SUGGEST_H;
-                if (mx >= x && mx < x + w && my >= sy && my < sy + SUGGEST_H) {
-                    pickSuggestion(suggestions.get(i));
+            for (int i = 0; i < suggested.suggestions.size(); i++) {
+                int sy = y + 2 + i * Suggestions.SUGGEST_H;
+                if (mx >= x && mx < x + w && my >= sy && my < sy + Suggestions.SUGGEST_H) {
+                    suggested.pickSuggestion(suggested.suggestions.get(i));
                     setFocused(search);
                     return true;
                 }
@@ -1255,15 +638,15 @@ public class CompassScreen extends Screen {
         }
         focused = null;
         if (search.visible) search.setFocused(true);
-        int mark = button != 0 || menuOpen || !suggestions.isEmpty() ? -1 : bookmarkAt(mx, my);
+        int mark = button != 0 || menu.menuShown || !suggested.suggestions.isEmpty() ? -1 : ribbons.bookmarkAt(mx, my);
         if (mark >= 0) { // opened when it is let go, unless it was slid
-            held = marks.get(mark).key();
-            heldAt = System.currentTimeMillis();
-            heldFrom = mx;
-            heldFromY = my;
-            int[] r = ribbon(mark, 0);
-            heldX = mx - (r[4] - bx) - bx;
-            heldY = my - (r[5] - by) - by;
+            ribbons.held = ribbons.marks.get(mark).key();
+            ribbons.heldAt = System.currentTimeMillis();
+            ribbons.heldFrom = mx;
+            ribbons.heldFromY = my;
+            int[] r = ribbons.ribbon(mark, 0);
+            ribbons.heldX = mx - (r[4] - bx) - bx;
+            ribbons.heldY = my - (r[5] - by) - by;
             return true;
         }
         if (button == 0)
@@ -1273,8 +656,8 @@ public class CompassScreen extends Screen {
                     h.action().run();
                     return true;
                 }
-        if (menuOpen) { // a click elsewhere closes the menu
-            menuOpen = false;
+        if (menu.menuShown) { // a click elsewhere closes the menu
+            menu.menuShown = false;
             return true;
         }
         if (page().clicked(mx, my, button)) return true;
@@ -1283,8 +666,8 @@ public class CompassScreen extends Screen {
 
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
-        if (held != null) {
-            if (Math.abs(mx - heldFrom) > 5 || Math.abs(my - heldFromY) > 5) sliding = true;
+        if (ribbons.held != null) {
+            if (Math.abs(mx - ribbons.heldFrom) > 5 || Math.abs(my - ribbons.heldFromY) > 5) ribbons.sliding = true;
             return true;
         }
         if (page().dragged(mx, my, dx, dy)) return true;
@@ -1293,7 +676,7 @@ public class CompassScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
-        if (held != null) letGo();
+        if (ribbons.held != null) ribbons.letGo();
         page().released();
         return super.mouseReleased(mx, my, button);
     }
