@@ -177,13 +177,17 @@ public final class PerfBench {
             scene(ctx, "nothing");
             journey(ctx, new BlockPos(3000, -60, 0));
             scene(ctx, "wind");
-            ctx.onClient(() -> ClientConfig.GUIDE.set("minecraft:fox"));
+            ctx.onClient(() -> {
+                ClientConfig.GUIDE.set("minecraft:fox");
+                ClientConfig.SPEC.save();
+            });
             ctx.await("the fox leads", MobGuide::leads);
             ctx.onClient(() -> mc.options.keyUp.setDown(true));
             scene(ctx, "fox_walking");
             ctx.onClient(() -> {
                 mc.options.keyUp.setDown(false);
                 ClientConfig.GUIDE.set("");
+                ClientConfig.SPEC.save();
             });
             cave(ctx);
             scene(ctx, "cave");

@@ -342,6 +342,7 @@ public final class RobustnessClientTests {
                 throw new AssertionError(e);
             }
             ClientConfig.GUIDE.set("minecraft:fox");
+            ClientConfig.SPEC.save();
         });
         try {
             journey(ctx);
@@ -353,7 +354,10 @@ public final class RobustnessClientTests {
             ctx.waitTicks(100);
             check(mc.level != null && mc.player != null, "the game stopped");
         } finally {
-            ctx.onClient(() -> ClientConfig.GUIDE.set(""));
+            ctx.onClient(() -> {
+                ClientConfig.GUIDE.set("");
+                ClientConfig.SPEC.save();
+            });
             ctx.onServerDo(GuidingWindApi::stop);
         }
     }

@@ -106,6 +106,7 @@ public final class BookClientTests {
         ctx.onClient(() -> {
             ClientConfig.BOOK_TABS.set("guides,biomes,structures");
             ClientConfig.GUIDE_ORDER.set("x");
+            ClientConfig.SPEC.save();
         });
         CompassScreen s = book(ctx);
         ctx.onClient(() -> call(s, "tidy"));

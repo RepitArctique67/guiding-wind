@@ -74,17 +74,22 @@ public final class WindClientTests {
             ctx.onClient(() -> {
                 ClientConfig.GUIDE.set("minecraft:fox");
                 ClientConfig.GUIDE_WIND.set(false);
+                ClientConfig.SPEC.save();
             });
             ctx.await("the fox leads", MobGuide::leads);
             check(windy(ctx) == null, "Windy still blows to the goal with a creature alone");
             ctx.waitTicks(80);
             ctx.screenshot("fox_alone");
-            ctx.onClient(() -> ClientConfig.GUIDE_WIND.set(true));
+            ctx.onClient(() -> {
+                ClientConfig.GUIDE_WIND.set(true);
+                ClientConfig.SPEC.save();
+            });
             check(windy(ctx) != null, "Windy ignores 'Wind too'");
         } finally {
             ctx.onClient(() -> {
                 ClientConfig.GUIDE.set("");
                 ClientConfig.GUIDE_WIND.set(false);
+                ClientConfig.SPEC.save();
             });
             ctx.onServerDo(GuidingWindApi::stop);
         }

@@ -139,6 +139,7 @@ public final class QuestClientTests {
                 ClientConfig.QUEST_LOOKS.set(false);
                 ClientConfig.QUEST_JOURNEYS.set(Journey.Mode.ASK);
                 ClientConfig.QUEST_TAKEOVER.set(false);
+                ClientConfig.SPEC.save();
             });
             ctx.await("the server knows", 10, () -> new Quests.Choice(Journey.Mode.ASK, false)
                     .equals(((Map<UUID, Quests.Choice>) field(Quests.class, "CHOICES"))
@@ -159,6 +160,7 @@ public final class QuestClientTests {
                 ClientConfig.QUEST_LOOKS.set(true);
                 ClientConfig.QUEST_JOURNEYS.set(Journey.Mode.AUTO);
                 ClientConfig.QUEST_TAKEOVER.set(true);
+                ClientConfig.SPEC.save();
             });
         }
     }

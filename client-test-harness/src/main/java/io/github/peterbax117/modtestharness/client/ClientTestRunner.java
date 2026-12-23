@@ -167,6 +167,13 @@ public final class ClientTestRunner
                 mc.stop();
             });
         } catch(Throwable t) {
+            ModTestHarness.LOGGER.error("The game did not close by itself after the tests", t);
+            t.printStackTrace();
+            Thread.getAllStackTraces().forEach((thread, stack) -> { // who holds it
+                System.err.println("STUCK \"" + thread.getName() + "\" " + thread.getState());
+                for(var line : stack) System.err.println("    at " + line);
+            });
+            System.err.flush();
             Runtime.getRuntime().halt(1);
         }
     }
