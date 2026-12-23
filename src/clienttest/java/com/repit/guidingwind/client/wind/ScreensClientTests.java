@@ -111,8 +111,10 @@ public final class ScreensClientTests {
                 GuideAccess.set(List.of(), List.of("minecraft:fox"), List.of(), true);
             }
         });
-        Files.writeString(
-                Path.of(System.getProperty("modtestharness.clienttest.report")).resolveSibling("screens.txt"), out);
+        Path file =
+                Path.of(System.getProperty("modtestharness.clienttest.report")).resolveSibling("screens.txt");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, out);
     }
 
     private static Screen open(Case c, Map<ModConfigSpec.ConfigValue<?>, Object> kept, Map<String, String> places) {
