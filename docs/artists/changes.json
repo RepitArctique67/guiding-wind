@@ -7,7 +7,8 @@
    "The code of the settings screens is split into short functions, one per group of buttons. Nothing looks different.",
    "The book pages and the choice of a wind are cut into shorter functions. Nothing looks different.",
    "The 3D previews (structures, winds, mixes, creature guides) are cut into short functions. Nothing looks different.",
-   "The code that starts the mod on the player's side (keys, particles, item colours) is cut into short functions. Nothing looks different."
+   "The code that starts the mod on the player's side (keys, particles, item colours) is cut into short functions. Nothing looks different.",
+   "The bubbles under water glow and are less see-through, so they can be followed, with or without shaders. The page that adjusts a wind has a height setting, in Advanced."
   ],
   "drawings": {},
   "files": {

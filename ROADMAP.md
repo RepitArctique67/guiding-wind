@@ -17,13 +17,13 @@ Please do not send large changes to these files until their line is ticked: they
 ## Next release
 
 - The book draws about eight times faster
+- The bubbles under water can be seen, with or without shaders
+- Wind packs can raise the wind above the ground (`look.height`)
 - Packs and add-ons are allowed by the license, and explained in the wiki
 
 ## Help wanted
 
-- Wind packs: `look.height` is read from the file but changes nothing. Make it work, or remove it.
 - Translations. The mod is in English and French (`src/main/resources/assets/guidingwind/lang`).
-- Bubbles of the wind cannot be seen under water with Iris and Complementary. Find out why, and whether it also happens without shaders.
 - Playing the list below and reporting what goes wrong.
 
 ## To try in the game

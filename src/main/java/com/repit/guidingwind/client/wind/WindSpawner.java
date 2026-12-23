@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleRenderType;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.world.phys.Vec3;
 
@@ -14,10 +15,30 @@ public final class WindSpawner {
     public static boolean spawn(
             ClientLevel level, String style, double x, double y, double z, double vx, double vy, double vz) {
         style = WindSkin.draw(style); // the plain wind wears Windy's sprites when that mod is there
+        return place(level, style, x, raised(level, style, x, y, z), z, vx, vy, vz);
+    }
+
+    /** Whether this wind is in the air: the others stay on the ground, or on the path of a cave. */
+    static boolean flies(String style) {
+        return switch (style) {
+            case "tumbleweed", "ally", "footprint", "dust_ball", "mist", "firefly", "bubble" -> false;
+            default -> true;
+        };
+    }
+
+    /** Its height with the wind's {@code look.height}: only under the open sky, and never inside a block. */
+    private static double raised(ClientLevel level, String style, double x, double y, double z) {
+        double height = flies(style) ? WindPacks.of(style).height() : 0;
+        if (height == 0 || !level.canSeeSky(BlockPos.containing(x, y, z))) return y;
+        return level.getBlockState(BlockPos.containing(x, y + height, z)).isAir() ? y + height : y;
+    }
+
+    private static boolean place(
+            ClientLevel level, String style, double x, double y, double z, double vx, double vy, double vz) {
         switch (WindPacks.custom(style) ? "custom" : style) {
             case "tumbleweed", "ally" -> {
                 // nothing to draw here: the plain wind
-                if (!WindObjects.drawable(style)) return spawn(level, "own", x, y, z, vx, vy, vz);
+                if (!WindObjects.drawable(style)) return place(level, "own", x, y, z, vx, vy, vz);
                 if (level.random.nextInt(12) != 0) return true; // a few at a time: they are big
                 double h = Math.sqrt(vx * vx + vz * vz);
                 if (h < 1e-6) return false;
@@ -38,7 +59,7 @@ public final class WindSpawner {
                             vy,
                             vz); // one picked at random among those that work here
                 // none left (their mod is gone): the plain wind
-                if (particle == null) return spawn(level, "own", x, y, z, vx, vy, vz);
+                if (particle == null) return place(level, "own", x, y, z, vx, vy, vz);
                 // One that draws nothing only spawns others where it stands: nothing to carry.
                 Minecraft.getInstance()
                         .particleEngine

@@ -74,6 +74,7 @@ profile=/path/to/the/game/folder
 - `clientTest` if you touched the book, the wind or a guide, then look at the pictures
 - For a settings screen, compare `build/clienttest/screens.txt` before and after: every button, and what a click on it changes
 - For a page of the book or the choice of a wind, compare `build/clienttest/drawings.txt` (`-Ponly=DrawingClientTests`): everything drawn, what changes under the mouse, and what each click does. Pictures in 3D are not in it: look at the screenshots
+- For something a wind pack can set, measure what it does to a particle, as `HeightClientTests` does
 - `clientTest -Pbench` before and after, if you touched what runs every tick or frame
 - A test for each bug fixed
 

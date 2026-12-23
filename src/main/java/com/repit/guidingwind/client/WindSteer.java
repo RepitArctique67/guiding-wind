@@ -18,7 +18,8 @@ public final class WindSteer {
     /** Current velocity, blocks per tick. */
     public double xd, yd, zd;
 
-    private final double dirX, dirZ, speed, clearance;
+    private final double dirX, dirZ, speed;
+    private double clearance;
     private final boolean wet;
     /** Stays on the ground: goes around obstacles, never over them. */
     private final boolean grounded;
@@ -52,6 +53,12 @@ public final class WindSteer {
         dirX = h > 1.0E-6 ? vx / h : 1;
         dirZ = h > 1.0E-6 ? vz / h : 0;
         wet = level.getFluidState(PROBE.set(x, y, z)).is(FluidTags.WATER);
+    }
+
+    /** Outdoors, blows this many blocks higher above the ground. */
+    public WindSteer raise(double blocks) {
+        clearance += blocks;
+        return this;
     }
 
     /** How long the wind carries something, in ticks: 5.5 to 7.5 s in the breeze, 2.5 to 3 s in a gust. */

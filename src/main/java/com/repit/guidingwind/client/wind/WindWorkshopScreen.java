@@ -246,8 +246,14 @@ public class WindWorkshopScreen extends Screen {
 
     /** Under the 3D window, if there is room: for those who make wind packs. */
     private void advancedTools() {
-        int x = 272, y = 190, w = Math.min(150, width - x - 6);
+        int x = 272, y = 174, w = Math.min(150, width - x - 6);
         if (w < 60) return;
+        if (WindSpawner.flies(style()))
+            slider(x, y, w, "height", 0, WindDef.MAX_HEIGHT, () -> d.height(), v -> {
+                d = d.withHeight(Math.round(v));
+                WindPacks.tweak(d);
+            });
+        y += ROW;
         addRenderableWidget(Leather.button(
                 x,
                 y,
@@ -309,7 +315,7 @@ public class WindWorkshopScreen extends Screen {
                         double v = min + value * (max - min);
                         setMessage(Component.translatable(
                                 "screen.guidingwind.workshop." + key,
-                                max > 20 || key.equals("light")
+                                max > 20 || key.equals("light") || key.equals("height")
                                         ? String.valueOf((int) Math.round(v))
                                         : String.format("%.2f", v)));
                     }
