@@ -3,62 +3,179 @@ title: Configuration and commands
 hide_meta: true
 ---
 
-Everything can be changed in game: **Mods > Guiding Wind > Config**. You can also edit the files directly.
+Everything can be changed in game: **Mods > Guiding Wind > Config**. Hover a setting to read what it does. The name shown in game comes first in the tables below. You can also edit the files directly.
 
 | File | Contents |
 |---|---|
-| `config/guidingwind-common.toml` | Turns each feature on or off: Nether guidance, Bestiary, caves, missions, gusts, soul lantern, divination, astronomy, the Atlas and Aeronautics integrations, and whether upgrades are required |
-| `serverconfig/guidingwind-server.toml` (per world) | Search radius and blacklist, XP prices and automatic pricing, preview locking and reveal cost, guides and capture, soul lantern |
-| `config/guidingwind-client.toml` | Look and density of the wind, sounds |
+| `config/guidingwind-client.toml` | Your settings: how the wind, the guide and the book look, and what quests may do. Each player has their own |
+| `config/guidingwind-common.toml` | Features: turns each part of the mod on or off, and saves the previews |
+| `serverconfig/guidingwind-server.toml` (per world) | World rules: search, prices, guides and capture, soul lantern, previews |
 
 The defaults are made for normal survival play.
 
-## Useful server settings
+## Your settings
+
+In `config/guidingwind-client.toml`.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `search.structureMaxRadius` | 10000 | How far structures are searched, in blocks |
-| `search.blacklist` | empty | Structures or biomes hidden from the compass, for example `minecraft:stronghold` or `somemod:*` |
-| `guide.gustXpCost` | 16 | XP points per gust (0 = free) |
-| `economy.costMultiplier` | 1.0 | Multiplies every structure price |
-| `economy.costOverrides` | empty | Fixed prices, for example `minecraft:end_city=40` |
-| `search.dimensionBlacklist` | empty | Dimensions hidden from the Dimensions page |
-| `guides.freeGuides` | empty | Creatures anyone may choose in survival, besides their own guides |
-| `guides.lockedGuides` | empty | Resource-pack guides players must earn first |
-| `guides.capture` | true | The Wind Lasso can capture creatures |
-| `guides.captureHealth` | 0.10 | Part of its health a creature must be down to |
-| `guides.captureBlacklist` | empty | Creatures never captured (bosses never are) |
-| `guides.guideTweaksInSurvival` | true | *Who shows the way* opens in survival |
-| `previews.lockPreviews` | true | Locks previews of structures not visited yet |
-| `previews.revealEmeralds` | 10 | Emeralds to reveal a locked preview |
+| `ambientWind` | true | *Steady wind.* A gentle wind keeps blowing toward your target. Off: only gusts show the way. |
+| `density` | 1.0 | *Amount of wind.* How much wind you see, for every kind of wind. 1 is normal, 2 is twice as much. |
+| `opacity` | 0.8 | *Wind visibility.* How clearly wind streaks show. 1: fully visible. Lower: more transparent. |
+| `maxStreaks` | 60 | *Most streaks at once.* The most wind streaks on screen at the same time. Lower it if the game slows down. |
+| `gustSound` | true | *Gust sound.* Play a sound when you call a gust. |
+| `fireflyLight` | true | *Fireflies give light.* Fireflies light the cave around them, for you only. |
+| `bookTabs` | empty | *Order of the bookmarks.* The order of the book's bookmarks. Hold one and slide it in the book to change it. Empty: the usual order. |
+| `bookMotion` | true | *Book animations.* Bookmarks slide, pages turn and previews spin. Off: everything stays still. |
+| `steerWindyWind` | true | *Turn Windy's wind.* With the Windy mod: its wind blows toward your target. Has no effect with Living Wind, which already does it. |
+| `useWindySprites` | true | *Windy's look.* With the Windy mod: the guiding wind is drawn like Windy's. |
 
-In `config/guidingwind-common.toml`, the previews are kept on disk so each one is built only once, for all your worlds:
+### Your guide
+
+Easier to change in the book, where you see the result at once.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `previews.diskCache` | true | Keep the previews on disk (folder `guidingwind/previews`), shared by all worlds and rebuilt when a mod changes |
-| `previews.diskCacheMaxKB` | 2048 | Largest size of that cache, in KB (a preview takes about 4 KB) |
+| `guidePlaces` | empty | *Guide for each place.* A creature that guides you only in some places. Easier to choose in the book, under My winds. Example: `outdoor=minecraft:fox,water=minecraft:dolphin`. Places: outdoor, cave, water, hot. |
+| `guideOrder` | empty | *Order of the posters.* The order of the posters in the Guides chapter. Drag them in the book to change it. Empty: the usual order. |
+| `guideFavourites` | empty | *Starred posters.* The guides and winds you starred in the Guides chapter. They come first. |
+| `guide` | empty | *Your guide.* Who shows you the way. Empty: the wind. Or a creature, such as `minecraft:fox`. Easier to choose in the book, in the Guides chapter. |
+| `guideNearest` | 4.0 | *Guide: closest distance.* In blocks. If you get closer than this, the guide speeds up. |
+| `guideFarthest` | 12.0 | *Guide: farthest distance.* In blocks. The guide never gets farther ahead than this: it waits for you. |
+| `guideFaster` | 1.1 | *Guide: speed.* Compared with yours. 1: the same speed. 1.5: half as fast again. |
+| `guideLiveliness` | 1.0 | *Guide: liveliness.* How much the guide wanders and changes pace. 0: a perfectly steady walk. |
+| `guideMoves` | empty | *Guide: ways to move.* What the guide can do besides walking: swim, water_walk, lava_walk, glide. Separate them with commas. Empty: what suits the creature. |
+| `guideSize` | 1.0 | *Guide: size.* 1: its normal size. Very large creatures are brought down to two blocks. |
+| `guideHolds` | empty | *Guide: item held.* The item the guide carries, such as `minecraft:lantern`. Only for creatures that can hold one. Empty: nothing. |
+| `guideLight` | -1 | *Guide: light.* 0: none. 1 to 15: always lit, this bright. -1: only if it holds something that shines. You alone see it. |
+| `guideGhost` | false | *Guide: ghost.* The guide is see-through. |
+| `guideAcross` | false | *Guide: cross obstacles.* When the path is blocked, the guide vanishes and waits on the other side. Off: it stops at the edge. |
+| `guideWind` | false | *Guide: wind too.* With a creature as guide, the wind shows the way as well. Off: the creature is alone. |
 
-## Client settings
-
-In `config/guidingwind-client.toml`, each player can change these for themselves.
+### Quests
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `density` | 1.0 | More or fewer wind streaks (0.1 to 3) |
-| `opacity` | 0.8 | How visible a wind streak is at most |
-| `maxStreaks` | 60 | Cap on wind streaks shown at once (performance) |
-| `ambientWind` | true | The gentle wind that keeps drifting toward the target. Off: only gusts show the way |
-| `gustSound` | true | Sound of the gust |
-| `fireflyLight` | true | Fireflies light up the cave around them |
-| `useWindySprites` | true | With the Windy mod, the wind is drawn in Windy's style |
-| `bookTabs` | empty | Order and edge of the bookmarks, as you moved them |
-| `guidePlaces` | empty | The guide chosen for each kind of place |
-| `guideFavourites`, `guideOrder` | empty | Starred posters and their order on the Guides boards |
+| `quests.journeys` | AUTO | *Start of quest journeys.* Automatic: the journey starts by itself. Ask: a message in the chat offers it. Manual: you start it from the Missions chapter. |
+| `quests.takeover` | true | *Quests may interrupt.* A quest made for it may replace your journey with its own. Yours resumes afterwards. |
+| `quests.looks` | true | *Quests may change the guide.* A quest may choose the guide and the wind for its journey. Off: always yours. |
+
+### Living Wind
+
+Only used with the Living Wind mod. *My winds* has a screen for them.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `livingWind.steer` | true | *Living Wind guides you.* During a journey, Living Wind's wind blows toward your target, for you alone. |
+| `livingWind.preset` | NORMAL | *Wind strength.* Gentle, Normal or Storm set the strength for you. Custom uses the three "Custom" values below. |
+| `livingWind.far` | 0.25 | *Custom: at the start.* Wind strength when the journey begins. Only used when Wind strength is on Custom. |
+| `livingWind.near` | 1.4 | *Custom: near the target.* Wind strength close to the target. Only used when Wind strength is on Custom. Living Wind has its own maximum, which it never exceeds. |
+| `livingWind.gustsNear` | 0.6 | *Custom: gusts.* Strength of the gusts close to the target. Only used when Wind strength is on Custom. |
+| `livingWind.strongestWithin` | 64 | *Full strength distance.* In blocks. Closer to the target than this, the wind is at full strength. |
+| `livingWind.windyNear` | true | *Windy spell near the target.* Louder wind and more leaves when you get close. |
+| `livingWind.push` | 0.3 | *Wind pushes you.* How hard the wind pushes you toward the target. 0: not at all. |
+| `livingWind.returnSeconds` | 5.0 | *Calming time.* In seconds. How long the wind takes to go back to normal after a journey. |
+| `livingWind.ourTrails` | LIGHT | *Guiding Wind streaks.* How many Guiding Wind streaks to show next to Living Wind's own wind. |
+
+## Features
+
+In `config/guidingwind-common.toml`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `features.netherGuide` | true | *Dimensions.* The Dimensions chapter, and guidance in the Nether. |
+| `features.animalHunter` | true | *Bestiary.* The Bestiary chapter: track the creatures scanned with the Field Guide mod. |
+| `features.groups` | true | *Groups.* The Groups chapter: the nearest place of a whole family, such as any village. |
+| `features.caveGuide` | true | *Caves.* The Caves chapter, and guidance underground and under water. |
+| `features.missions` | true | *Missions.* The Missions chapter: bounties and quests from Bountiful, QuestLog and FTB Quests. |
+| `features.gusts` | true | *Gusts.* Call a gust of wind by attacking with the compass, or with its key. |
+| `features.soulLantern` | true | *Soul Lantern Post.* A lantern that shows who passed by, and slowly drains the life of players near it. |
+| `features.divination` | true | *Divination.* The ritual knife, the soul flask and the chapter that senses other players. |
+| `features.astronomy` | true | *Astronomy.* A constellation shines toward your target at night, and gives echo fragments. |
+| `features.atlas` | true | *Atlas.* With a map mod (Antique Atlas 4, Surveyor): your map's places in the book, and the places you find on your map. |
+| `features.aeronautics` | true | *Aircraft.* With Create Aeronautics: the book remembers your aircraft and leads you back to them. |
+| `features.requireUpgrades` | true | *Bookmarks to collect.* A new compass has few chapters. The others are added with bookmarks, crafted or found in chests. Off: every chapter is there from the start. |
+| `previews.diskCache` | true | *Save previews.* Keep the 3D previews on your disk, so they show at once next time. |
+| `previews.diskCacheMaxKB` | 2048 | *Space for previews (KB).* Once full, the oldest previews are deleted. |
+
+Previews are kept in the folder `guidingwind/previews`, shared by all your worlds, and rebuilt when a mod changes. One preview takes about 4 KB.
+
+## World rules
+
+In `serverconfig/guidingwind-server.toml`.
+
+### Search
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `search.asyncSearch` | true | *Search in the background.* The game keeps running smoothly during a search. Best left on. |
+| `search.tickBudgetMs` | 2.0 | *Search time per tick (ms).* Only used when background search is off. Higher: faster searches, but the game may stutter. |
+| `search.structureMaxRadius` | 10000 | *Structure search distance.* In blocks. Structures farther than this are not found. |
+| `search.biomeMaxRadius` | 8000 | *Biome search distance.* In blocks. Biomes farther than this are not found. |
+| `search.biomeSampleStep` | 32 | *Biome search precision.* In blocks, the gap between two checks. Smaller: finds small biomes better, but takes longer. |
+| `search.blacklist` | empty | *Hidden places.* Structures and biomes the book never shows. Example: `minecraft:stronghold`, or `somemod:*` for a whole mod. |
+| `search.dimensionBlacklist` | empty | *Hidden dimensions.* Dimensions the book never shows. Example: `minecraft:the_end`, or `somemod:*` for a whole mod. |
+
+### Journeys
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `guide.arrivalRadius` | 24 | *Arrival distance.* In blocks. Closer to the target than this, you have arrived. |
+| `guide.gustXpCost` | 16 | *Gust price (XP points).* Taken at each gust. 0: free. Always free in creative. |
+| `guide.autoGuideQuests` | true | *Quests may start journeys.* A quest may start its journey by itself. Off: players start it from the Missions chapter. |
+
+### Guides
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `guides.freeGuides` | empty | *Free guides.* Creatures any player may choose without capturing them. Example: `minecraft:cat`. |
+| `guides.lockedGuides` | empty | *Guides to earn.* Guides from resource packs that stay locked until a player receives them. Example: `mypack:knight`. |
+| `guides.guideTweaksInSurvival` | true | *Adjust guides in survival.* Survival players may change how their guides look and move. Always allowed in creative. |
+| `guides.capture` | true | *Capture creatures.* The Wind Lasso can turn a creature into a guide. |
+| `guides.captureHealth` | 0.10 | *Health needed to capture.* A creature can be captured once its health is this low. 0.10: 10% of its health. 1: at any time. |
+| `guides.captureBlacklist` | empty | *Creatures never captured.* Example: `minecraft:villager`, or `somemod:*` for a whole mod. Bosses can never be captured. |
+
+### Prices
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `economy.enabled` | true | *Journeys have a price.* Going to a place costs XP levels, tracking a creature costs health. Off: both are free. |
+| `economy.trackingCostsHealth` | true | *Tracking costs health.* Tracking a creature costs hearts, more for precious prey. Off: tracking is free. |
+| `economy.costMultiplier` | 1.0 | *Structure price multiplier.* Multiplies the price of every structure. 2: twice as expensive. 0: free. |
+| `economy.moddedStructureCost` | 8 | *Default structure price.* In levels. Used for a structure from a mod when no price can be worked out. |
+| `economy.biomeCost` | 0 | *Default biome price.* In levels. Used when biomes are not priced by rarity, or when the rarity is unknown. |
+| `economy.costOverrides` | empty | *Prices you choose.* Set the price of a structure, in levels. Example: `minecraft:end_city=40`, or `somemod:*=12` for a whole mod. |
+| `economy.autoPriceModded` | true | *Automatic prices: mods.* Structures from mods are priced by their rarity and their loot. |
+| `economy.autoPriceVanilla` | false | *Automatic prices: Minecraft.* Same for Minecraft's own structures. Off: they keep their fixed prices. |
+| `economy.autoPriceBiomes` | true | *Automatic prices: biomes.* Rare biomes cost more. Off: they all cost the default biome price. |
+| `economy.refundIfNotFound` | true | *Refund failed searches.* Gives back what was paid when nothing is found. |
+| `economy.holdDrainPoints` | 1 | *XP used along the way.* XP points taken regularly while you hold the compass during a journey. 0: none. Applies even when journeys are free. |
+| `economy.holdDrainIntervalTicks` | 100 | *Time between two XP costs.* In ticks. 20 ticks make one second. |
+
+### Soul lantern and divination
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `soulLantern.radius` | 8 | *Lantern: reach.* In blocks. How far the lantern shows passages and drains life. |
+| `soulLantern.drainTicks` | 100 | *Lantern: time between drains.* In ticks (20 ticks make one second). Each time, players nearby lose half a heart, but it never kills them. |
+| `soulLantern.historyMinutes` | 10 | *Lantern: memory (minutes).* How long the lantern remembers who passed by. |
+| `soulLantern.bossSoulMultiplier` | 8 | *Divination: soul from bosses.* How many times more soul a boss gives. |
+| `soulLantern.divineBaseRadius` | 512 | *Divination: search circle.* In blocks, the size of the circle around the player found. More soul spent makes it smaller, so more precise. |
+
+### Previews and winds
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `previews.lockPreviews` | true | *Hide unvisited structures.* A structure you have never visited only shows its shadow in the book. |
+| `previews.revealEmeralds` | 10 | *Price to reveal (emeralds).* What it costs to see a hidden structure without visiting it. 0: free. |
+| `previews.maxBuildsPerMinute` | 30 | *New previews per minute.* For each player. Beyond that, previews wait their turn, to spare the server. |
+| `previews.windsVisibleToAll` | false | *Everyone sees the winds.* Players see each other's guiding winds. Off: you only see your own. |
+| `previews.windBlacklist` | empty | *Banned winds and guides.* Winds and creatures nobody may use here: the plain wind replaces them. Example: `mypack:smoke`, or `minecraft:fox`. Write `guide` to ban all creatures. |
+| `previews.maxWindDensity` | 3.0 | *Most wind allowed.* The largest amount of wind a wind pack may use. 1 is normal. |
 
 ## Commands
 
-All commands need operator permission (level 2).
+All commands need operator permission (level 2), except `follow`.
 
 | Command | Effect |
 |---|---|
@@ -66,6 +183,8 @@ All commands need operator permission (level 2).
 | `/guidingwind guide <players> biome <id or #tag>` | Guides players to the nearest biome |
 | `/guidingwind guide <players> pos <x y z>` | Guides players to a position |
 | `/guidingwind stop <players>` | Stops the guidance |
+| `/guidingwind journey <players> <file id or JSON>` | Starts a [journey]($journey_files) with its own guide, wind and messages |
+| `/guidingwind follow [quest]` | Accepts the journey a quest or a reward offered. Every player may use it |
 | `/guidingwind prices [filter]` | Lists the computed structure prices |
 | `/guidingwind guides give <players> <guide>` | Gives a guide (a creature id, or a pack guide) |
 | `/guidingwind guides take <players> <guide>` | Takes it back |

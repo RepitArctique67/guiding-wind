@@ -24,6 +24,7 @@ public final class Network {
                 com.repit.guidingwind.client.wind.WindRules.remote(p.player(), p.style(), new net.minecraft.world.phys.Vec3(p.x(), p.y(), p.z()));
             }
         });
+        r.playToServer(QuestChoicePayload.TYPE, QuestChoicePayload.STREAM_CODEC, (p, ctx) -> com.repit.guidingwind.quest.Quests.choose(ctx.player().getUUID(), new com.repit.guidingwind.quest.Quests.Choice(p.most(), p.takeover())));
         r.playToClient(OpenCompassPayload.TYPE, OpenCompassPayload.STREAM_CODEC,
                 (p, ctx) -> com.repit.guidingwind.client.ClientHooks.openCompass(p));
         r.playToClient(GuidePayload.TYPE, GuidePayload.STREAM_CODEC,

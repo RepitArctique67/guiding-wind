@@ -1,0 +1,69 @@
+---
+title: "Quests: overview"
+hide_meta: true
+---
+
+Guiding Wind works with [QuestLog](https://modrinth.com/mod/questlog) and [FTB Quests](https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge). A quest can lead the player to its objective, choose who shows the way and how the wind looks, and start the journey by itself. Both mods can be installed together, and neither is required.
+
+## Without any setup
+
+Quests that ask for something Guiding Wind can find appear in the **Missions** chapter of the book with a route. Nothing has to be added to the quest.
+
+| The objective asks for | The wind leads to |
+|---|---|
+| A structure or a structure tag | The nearest one |
+| A biome or a biome tag | The nearest one |
+| A position or an area | Its centre, if the player is in that dimension |
+| A creature (kill, breed, tame, look at) | One nearby, or a place where it lives |
+| An item | A structure whose chests hold it, or a creature that drops it |
+| The Nether or the End, from the Overworld | A ruined portal, or a stronghold |
+
+A quest starts its journey by itself only when the player **follows** it (a pinned quest in FTB Quests, an active quest in QuestLog) and its objective is a structure, a biome or a position. Creatures and items wait in Missions until the player clicks. Journeys of quests are free.
+
+## What a quest can change
+
+| You want to | Read |
+|---|---|
+| Choose where a quest leads and how the journey starts | [Journey settings]($journey_settings) |
+| Give a journey its own creature, model, wind or colours | [Guides and winds of a quest]($quest_looks) |
+| Write it in QuestLog | [QuestLog]($questlog) |
+| Do it in the FTB Quests editor | [FTB Quests]($ftb_quests) |
+| Reuse the same journey in many quests, use commands or another mod | [Journey files, commands and API]($journey_files) |
+
+The settings have the same names everywhere, so what you learn for one quest mod works in the other.
+
+## A first example
+
+A journey led by a large snowy fox in a red wind, to the nearest village:
+
+```json
+{
+  "target": "#minecraft:village",
+  "mode": "auto",
+  "guide": { "subject": "minecraft:fox", "name": "Old Fox", "size": 1.5, "nbt": "{Type:\"snow\"}" },
+  "wind": { "style": "own", "look": { "tint": "#FF5040" } },
+  "message": "The old fox knows the way.",
+  "arrival_message": "You have reached the village."
+}
+```
+
+Try it at once, as an operator, by putting it on one line after `/guidingwind journey @s `.
+
+## Who decides
+
+Three people have a say, and the strictest wins.
+
+**The quest** picks a mode (`auto`, `ask`, `manual`, `off`) and may ask to interrupt another journey with `takeover`.
+
+**The server** can forbid journeys that start by themselves: `guide.autoGuideQuests` set to false in `serverconfig/guidingwind-server.toml`. Quests then wait in Missions. Rewards and commands still start theirs.
+
+**The player** has three options in **Mods > Guiding Wind > Config**, section *Quests*:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `quests.journeys` | `AUTO` | `AUTO`: a quest may start its journey by itself. `ASK`: it asks in the chat first. `MANUAL`: only from Missions |
+| `quests.takeover` | true | Quests made for it may interrupt the player's own journey, which comes back afterwards |
+| `quests.looks` | true | Quests may choose the guide and the wind. Off: the player's own always lead |
+
+> [!NOTE]
+> A quest never interrupts the player's own journey unless it asks to with `takeover`, and it never interrupts another quest.

@@ -6,7 +6,7 @@ package com.repit.guidingwind.compat.livingwind;
  * is at its strongest); a profile turns it into a strength, gusts, turbulence, direction instability and a windy period.
  */
 public final class LivingWindProfile {
-    public enum Preset {
+    public enum Preset implements net.neoforged.neoforge.common.TranslatableEnum {
         GENTLE(0.15, 0.8, 0.3), NORMAL(0.5, 1.4, 0.6), STORM(0.6, 1.8, 1.0), CUSTOM(0.25, 1.4, 0.6);
 
         public final double far, near, gusts;
@@ -15,6 +15,10 @@ public final class LivingWindProfile {
             this.far = far;
             this.near = near;
             this.gusts = gusts;
+        }
+
+        @Override public net.minecraft.network.chat.Component getTranslatedName() {
+            return net.minecraft.network.chat.Component.translatable("screen.guidingwind.livingwind.preset." + name().toLowerCase(java.util.Locale.ROOT));
         }
     }
 

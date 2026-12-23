@@ -336,6 +336,7 @@ public final class MobGuide {
         }
         var poster = GuideAccess.poster(mobId);
         if (poster != null) look(mob, poster.look());
+        else if (!model()) look(mob, JourneyStyle.nbt(mobId));
         mob.setSilent(true);
         mob.noPhysics = true; // pushes nobody
         lives = !model();

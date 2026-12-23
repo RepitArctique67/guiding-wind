@@ -14,7 +14,7 @@ public final class ServerConfig {
     public static final ModConfigSpec.IntValue ARRIVAL_RADIUS;
     public static final ModConfigSpec.BooleanValue AUTO_GUIDE_QUESTS;
     public static final ModConfigSpec.IntValue GUST_XP_COST;
-    public static final ModConfigSpec.BooleanValue ECONOMY_ENABLED, REFUND_IF_NOT_FOUND;
+    public static final ModConfigSpec.BooleanValue ECONOMY_ENABLED, TRACKING_HEALTH, REFUND_IF_NOT_FOUND;
     public static final ModConfigSpec.DoubleValue COST_MULTIPLIER;
     public static final ModConfigSpec.IntValue MODDED_STRUCTURE_COST, BIOME_COST, HOLD_DRAIN_POINTS, HOLD_DRAIN_INTERVAL;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> COST_OVERRIDES;
@@ -46,7 +46,7 @@ public final class ServerConfig {
                 .defineInRange("arrivalRadius", 24, 4, 256);
         GUST_XP_COST = b.comment("XP points charged for a gust (left-click or G). 16 = the first two levels (7 + 9). 0 = free. Creative is always free.")
                 .defineInRange("gustXpCost", 16, 0, 10000);
-        AUTO_GUIDE_QUESTS = b.comment("With QuestLog: automatically guide toward unfinished 'visit structure/biome' objectives of active quests.")
+        AUTO_GUIDE_QUESTS = b.comment("Quests (QuestLog, FTB Quests) may start a journey by themselves. Off: they never do, whatever the quest asks; they stay in the book's Missions.")
                 .define("autoGuideQuests", true);
         b.pop();
         b.push("guides");
@@ -62,8 +62,9 @@ public final class ServerConfig {
                 .defineListAllowEmpty("captureBlacklist", List.of(), () -> "", o -> o instanceof String);
         b.pop();
         b.push("economy");
-        ECONOMY_ENABLED = b.comment("Hunting board: structures cost XP levels to hunt (paid when the hunt is taken).")
+        ECONOMY_ENABLED = b.translation("guidingwind.configuration.economy.enabled").comment("Journeys have a price, paid when they begin: XP levels for places, health for creatures.")
                 .define("enabled", true);
+        TRACKING_HEALTH = b.comment("Tracking a creature from the Bestiary costs health (more for precious prey). Off: it is free.").define("trackingCostsHealth", true);
         COST_MULTIPLIER = b.comment("Multiplies every built-in structure price.").defineInRange("costMultiplier", 1.0, 0.0, 100.0);
         MODDED_STRUCTURE_COST = b.comment("Levels for a modded structure with no known keyword.").defineInRange("moddedStructureCost", 8, 0, 1000);
         BIOME_COST = b.comment("Levels to hunt a biome.").defineInRange("biomeCost", 0, 0, 1000);
@@ -76,7 +77,7 @@ public final class ServerConfig {
         HOLD_DRAIN_POINTS = b.comment("XP points drained while holding the compass during a hunt (0 = off).").defineInRange("holdDrainPoints", 1, 0, 1000);
         HOLD_DRAIN_INTERVAL = b.comment("Ticks between two drains (20 ticks = 1 s).").defineInRange("holdDrainIntervalTicks", 100, 1, 72000);
         b.pop();
-        b.push("soulLantern");
+        b.translation("guidingwind.configuration.soulLantern.rules").push("soulLantern");
         LANTERN_RADIUS = b.comment("Radius (blocks) where the soul lantern drains life and shows passages.").defineInRange("radius", 8, 2, 64);
         LANTERN_DRAIN_TICKS = b.comment("Ticks between two drains of half a heart (players never go below half a heart).").defineInRange("drainTicks", 100, 10, 72000);
         LANTERN_HISTORY_MINUTES = b.comment("Minutes of passages remembered (players, bosses, named mobs).").defineInRange("historyMinutes", 10, 1, 120);
@@ -84,15 +85,7 @@ public final class ServerConfig {
         DIVINE_BASE_RADIUS = b.comment("Divination circle radius = this / sqrt(soul spent), between 16 and 512 blocks.").defineInRange("divineBaseRadius", 512, 16, 100000);
         DEBUG_PIGS_AS_PLAYERS = b.comment("TEST: pigs count as players for the soul lantern and divination.").define("debugPigsAsPlayers", false);
         b.pop();
-        b.push("tiers");
-        TIERS_ENABLED = b.comment("Each grimoire chapter (structures, biomes, groups, bestiary) is split into 3 tiers by price.",
-                "Tier 1 is open from the start; tiers 2 and 3 must be unlocked. False = everything open.").define("enabled", true);
-        TIER_MODE = b.comment("How tiers are unlocked: EMERALDS (paid in the grimoire), QUESTS (only by the QuestLog reward",
-                "'guidingwind:unlock_tier'), or BOTH (either way).").defineEnum("mode", TierMode.EMERALDS);
-        TIER2_COST = b.comment("Emeralds to unlock tier 2 of a chapter.").defineInRange("tier2Emeralds", 16, 0, 10000);
-        TIER3_COST = b.comment("Emeralds to unlock tier 3 of a chapter.").defineInRange("tier3Emeralds", 48, 0, 10000);
-        b.pop();
-        b.push("previews");
+        b.translation("guidingwind.configuration.previews.rules").push("previews");
         LOCK_PREVIEWS = b.comment("3D previews of structures not visited yet show a black silhouette with a lock (no spoilers).").define("lockPreviews", true);
         REVEAL_COST = b.comment("Emeralds to reveal the preview of a structure not visited yet.").defineInRange("revealEmeralds", 10, 0, 10000);
         MAX_BUILDS = b.comment("Multiplayer: new previews (not cached yet) each player may have built per minute; past it, requests wait their turn.").defineInRange("maxBuildsPerMinute", 30, 1, 1000);
@@ -109,9 +102,6 @@ public final class ServerConfig {
     public static final ModConfigSpec.IntValue LANTERN_RADIUS, LANTERN_DRAIN_TICKS, LANTERN_HISTORY_MINUTES;
     public static final ModConfigSpec.BooleanValue DEBUG_PIGS_AS_PLAYERS;
     public static final ModConfigSpec.IntValue BOSS_SOUL_MULTIPLIER, DIVINE_BASE_RADIUS;
-    public static final ModConfigSpec.BooleanValue TIERS_ENABLED;
-    public static final ModConfigSpec.EnumValue<TierMode> TIER_MODE;
-    public static final ModConfigSpec.IntValue TIER2_COST, TIER3_COST;
     public static final ModConfigSpec.BooleanValue LOCK_PREVIEWS;
     public static final ModConfigSpec.BooleanValue WINDS_SHARED;
     public static final ModConfigSpec.ConfigValue<java.util.List<? extends String>> WIND_BLACKLIST;

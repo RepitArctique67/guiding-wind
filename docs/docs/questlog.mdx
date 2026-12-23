@@ -1,0 +1,92 @@
+---
+title: "Quests: QuestLog"
+hide_meta: true
+---
+
+Tested with QuestLog 3.6.0. Quests are JSON files in `config/questlog/quests`.
+
+Active quests appear in Missions without any change (see the [overview]($quests)). Everything below is optional.
+
+## Settings of a quest or an objective
+
+Add a `guidingwind` block with [journey settings]($journey_settings). On the quest, it applies to every objective. On an objective, to that one only.
+
+```json
+{
+  "title": "The lost village",
+  "description": "Someone is waiting for you there.",
+  "icon": { "item": "minecraft:bell" },
+  "guidingwind": {
+    "takeover": true,
+    "guide": { "subject": "minecraft:fox", "name": "Old Fox", "size": 1.5 }
+  },
+  "objectives": [
+    {
+      "type": "questlog:visit_structure",
+      "structure": "#minecraft:village",
+      "required_amount": 1,
+      "name": "Find the village",
+      "guidingwind": { "arrival_message": "The fox lies down. You are there." }
+    },
+    {
+      "type": "questlog:entity_kill",
+      "entity": "minecraft:pillager",
+      "required_amount": 5,
+      "name": "Drive the pillagers away",
+      "guidingwind": { "mode": "ask", "trail": "footprints", "guide": "wind" }
+    }
+  ]
+}
+```
+
+An objective that cannot lead anywhere, such as "craft a cake", can be given a place with `target`:
+
+```json
+{ "type": "questlog:item_craft", "item": "minecraft:cake", "required_amount": 1, "guidingwind": { "target": "#minecraft:village" } }
+```
+
+## New objectives
+
+**Follow the wind.** Completed when the player arrives at the end of the journey. It takes the journey settings directly.
+
+```json
+{
+  "type": "guidingwind:journey",
+  "target": "minecraft:igloo",
+  "arrival_radius": 10,
+  "guide": "minecraft:polar_bear",
+  "required_amount": 1
+}
+```
+
+Going there on foot without following the wind does not complete it. Use QuestLog's own "visit" objectives for that.
+
+**Capture a creature** with the [Wind Lasso]($guides). `entity` accepts an id, a `#tag`, or nothing for any creature.
+
+```json
+{ "type": "guidingwind:capture", "entity": "minecraft:fox", "required_amount": 2 }
+```
+
+## New rewards
+
+**A journey.** Starts when the reward is taken. `target` is required, the other journey settings are optional.
+
+```json
+{ "type": "guidingwind:guide", "target": "minecraft:ancient_city", "guide": "minecraft:warden", "message": "Do not wake it." }
+```
+
+**A guide.** Its poster appears in the player's book.
+
+```json
+{ "type": "guidingwind:give_guide", "guide": "minecraft:polar_bear" }
+```
+
+## Groups of objectives
+
+Objectives inside `and` and `or` groups lead too. Those inside a `not` group are left out, since the player must avoid them.
+
+In a [journey file]($journey_files), objectives are numbered from 1 in the order they are written, and those of a group add a dot: `"2.1"` is the first objective of the group in second place.
+
+## QuestLog's editor
+
+The new objectives and rewards are in the lists of QuestLog's in-game editor, with their main field. The editor has no line for the other settings: write them in the quest's file, or keep them in a [journey file]($journey_files). Saving a quest from the editor leaves its `guidingwind` block in place.

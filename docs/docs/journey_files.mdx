@@ -1,0 +1,93 @@
+---
+title: "Quests: files, commands and API"
+hide_meta: true
+---
+
+## Journey files
+
+A journey file holds [journey settings]($journey_settings) outside the quests. Use one to share the same journey between many quests, to change quests you did not write, or to keep long guides readable.
+
+| Place | Id |
+|---|---|
+| `config/guidingwind/quests/old_fox.json` | `config:old_fox` |
+| `data/mypack/guidingwind/quests/old_fox.json` in a datapack | `mypack:old_fox` |
+
+Files are read when the server starts and on `/reload`.
+
+There are two ways to connect a file to a quest.
+
+**The quest names the file**, with `use` (or the FTB Quests tag `gw_use_old_fox`):
+
+```json
+"guidingwind": { "use": "config:old_fox", "arrival_radius": 8 }
+```
+
+The quest's own settings are placed on top of those of the file.
+
+**The file names the quest**, which does not have to be changed:
+
+```json
+{
+  "quest": "questlog:lost_village",
+  "mode": "ask",
+  "guide": "minecraft:fox"
+}
+```
+
+| Setting | Meaning |
+|---|---|
+| `quest` | One quest |
+| `quests` | A list of quests |
+| `step` | Only this objective of the quest |
+
+| Quest mod | How to write a quest | How to write a step |
+|---|---|---|
+| QuestLog | `questlog:lost_village`, the name of its file | Its number: `"1"`, `"2"`, or `"2.1"` in a group |
+| FTB Quests | `ftbquests:0123456789abcdef`, or the 16 characters alone | The id of the task, 16 characters, in small letters |
+
+In FTB Quests' editing mode, right-click a quest or a task to copy its id.
+
+## Commands
+
+| Command | Who | Effect |
+|---|---|---|
+| `/guidingwind journey <players> <file id>` | Operators | Starts the journey of a file |
+| `/guidingwind journey <players> <JSON>` | Operators | Starts a journey written in the command |
+| `/guidingwind follow` | Everyone | Accepts the journey a reward offered |
+| `/guidingwind follow <quest>` | Everyone | Starts the journey of one of their open quests |
+
+```
+/guidingwind journey @a {"target":"minecraft:pillager_outpost","guide":"minecraft:vex","trail":"dark"}
+```
+
+With command blocks, functions, or the command rewards of a quest mod, these start journeys from anywhere, including NPC mods that can run a command.
+
+## For other mods
+
+```java
+// null when the journey starts, otherwise the reason it cannot
+String problem = GuidingWindApi.startJourney(serverPlayer, json);
+```
+
+`json` is a `JsonObject` with journey settings. The class is `com.repit.guidingwind.guide.GuidingWindApi`.
+
+Two events are posted on the NeoForge event bus, on the server:
+
+| Event | When | Holds |
+|---|---|---|
+| `JourneyEvent.Arrived` | A player reached the place they were led to | `getPos()`, `getTarget()`, `getQuest()`, `getStep()` |
+| `JourneyEvent.Captured` | A player captured a creature | `getCreature()` |
+
+They are in `com.repit.guidingwind.quest`.
+
+## When it does not work
+
+| What you see | Look at |
+|---|---|
+| The quest is not in Missions | Its objective does not lead anywhere: give it a `target`. Or it is locked, hidden, or set to `off` |
+| It is there but never starts by itself | FTB Quests: pin it, or set `auto`. Then `autoGuideQuests` on the server and the player's option *Journeys of quests* |
+| It does not start while the player follows something else | That is the usual behaviour. Set `takeover` |
+| The guide or the wind is the player's own | The player's option *Quests may choose guide and wind*, then the player's log for a mistake in the settings |
+| Nothing shows at all | The player must hold the compass, or the journey needs `without_compass` |
+| A model is missing | The player must have the resource pack, and GeckoLib for `gecko:` models |
+| A setting has no effect | Search the server's log for `Quest journey` |

@@ -67,12 +67,23 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
     /** The guide of this choice, or null for the wind (also when nothing of it can be drawn). */
     public static @Nullable GuideDef of(String choice) {
         if (choice.isEmpty() || choice.equals("wind")) return null;
+        JsonObject whole = JourneyStyle.written(choice);
+        if (whole != null) {
+            GuideDef d = parse(JourneyStyle.text(whole, "subject"), whole);
+            return banned(d.subject()) || d.usable() == null || banned(d.usable()) ? null : d;
+        }
         var poster = GuideAccess.poster(choice);
         ResourceLocation id = ResourceLocation.tryParse(choice);
         WindDef pack = poster != null || id == null ? null : WindPacks.all().get(id);
         GuideDef d = poster != null ? poster(poster) : pack != null && pack.guide() != null ? parse(pack.subject(), pack.guide()) : mine(choice);
         if (!choice.equals(imposed) && !GuideAccess.allowed(choice)) return null; // in survival: earned first (a quest's own guide always comes)
         return banned(choice) || d.usable() == null || banned(d.usable()) ? null : d;
+    }
+
+    /** The creature or model of a guide written whole. */
+    public static String subject(String choice) {
+        JsonObject whole = JourneyStyle.written(choice);
+        return whole == null ? choice : JourneyStyle.text(whole, "subject").split("\\|")[0].trim();
     }
 
     /** The server's banned winds also name guides: by id, or "guide" for all of them. */
@@ -224,6 +235,8 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
     }
 
     public static Component name(String choice) {
+        JsonObject whole = JourneyStyle.written(choice);
+        if (whole != null) return JourneyStyle.text(whole, "name").isBlank() ? name(JourneyStyle.text(whole, "subject")) : com.repit.guidingwind.quest.Journey.say(JourneyStyle.text(whole, "name"));
         var poster = GuideAccess.poster(choice);
         if (poster != null) return poster.name().isEmpty() ? name(poster.subject()) : Component.literal(poster.name());
         if (choice.startsWith(GuideAccess.POSTER)) return Component.translatable("screen.guidingwind.guides.gone");

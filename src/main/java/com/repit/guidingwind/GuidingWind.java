@@ -1,7 +1,7 @@
 package com.repit.guidingwind;
 
 import com.repit.guidingwind.command.GuidingWindCommand;
-import com.repit.guidingwind.compat.questlog.QuestlogCompat;
+import com.repit.guidingwind.quest.Quests;
 import com.repit.guidingwind.config.ServerConfig;
 import com.repit.guidingwind.guide.GuideManager;
 import com.repit.guidingwind.network.Network;
@@ -29,7 +29,6 @@ import org.slf4j.Logger;
 public final class GuidingWind {
     public static final String MODID = "guidingwind";
     public static final Logger LOGGER = LogUtils.getLogger();
-    private static boolean QUESTLOG;
 
     public GuidingWind(IEventBus modBus, ModContainer container) {
         com.repit.guidingwind.compat.aeronautics.AeronauticsCompat.init(modBus); // M10: Navigation Table of Create Aeronautics, if installed
@@ -45,12 +44,15 @@ public final class GuidingWind {
         NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.mission.Missions::onRightClickBlock);
         NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.guide.Divination::onDeath); // soul harvested by the ritual knife // remembers bounty boards for the Missions tab
         NeoForge.EVENT_BUS.addListener(com.repit.guidingwind.item.WindLassoItem::onInteract); // capture, before the creature answers (a villager trades)
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.AddReloadListenerEvent e) -> e.addListener(new com.repit.guidingwind.quest.JourneyFiles())); // journeys of quests written in files
+        NeoForge.EVENT_BUS.addListener(Quests::onArrived);
+        NeoForge.EVENT_BUS.addListener(Quests::onCaptured);
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> GuidingWindCommand.register(e.getDispatcher()));
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
             com.repit.guidingwind.guide.PresenceHistory.tick(e.getServer());
             SearchScheduler.tick(e.getServer());
             GuideManager.tick(e.getServer());
-            if (QUESTLOG) quests(() -> QuestlogCompat.tick(e.getServer()));
+            Quests.tick(e.getServer());
             com.repit.guidingwind.guide.XpEconomy.tick(e.getServer());
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> { // the server's wind pack rules
@@ -65,6 +67,7 @@ public final class GuidingWind {
                 SearchScheduler.cancel(p.getUUID());
                 GuideManager.forget(p.getUUID());
                 Network.forget(p.getUUID());
+                Quests.forget(p.getUUID());
                 com.repit.guidingwind.mission.Missions.forget(p.getUUID());
                 com.repit.guidingwind.guide.GustCost.forget(p.getUUID());
             }
@@ -91,7 +94,7 @@ public final class GuidingWind {
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> {
             SearchScheduler.shutdown();
             com.repit.guidingwind.value.AutoPricing.clear();
-            if (QUESTLOG) quests(QuestlogCompat::clear);
+            Quests.clear();
             com.repit.guidingwind.search.CaveExitPlanner.clearCache();
             com.repit.guidingwind.search.StructureSearchJob.clearCache();
             com.repit.guidingwind.search.TargetCatalog.clear();
@@ -101,20 +104,20 @@ public final class GuidingWind {
         });
     }
 
-    /** QuestLog may change: without it rather than without the game. */
-    private static void quests(Runnable work) {
-        try {
-            work.run();
-        } catch (RuntimeException | LinkageError e) {
-            QUESTLOG = false;
-            LOGGER.warn("QuestLog integration disabled (another version?)", e);
-        }
+    private static void commonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(() -> {
+            quests("questlog", () -> com.repit.guidingwind.compat.questlog.QuestlogCompat.init());
+            quests("ftbquests", () -> com.repit.guidingwind.compat.ftbquests.FtbQuestsCompat.init());
+        });
     }
 
-    private static void commonSetup(FMLCommonSetupEvent event) {
-        QUESTLOG = ModList.get().isLoaded("questlog");
-        if (QUESTLOG) {
-            event.enqueueWork(() -> quests(QuestlogCompat::init));
+    /** A quest mod may change: without it rather than without the game. */
+    private static void quests(String mod, Runnable init) {
+        if (!ModList.get().isLoaded(mod)) return;
+        try {
+            init.run();
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.warn("{} integration disabled (another version?)", mod, e);
         }
     }
 

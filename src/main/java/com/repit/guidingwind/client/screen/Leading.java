@@ -41,6 +41,7 @@ public final class Leading {
 
     /** The creature's egg, or a lead for a model. */
     public static ItemStack icon(String guide) {
+        if (guide.startsWith("{")) guide = com.repit.guidingwind.client.GuideDef.subject(guide);
         var id = ResourceLocation.tryParse(guide);
         var type = id == null ? null : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
         var egg = type == null ? null : SpawnEggItem.byId(type);

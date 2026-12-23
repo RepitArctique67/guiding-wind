@@ -44,7 +44,18 @@ public final class GuidingWindApi {
      * creature, a model ({@code gecko:...}, {@code model:...}) or a guide of a resource pack. Only an image, on the player's side.
      */
     public static void guideWith(ServerPlayer player, String who) {
-        GuideManager.NEXT.put(player.getUUID(), who);
+        GuideManager.NEXT.put(player.getUUID(), com.repit.guidingwind.quest.JourneyRequest.who(who));
+    }
+
+    /**
+     * Begins a journey written as the quests write it (see the wiki, "Journey format"), e.g.
+     * {@code {"target": "#minecraft:village", "guide": {"subject": "minecraft:fox", "size": 1.5}}}.
+     * The player's own journey, if any, comes back when it ends.
+     *
+     * @return null when it begins, else why it cannot
+     */
+    public static @Nullable String startJourney(ServerPlayer player, com.google.gson.JsonObject journey) {
+        return com.repit.guidingwind.quest.Quests.start(player, journey, "asked by another mod");
     }
 
     /** Gives the player a guide to choose in survival (an entity id, or a pack guide the server locks). False if already had. */
@@ -86,7 +97,7 @@ public final class GuidingWindApi {
     public static void searchAndGuide(ServerPlayer asker, SearchJob job, Optional<CompassTarget> target, Component name, Source source,
                                       @Nullable ResourceLocation questId, @Nullable Runnable onNotFound) {
         ServerLevel level = asker.serverLevel();
-        String who = GuideManager.NEXT.remove(asker.getUUID()); // asked for this journey only, not for another one started meanwhile
+        var who = GuideManager.NEXT.remove(asker.getUUID()); // asked for this journey only, not for another one started meanwhile
         asker.displayClientMessage(Component.translatable("message.guidingwind.searching", name), true);
         SearchScheduler.submit(asker.getUUID(), job, pos -> {
             ServerPlayer player = current(asker);
@@ -103,7 +114,7 @@ public final class GuidingWindApi {
             int dist = (int) Math.sqrt(player.distanceToSqr(pos.getX(), player.getY(), pos.getZ()));
             player.displayClientMessage(Component.translatable("message.guidingwind.found", name, dist), true);
             if (who != null) GuideManager.NEXT.put(player.getUUID(), who);
-            GuideManager.start(player, gp, source, questId, job instanceof StructureSearchJob sj ? sj.resultKey() : null);
+            GuideManager.start(player, gp, source, questId, job instanceof StructureSearchJob sj ? sj.resultKey() : null, target);
         }, radius -> current(asker).displayClientMessage(
                 Component.translatable("message.guidingwind.progress", name, radius), true), () -> { // interrupted: the compass no longer looks for anything
             if (onNotFound != null) onNotFound.run();

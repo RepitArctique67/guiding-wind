@@ -198,7 +198,7 @@ public final class LivingWindLink {
         if (player == null || mc.level == null || mc.isPaused()) return;
         GlobalPos target = WindGuide.target();
         boolean on = ClientConfig.LW_ENABLED.get() && target != null && target.dimension().equals(mc.level.dimension()) && arrivalGust == 0
-                && (!com.repit.guidingwind.client.MobGuide.leads() || ClientConfig.GUIDE_WIND.get()); // a creature guide alone, unless the wind is asked for // the world's wind: during the whole journey, compass in hand or not (a creature may lead)
+                && (!com.repit.guidingwind.client.MobGuide.leads() || com.repit.guidingwind.client.JourneyStyle.windToo()); // a creature guide alone, unless the wind is asked for // the world's wind: during the whole journey, compass in hand or not (a creature may lead)
         double returnTicks = ClientConfig.LW_RETURN.get() * 20;
         float w = weight;
         if (on) {

@@ -68,6 +68,7 @@ public class WindLassoItem extends Item {
         level.sendParticles(ParticleTypes.CLOUD, mob.getX(), mob.getY() + mob.getBbHeight() / 2, mob.getZ(), 12, mob.getBbWidth() / 2, mob.getBbHeight() / 2, mob.getBbWidth() / 2, 0.02);
         level.playSound(null, mob.blockPosition(), SoundEvents.WIND_CHARGE_BURST.value(), SoundSource.PLAYERS, 0.8f, 1.3f);
         mob.discard();
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new com.repit.guidingwind.quest.JourneyEvent.Captured(player, BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).toString()));
         if (!player.getAbilities().instabuild) lasso.shrink(1);
         ItemStack given = out.copy(); // the inventory takes the stack itself
         if (!player.getInventory().add(out)) player.drop(out, false);

@@ -45,9 +45,9 @@ public record OpenCompassPayload(List<Entry> entries, List<MissionEntry> mission
         public static Progress of(ServerPlayer player) {
             int flags = (com.repit.guidingwind.guide.Tiers.enabled() ? 1 : 0)
                     | (com.repit.guidingwind.config.CommonConfig.MISSIONS.get() ? 2 : 0)
-                    | (com.repit.guidingwind.config.ServerConfig.TIER_MODE.get().ordinal() << 2);
+                    | (com.repit.guidingwind.guide.Tiers.MODE.ordinal() << 2);
             return new Progress(com.repit.guidingwind.item.CompassFeature.mask(player), com.repit.guidingwind.guide.Tiers.unlockedAll(player),
-                    flags, com.repit.guidingwind.config.ServerConfig.TIER2_COST.get(), com.repit.guidingwind.config.ServerConfig.TIER3_COST.get(),
+                    flags, com.repit.guidingwind.guide.Tiers.emeraldCost(2), com.repit.guidingwind.guide.Tiers.emeraldCost(3),
                     com.repit.guidingwind.guide.Astronomy.echoes(player));
         }
 

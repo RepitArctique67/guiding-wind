@@ -22,7 +22,7 @@ import java.util.function.ToIntFunction;
  * Grimoire tiers. Every chapter (structures, biomes, groups, bestiary) is cut into 3 tiers by price,
  * automatically (so any mod's entries fall in place): the cheapest third is tier 1, open from the
  * start; tiers 2 and 3 are unlocked with emeralds and/or by the QuestLog reward
- * {@code guidingwind:unlock_tier} (see {@link ServerConfig#TIER_MODE}). Hunting still costs its
+ * {@code guidingwind:unlock_tier} (see {@link #MODE}). Hunting still costs its
  * own price: higher tiers simply hold the dearer hunts. Progress is kept per player.
  */
 public final class Tiers {
@@ -46,6 +46,8 @@ public final class Tiers {
     }
 
     public static final int MAX = 3;
+    /** No setting while tiers are set aside: a player would change it for nothing. */
+    public static final ServerConfig.TierMode MODE = ServerConfig.TierMode.EMERALDS;
     private static final String TAG = GuidingWind.MODID + ":tiers";
 
     public static boolean enabled() {
@@ -72,15 +74,23 @@ public final class Tiers {
         player.getPersistentData().put(TAG, t);
     }
 
+    /** The same, and the player is told (quests, commands). */
+    public static void unlock(ServerPlayer player, Chapter c, int tier) {
+        if (!enabled()) return;
+        grant(player, c, tier);
+        player.displayClientMessage(Component.translatable("message.guidingwind.tier_unlocked", tier,
+                Component.translatable("screen.guidingwind.tab." + (c == Chapter.BESTIARY ? "bestiary" : c.key()))), true);
+    }
+
     public static int emeraldCost(int tier) {
-        return tier <= 1 ? 0 : tier == 2 ? ServerConfig.TIER2_COST.get() : ServerConfig.TIER3_COST.get();
+        return tier <= 1 ? 0 : tier == 2 ? 16 : 48;
     }
 
     /** The player clicked "unlock the next tier" in the grimoire. True if something changed. */
     public static boolean buyNext(ServerPlayer player, Chapter c) {
         int next = unlocked(player, c) + 1;
         if (!enabled() || next > MAX) return false;
-        if (ServerConfig.TIER_MODE.get() == ServerConfig.TierMode.QUESTS) {
+        if (MODE == ServerConfig.TierMode.QUESTS) {
             player.displayClientMessage(Component.translatable("message.guidingwind.tier_by_quests"), true);
             return false;
         }

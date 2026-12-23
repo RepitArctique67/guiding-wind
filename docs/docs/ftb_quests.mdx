@@ -1,0 +1,83 @@
+---
+title: "Quests: FTB Quests"
+hide_meta: true
+---
+
+Tested with FTB Quests 2101.1.42 for Minecraft 1.21.1.
+
+## Without any setup
+
+Open quests the player can see appear in Missions when one of their tasks leads somewhere: Structure, Biome, Location, Dimension, Kill, Observation and Item tasks. **Pinning** a quest makes it start its journey by itself. Tasks added by other mods work too when they name a structure, a biome, an entity or a dimension the way FTB Quests does.
+
+With *Require sequential tasks*, only the first task left leads.
+
+## In the editor
+
+Everything is done in FTB Quests' own editing mode. Guiding Wind adds two tasks and two rewards to its lists.
+
+| Task | Completed when |
+|---|---|
+| **Guiding Wind: Follow the Wind** | The player arrives at the end of the journey |
+| **Guiding Wind: Capture a Creature** | The player has captured enough of them with the [Wind Lasso]($guides) |
+
+| Reward | Gives |
+|---|---|
+| **Guiding Wind: Journey** | Starts a journey when claimed |
+| **Guiding Wind: Guide** | A guide, whose poster appears in the player's book |
+
+The Follow the Wind task and the Journey reward have one line for each [journey setting]($journey_settings). Hover a line for its explanation.
+
+| Line in the editor | Setting |
+|---|---|
+| Destination, Kind of destination, Dimension | `target`, `target_type`, `dimension` |
+| How it starts | `mode` |
+| Guide, Wind, Trail | `guide`, `wind`, `trail` |
+| May interrupt a journey | `takeover` |
+| Without the compass | `without_compass` |
+| Arrival distance | `arrival_radius` |
+| Message at the start, Message on arrival | `message`, `arrival_message` |
+| Journey file | `use` |
+
+In **Guide** and **Wind** you can type a name (`minecraft:fox`, `firefly`) or paste a whole object on one line:
+
+```json
+{"subject":"minecraft:fox","name":"Old Fox","size":1.5,"nbt":"{Type:\"snow\"}"}
+```
+
+See [Guides and winds of a quest]($quest_looks) for everything it can hold.
+
+## Tags, for FTB Quests' own tasks
+
+A Structure or a Kill task has no line for Guiding Wind. Use the **Tags** of the task, the quest or the whole chapter instead:
+
+| Tag | Effect |
+|---|---|
+| `gw_auto` | Starts by itself, even if the quest is not pinned |
+| `gw_ask` | Asks in the chat |
+| `gw_manual` | Waits in Missions, even if pinned |
+| `gw_off` | Never guided |
+| `gw_takeover` | May interrupt the player's own journey |
+| `gw_use_old_fox` | Uses the [journey file]($journey_files) named `old_fox`, whatever its namespace |
+
+The tags of a quest win over those of its chapter, and those of a task over both.
+
+To dress a whole chapter with the same fox, write `config/guidingwind/quests/old_fox.json`:
+
+```json
+{ "guide": { "subject": "minecraft:fox", "name": "Old Fox", "size": 1.5 }, "wind": "firefly" }
+```
+
+and add the tag `gw_use_old_fox` to the chapter. FTB Quests accepts only small letters, digits and `_` in a tag: write `_` for any other character of the file's name.
+
+## Teams
+
+Progress belongs to the team, as usual in FTB Quests: one member who arrives completes the task for everyone. Each member is guided separately, and only for the quests they pinned.
+
+## Add-ons
+
+| Add-on | With Guiding Wind |
+|---|---|
+| [More Quest Types](https://www.curseforge.com/minecraft/mc-mods/more-quest-types) | Its creature tasks that name a structure, a biome or a dimension are read like FTB Quests' own |
+| [Cobblemon Quests](https://modrinth.com/mod/cobblemon-quests) | Tasks limited to a biome or a dimension are read the same way. A task that only names a Pokémon does not lead anywhere |
+
+These two were checked against the way the add-ons write their tasks, not played through. A task that does not lead can always be given a destination with a journey file.

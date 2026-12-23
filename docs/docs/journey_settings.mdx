@@ -1,0 +1,79 @@
+---
+title: "Quests: journey settings"
+hide_meta: true
+---
+
+These settings describe one journey. They go in a QuestLog quest, an FTB Quests task, a reward, a journey file or a command. All of them are optional, except `target` where there is no objective to read it from (rewards, commands).
+
+## All settings
+
+| Setting | Values | Default | Meaning |
+|---|---|---|---|
+| `target` | see below | read from the objective | Where to go |
+| `target_type` | `structure`, `biome`, `position`, `entity`, `item`, `dimension` | found by itself | Needed only when one id names two kinds of things |
+| `dimension` | a dimension id | the player's | For a position |
+| `mode` | `auto`, `ask`, `manual`, `off` | see below | How the journey starts |
+| `takeover` | true, false | false | May interrupt the player's own journey |
+| `guide` | a name or an object | the player's | Who shows the way: [Guides and winds]($quest_looks) |
+| `wind` | a name or an object | the player's | How the wind looks: [Guides and winds]($quest_looks) |
+| `trail` | `wind`, `footprints`, `dark` | the usual one | Red footprints or black wind |
+| `without_compass` | true, false | false | The guide shows even when the player does not hold the compass |
+| `arrival_radius` | 0 to 256 blocks | 0 | How close counts as arrived. 0: the server's usual distance |
+| `message` | text or translation key | none | Said in the chat when the journey starts |
+| `arrival_message` | text or translation key | none | Said in the chat on arrival |
+| `use` | a journey file id | none | Starts from the settings of [a file]($journey_files) |
+| `comment` | text | none | Ignored: a note for yourself |
+
+## Targets
+
+| Write | To lead to |
+|---|---|
+| `"minecraft:igloo"` | A structure |
+| `"#minecraft:village"` | Any structure of a tag |
+| `"minecraft:desert"`, `"#minecraft:is_forest"` | A biome, or any biome of a tag |
+| `"minecraft:fox"`, `"#minecraft:raiders"` | A creature |
+| `"minecraft:diamond"` | A place where the item is found |
+| `"100 64 -200"` or `[100, 64, -200]` | A position |
+| `"minecraft:the_nether"` with `"target_type": "dimension"` | The way to that dimension |
+
+Ids of other mods work the same. When several kinds share an id, the first found is used in this order: structure, biome, creature, item. Set `target_type` to choose another.
+
+A position in another dimension leads nowhere until the player is in that dimension.
+
+## How a journey starts
+
+| Mode | What happens |
+|---|---|
+| `auto` | It starts by itself, as soon as the objective is open and no other journey is going on |
+| `ask` | A message in the chat offers it, with a **[Follow the wind]** button |
+| `manual` | It waits in the Missions chapter |
+| `off` | The quest is never guided and does not appear in Missions |
+
+When `mode` is not set, a followed quest whose objective is a structure, a biome or a position uses `auto`. Every other one uses `manual`.
+
+A quest leads to one objective at a time, the first one left. Each objective starts by itself once: a player who stops the journey is not dragged back to it, and can start it again from Missions.
+
+## Taking the lead
+
+With `"takeover": true`, an `auto` journey may start while the player follows a journey of their own. Theirs is put aside and comes back when the quest's one ends, with its own guide and wind.
+
+Use it for moments that matter, since being interrupted is annoying. Players can refuse it in their settings.
+
+## The end of a journey
+
+A journey ends on arrival, when the player stops it, or when its objective is completed some other way. For a precise place, such as a hidden door, use a small `arrival_radius`. For a wide area, a large one avoids asking the player to touch its exact centre.
+
+## Settings on several levels
+
+A setting can be written for a whole quest and for one of its objectives. The most precise wins, one setting at a time:
+
+1. the journey file that names the quest
+2. the quest's own settings
+3. the journey file that names the objective
+4. the objective's own settings
+
+A `target` set for the whole quest makes one single journey, whatever the objectives ask. An objective with its own `target` keeps it.
+
+## Mistakes
+
+A setting that is wrong is ignored and the rest still works. The reason is written once in the log, on a line that starts with `Quest journey`. Guides and winds are read by the game of each player, so their mistakes are in the player's log.

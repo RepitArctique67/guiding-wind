@@ -48,7 +48,11 @@ public final class GuideManager {
         /** A living mob being tracked (Bestiary): the target follows it while it is loaded. */
         private @Nullable UUID entity;
         /** Who shows the way on this journey (see {@link GuidingWindApi#guideWith}); empty: the player's choice. */
-        private String who = "";
+        private com.repit.guidingwind.quest.JourneyRequest ask = com.repit.guidingwind.quest.JourneyRequest.PLAIN;
+        /** What was searched, when it was a place (for quests that wait for it). */
+        private java.util.Optional<com.repit.guidingwind.target.CompassTarget> target = java.util.Optional.empty();
+        /** The player's own journey, set aside by a quest: it comes back when this one ends. */
+        private @Nullable Guide before;
 
         Guide(GlobalPos pos, GuidingWindApi.Source source, @Nullable ResourceLocation questId, @Nullable ResourceKey<Structure> structure) {
             this.pos = pos;
@@ -61,16 +65,23 @@ public final class GuideManager {
         public GlobalPos pos() { return pos; }
         public GuidingWindApi.Source source() { return source; }
         public @Nullable ResourceLocation questId() { return questId; }
+        /** The quest that began it through {@link com.repit.guidingwind.quest.Quests}, or null; and which of its objectives. */
+        public @Nullable ResourceLocation quest() { return ask.quest(); }
+        public String step() { return ask.step(); }
+        public com.repit.guidingwind.quest.JourneyLook look() { return ask.look(); }
+        public @Nullable Guide before() { return before; }
         public boolean underground() { return underground; }
         /** Drawn as red footprints instead of wind. */
-        public boolean tracks() { return source == GuidingWindApi.Source.BESTIARY; }
+        public boolean tracks() { return ask.trail().isEmpty() ? source == GuidingWindApi.Source.BESTIARY : ask.trail().equals("footprints"); }
+        /** Black wind. */
+        boolean dark() { return ask.trail().isEmpty() ? source == GuidingWindApi.Source.DIVINATION : ask.trail().equals("dark"); }
     }
 
     /** Reached a tracked mob at this distance (blocks), whatever the arrival radius of places. */
     private static final double MOB_ARRIVAL = 4.5;
 
     private static GuidePayload payload(GuidePayload.Action action, Guide g) {
-        return new GuidePayload(action, g.pos, g.tracks(), g.source == GuidingWindApi.Source.DIVINATION, g.who);
+        return new GuidePayload(action, g.pos, g.tracks(), g.dark(), g.ask.look());
     }
 
     /** Tracks a living mob: the guide follows it (positions refreshed twice a second while it is loaded). */
@@ -78,31 +89,69 @@ public final class GuideManager {
         Guide g = new Guide(GlobalPos.of(mob.level().dimension(), mob.blockPosition()), source, null, null);
         g.entity = mob.getUUID();
         SearchScheduler.cancel(player.getUUID()); // an older search must not take its place
-        String who = NEXT.remove(player.getUUID());
-        if (who != null) g.who = who;
-        GUIDES.put(player.getUUID(), g);
-        PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.START, g));
+        begin(player, g);
     }
 
-    /** Who will lead the next journey of a player (asked just before its search). */
-    static final Map<UUID, String> NEXT = new ConcurrentHashMap<>();
+    /** Every journey begins here: with what was asked for it, and the one it interrupts kept aside when a quest takes the lead. */
+    private static void begin(ServerPlayer player, Guide g) {
+        var ask = NEXT.remove(player.getUUID());
+        if (ask != null) g.ask = ask;
+        Back waiting = BACK.remove(player.getUUID());
+        Guide old = GUIDES.put(player.getUUID(), g);
+        if (g.ask.aside()) g.before = old == null ? waiting == null ? null : waiting.guide : old.ask.aside() ? old.before : old;
+        PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.START, g));
+        if (!g.ask.message().isEmpty()) player.sendSystemMessage(com.repit.guidingwind.quest.Journey.say(g.ask.message()));
+    }
+
+    /** Ends the journey going on; one set aside comes back in a moment. */
+    public static void release(ServerPlayer player) {
+        Guide g = GUIDES.get(player.getUUID());
+        stop(player);
+        if (g != null && g.before != null) BACK.put(player.getUUID(), new Back(g.before, 6));
+    }
+
+    /** A journey about to come back, in half-seconds: the end of the other one is seen first. */
+    private record Back(Guide guide, int left) {}
+
+    private static final Map<UUID, Back> BACK = new ConcurrentHashMap<>();
+
+    private static void comeBack(MinecraftServer server) {
+        BACK.forEach((uuid, b) -> {
+            ServerPlayer p = server.getPlayerList().getPlayer(uuid);
+            if (p == null || GUIDES.containsKey(uuid)) BACK.remove(uuid); // gone, or led elsewhere since
+            else if (b.left > 0) BACK.put(uuid, new Back(b.guide, b.left - 1));
+            else resume(p);
+        });
+    }
+
+    /** The journey set aside comes back now. */
+    public static void resume(ServerPlayer p) {
+        Back b = BACK.remove(p.getUUID());
+        if (b == null) return;
+        GUIDES.put(p.getUUID(), b.guide);
+        PacketDistributor.sendToPlayer(p, payload(GuidePayload.Action.START, b.guide));
+        p.displayClientMessage(Component.translatable("message.guidingwind.quest.back"), true);
+    }
+
+    /** What the next journey of a player carries (asked just before its search). */
+    public static final Map<UUID, com.repit.guidingwind.quest.JourneyRequest> NEXT = new ConcurrentHashMap<>();
     private static final Map<UUID, Guide> GUIDES = new ConcurrentHashMap<>();
     private static int tickCounter;
 
     public static void start(ServerPlayer player, GlobalPos pos, GuidingWindApi.Source source, @Nullable ResourceLocation questId) {
-        start(player, pos, source, questId, null);
+        start(player, pos, source, questId, null, java.util.Optional.empty());
     }
 
     public static void start(ServerPlayer player, GlobalPos pos, GuidingWindApi.Source source,
-                             @Nullable ResourceLocation questId, @Nullable ResourceKey<Structure> structure) {
+                             @Nullable ResourceLocation questId, @Nullable ResourceKey<Structure> structure, java.util.Optional<com.repit.guidingwind.target.CompassTarget> target) {
         Guide g = new Guide(pos, source, questId, structure);
-        String who = NEXT.remove(player.getUUID());
-        if (who != null) g.who = who;
-        GUIDES.put(player.getUUID(), g);
-        PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.START, g));
+        g.target = target;
+        begin(player, g);
     }
 
+    /** Ends everything, a journey set aside too. */
     public static void stop(ServerPlayer player) {
+        BACK.remove(player.getUUID());
         Guide g = GUIDES.remove(player.getUUID());
         if (g != null) PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.STOP, g));
     }
@@ -110,7 +159,7 @@ public final class GuideManager {
     /** Stops the guide only if it was started for this quest. */
     public static void stopQuest(ServerPlayer player, ResourceLocation questId) {
         Guide g = GUIDES.get(player.getUUID());
-        if (g != null && questId.equals(g.questId)) stop(player);
+        if (g != null && (questId.equals(g.questId) || questId.equals(g.quest()))) release(player);
     }
 
     public static @Nullable Guide get(ServerPlayer player) {
@@ -129,41 +178,56 @@ public final class GuideManager {
     public static void forget(UUID player) {
         GUIDES.remove(player);
         NEXT.remove(player);
+        BACK.remove(player);
     }
 
     public static void clear() {
         GUIDES.clear();
         NEXT.clear();
+        BACK.clear();
         GuidingWindApi.forgetOwed();
     }
 
     /** Twice a second: refine structure targets when close, then check arrival. */
     public static void tick(MinecraftServer server) {
-        if (GUIDES.isEmpty() || ++tickCounter % 10 != 0) return;
-        int r = ServerConfig.ARRIVAL_RADIUS.get();
-        long r2 = (long) r * r;
+        if (GUIDES.isEmpty() && BACK.isEmpty() || ++tickCounter % 10 != 0) return;
+        comeBack(server);
         GUIDES.forEach((uuid, g) -> {
             ServerPlayer p = server.getPlayerList().getPlayer(uuid);
-            if (p == null || !p.level().dimension().equals(g.pos.dimension())) return;
-            if (g.entity != null) follow(p, g);
-            double dx = p.getX() - g.pos.pos().getX(), dz = p.getZ() - g.pos.pos().getZ();
-            double h2 = dx * dx + dz * dz;
-            if (!g.refined && h2 < 160 * 160) refine(p, g);
-            boolean arrived;
-            if (g.entity != null) {
-                double dy = p.getY() - g.pos.pos().getY();
-                arrived = h2 + dy * dy <= MOB_ARRIVAL * MOB_ARRIVAL;
-            } else if (g.underground && g.box != null) {
-                arrived = g.box.isInside(p.blockPosition()); // inside the buried structure
-            } else {
-                arrived = h2 <= r2;
-            }
-            if (arrived) {
-                GUIDES.remove(uuid);
-                PacketDistributor.sendToPlayer(p, payload(GuidePayload.Action.ARRIVED, g));
-                p.displayClientMessage(Component.translatable("message.guidingwind.arrived"), true);
-            }
+            if (p != null) step(p, g);
         });
+    }
+
+    /** Where this player stands on the way: closer, or there. */
+    public static void step(ServerPlayer p) {
+        Guide g = GUIDES.get(p.getUUID());
+        if (g != null) step(p, g);
+    }
+
+    private static void step(ServerPlayer p, Guide g) {
+        if (!p.level().dimension().equals(g.pos.dimension())) return;
+        if (g.entity != null) follow(p, g);
+        double dx = p.getX() - g.pos.pos().getX(), dz = p.getZ() - g.pos.pos().getZ();
+        double h2 = dx * dx + dz * dz;
+        long r = g.ask.arrival() > 0 ? g.ask.arrival() : ServerConfig.ARRIVAL_RADIUS.get();
+        if (!g.refined && h2 < 160 * 160) refine(p, g);
+        boolean arrived;
+        if (g.entity != null) {
+            double dy = p.getY() - g.pos.pos().getY();
+            arrived = h2 + dy * dy <= MOB_ARRIVAL * MOB_ARRIVAL;
+        } else if (g.underground && g.box != null) {
+            arrived = g.box.isInside(p.blockPosition()); // inside the buried structure
+        } else {
+            arrived = h2 <= r * r;
+        }
+        if (arrived) {
+            GUIDES.remove(p.getUUID());
+            PacketDistributor.sendToPlayer(p, payload(GuidePayload.Action.ARRIVED, g));
+            p.displayClientMessage(Component.translatable("message.guidingwind.arrived"), true);
+            if (!g.ask.arrived().isEmpty()) p.sendSystemMessage(com.repit.guidingwind.quest.Journey.say(g.ask.arrived()));
+            if (g.before != null) BACK.put(p.getUUID(), new Back(g.before, 8));
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new com.repit.guidingwind.quest.JourneyEvent.Arrived(p, g.pos, g.target, g.quest(), g.step()));
+        }
     }
 
     /** Tracked mob: move the target with it (only when it moved, to keep packets rare). Lost or dead: last known place. */

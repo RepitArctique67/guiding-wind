@@ -30,7 +30,7 @@ If nothing is found, your levels are given back.
 
 Clicking a structure shows it in 3D, built from its real blocks and turning slowly. Drag to turn it, scroll to zoom.
 
-A structure you have never set foot in shows only a black silhouette with a lock, so the book doesn't spoil it. Walk into one once and its preview unlocks for good. You can also reveal it right away for 10 emeralds. Either way, **Start journey** always works.
+A structure you have never set foot in shows only a black silhouette with a lock, so the book doesn't spoil it. Walk into one once and its preview unlocks for good. You can also reveal it right away for 10 emeralds. Either way, **Begin journey** always works.
 
 When a structure is too big or too unusual to build in the book, only its outline shows, in ink: the wind struggles to sketch it, but the journey still works.
 
@@ -44,19 +44,21 @@ Clicking a biome shows a small piece of it in 3D, grown by the biome's own gener
 
 Biome previews lock like structures: visit the biome once, or reveal it for emeralds.
 
-## Tiers
+## Bookmarks
 
-Each chapter is split into three tiers by price. Tier 1 is open from the start. Tier 2 costs 16 emeralds and tier 3 costs 48, paid from the top of the chapter's list. Server owners can change this, or unlock tiers through quests instead (see [Configuration]($configuration)).
+A new compass opens with a few chapters. Each of the others is added with its bookmark. Hold the bookmark in one hand and the compass in the other, then use it. The order doesn't matter.
 
-## Upgrades
+| Bookmark | Craft with a piece of leather and | Or find it in | What it adds |
+|---|---|---|---|
+| Dimensions | 8 blaze rods, all around the leather | Nether fortresses and bastions | The Dimensions chapter, and guidance in the Nether and other hot or roofed dimensions |
+| Bestiary (needs Field Guide) | 8 rotten flesh, all around the leather | Common chests | The Bestiary chapter and footprint tracking |
+| Caves | A lantern | Common chests | The Caves chapter, and guidance underground and under water |
+| Groups | A bookshelf | Common chests | The Groups chapter |
+| Atlas (needs Surveyor) | An empty map | Common chests | The Atlas chapter |
+| Aircraft (needs Create: Aeronautics) | A phantom membrane | Common chests | The Aircraft chapter |
+| Divination | A soul lantern | Rare chests | The Divination chapter |
+| Astronomy | A nether star | Rare chests | The Astronomy chapter |
 
-Some features are added to the compass as upgrades, in any order:
+Common chests are those of dungeons, mineshafts, desert pyramids, jungle temples and similar places. Rare chests are those of ancient cities, stronghold libraries, end cities, trial chambers and woodland mansions.
 
-| Upgrade | How | Unlocks |
-|---|---|---|
-| Nether | 8 blaze rods around the compass in a crafting table | Guidance in the Nether and other hot or roofed dimensions |
-| Bestiary | 8 rotten flesh around the compass in a crafting table | The Bestiary chapter and footprint tracking |
-| Caves | A lantern with the compass in an anvil | Guidance underground and under water, the Caves chapter |
-| Stars | A nether star with the compass in an anvil (10 levels) | The Astronomy chapter |
-
-In creative mode the compass has every upgrade. Servers can turn off the upgrade requirement in the config.
+In creative mode the compass has every chapter. Servers can turn bookmarks off with `features.requireUpgrades` (see [Configuration]($configuration)).

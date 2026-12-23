@@ -1,0 +1,138 @@
+---
+title: "Quests: guides and winds"
+hide_meta: true
+---
+
+A journey can have its own guide (who shows the way) and its own wind (what blows around). They replace the player's choices for that journey only. In survival, a quest can use a guide the player has not earned yet.
+
+Both accept a name, or an object that describes everything.
+
+## Guide by name
+
+| `guide` | Who leads |
+|---|---|
+| `"wind"` | The wind alone, even if the player usually has a creature |
+| `"minecraft:fox"` | Any living creature, from the game or from a mod |
+| `"mypack:old_fox"` | A guide of a resource pack |
+| `"model:mypack:guidingwind/spirit"` | A Blockbench model of a resource pack |
+| `"gecko:mypack:spirit"` | An animated GeckoLib model of a resource pack |
+
+## Guide in detail
+
+```json
+"guide": {
+  "subject": "minecraft:fox",
+  "name": "Old Fox",
+  "nbt": "{Type:\"snow\"}",
+  "size": 1.5,
+  "ghost": true,
+  "light": 10,
+  "holds": "minecraft:lantern",
+  "moves": ["swim", "glide"],
+  "nearest": 4,
+  "farthest": 14,
+  "faster": 1.3,
+  "liveliness": 1.5,
+  "effects": { "walk": ["minecraft:cherry_leaves"] }
+}
+```
+
+| Setting | Values | Default | Meaning |
+|---|---|---|---|
+| `subject` | creature or model | required | Who it is. Several separated by <code>&#124;</code>: the first one available is used, handy with optional mods |
+| `name` | text or translation key | its usual name | Its name |
+| `nbt` | text, as in `/summon` | none | Its variant, colour, age or armour |
+| `size` | 0.1 to 5 | 1 | Times its usual size |
+| `ghost` | true, false | false | See-through |
+| `light` | -1 to 15 | -1 | Light around it. -1: only if it holds something that shines |
+| `holds` | item id | none | What it holds |
+| `moves` | `swim`, `water_walk`, `lava_walk`, `glide`, or `walk` alone | what suits it | What it can do besides walking |
+| `across` | true, false | false | Crosses in front of the player instead of leading |
+| `nearest` | 1.5 to 32 | 4 | How close it waits, in blocks |
+| `farthest` | 4 to 64 | 12 | How far ahead it goes |
+| `faster` | 1 to 3 | 1.1 | Its pace, compared to the player's |
+| `liveliness` | 0 to 2 | 1 | How much it plays about on the way |
+| `effects` | see below | what suits the motion | Particles for each motion |
+| `animations` | see below | found by name | Animations for each motion (GeckoLib models) |
+
+Examples of `nbt`:
+
+| Creature | `nbt` |
+|---|---|
+| A white horse | `{Variant:0}` |
+| A baby wolf | `{Age:-1}` |
+| An armoured skeleton | `{ArmorItems:[{},{},{},{id:"minecraft:golden_helmet",count:1}]}` |
+
+`effects` and `animations` take these motions: `walk`, `run`, `swim`, `glide`, `water_walk`, `lava_walk`, `jump`, `idle`. Particles are written as in the `/particle` command:
+
+```json
+"effects": {
+  "walk": ["minecraft:dust{color:[1.0,0.5,0.0],scale:1.0}"],
+  "swim": ["minecraft:bubble", "minecraft:glow"]
+}
+```
+
+## Your own models
+
+Models go in a resource pack that the players have, for example the one of your modpack.
+
+| Kind | Files | Name to use |
+|---|---|---|
+| Blockbench, exported as a Java block or item model | `assets/mypack/models/guidingwind/spirit.json` and its textures | `model:mypack:guidingwind/spirit` |
+| GeckoLib (the mod must be installed) | `assets/mypack/geo/spirit.geo.json`, `assets/mypack/animations/spirit.animation.json`, `assets/mypack/textures/spirit.png` | `gecko:mypack:spirit` |
+
+Animations of a GeckoLib model are found by their names (an animation with `walk` in its name is used to walk). When the names are different, say which is which:
+
+```json
+"guide": {
+  "subject": "gecko:mypack:spirit|minecraft:allay",
+  "animations": { "walk": "animation.spirit.float", "idle": "animation.spirit.rest" }
+}
+```
+
+A player without the model or without GeckoLib sees the allay here.
+
+> [!TIP]
+> The fastest way to find good settings is the book: in creative, open the Guides chapter, make a guide with the **+** poster and adjust it with the gear while it turns in front of you. The settings there are the ones of this page.
+
+## Wind by name
+
+| `wind` | What blows |
+|---|---|
+| `"own"`, `"own_fire"` | The wind of the mod, or its ablaze version |
+| `"firefly"`, `"bubble"`, `"mist"`, `"dust_ball"`, `"tumbleweed"`, `"footprint"` | The other winds of the mod |
+| `"windy"`, `"windy_fire"` | The winds of Windy, if it is installed |
+| `"mypack:sakura"` | A wind of a resource pack |
+
+## Wind in detail
+
+```json
+"wind": {
+  "style": "own",
+  "look": { "tint": "#7FD4FF", "opacity": 1.0, "light": 8 },
+  "motion": { "density": 1.5, "speed": 0.8, "length": 1.4, "lifetime": 1.2 }
+}
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `style` | `own` | The wind it starts from, by name |
+| `particles` | none | Particles instead, written as in `/particle`. Several make a mix |
+| `look.tint` | `#FFFFFF` | Its colour |
+| `look.opacity` | 1 | Times the usual opacity |
+| `look.light` | 0 | Light it gives, 0 to 15 |
+| `look.height` | 0 | How much higher it blows |
+| `motion.density` | 1 | More or fewer streaks. The player's own limit still applies |
+| `motion.speed`, `motion.length`, `motion.lifetime` | 1 | Times the usual speed, length and duration |
+
+A wind of petals and sparks:
+
+```json
+"wind": { "particles": ["minecraft:cherry_leaves", "minecraft:end_rod"], "motion": { "density": 2 } }
+```
+
+## Guide and wind together
+
+With a `wind` and no `guide`, the wind leads alone, so everyone sees it. With both, the creature leads and the wind blows around it.
+
+A guide or a wind can hold 16,000 characters at most.

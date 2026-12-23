@@ -2,13 +2,20 @@ package com.repit.guidingwind.command;
 
 import com.repit.guidingwind.guide.GuidingWindApi;
 import com.repit.guidingwind.target.CompassTarget;
+import com.repit.guidingwind.guide.Tiers;
+import com.repit.guidingwind.quest.JourneyFiles;
+import com.repit.guidingwind.quest.Quests;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.commands.arguments.ResourceOrTagKeyArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.core.GlobalPos;
@@ -23,8 +30,11 @@ import java.util.Collection;
 /**
  * /guidingwind guide &lt;players&gt; structure|biome &lt;id or #tag&gt;
  * /guidingwind guide &lt;players&gt; pos &lt;x y z&gt;
+ * /guidingwind journey &lt;players&gt; &lt;file id or JSON&gt;
+ * /guidingwind unlock &lt;players&gt; &lt;chapter&gt; &lt;tier&gt;
  * /guidingwind stop &lt;players&gt;
- * Usable from QuestLog's "questlog:command" reward with no code dependency.
+ * /guidingwind follow [quest]: for every player, what a quest offered.
+ * Usable from the command reward of any quest mod.
  */
 public final class GuidingWindCommand {
 
@@ -33,8 +43,21 @@ public final class GuidingWindCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("guidingwind")
-                .requires(s -> s.hasPermission(2))
-                .then(Commands.literal("guide")
+                .then(Commands.literal("follow") // what a quest offered in the chat: every player may accept
+                        .executes(c -> Quests.follow(c.getSource().getPlayerOrException()) ? 1 : gone(c.getSource()))
+                        .then(Commands.argument("quest", ResourceLocationArgument.id())
+                                .executes(c -> Quests.follow(c.getSource().getPlayerOrException(), ResourceLocationArgument.getId(c, "quest")) ? 1 : gone(c.getSource()))))
+                .then(admin("journey")
+                        .then(Commands.argument("players", EntityArgument.players())
+                                .then(Commands.argument("journey", StringArgumentType.greedyString())
+                                        .suggests((c, b) -> SharedSuggestionProvider.suggestResource(JourneyFiles.ids(), b))
+                                        .executes(GuidingWindCommand::journey))))
+                .then(admin("unlock").requires(s -> Tiers.enabled() && s.hasPermission(2))
+                        .then(Commands.argument("players", EntityArgument.players())
+                                .then(Commands.argument("chapter", StringArgumentType.word())
+                                        .suggests((c, b) -> SharedSuggestionProvider.suggest(java.util.Arrays.stream(Tiers.Chapter.values()).map(Tiers.Chapter::key), b))
+                                        .then(Commands.argument("tier", IntegerArgumentType.integer(1, Tiers.MAX)).executes(GuidingWindCommand::unlock)))))
+                .then(admin("guide")
                         .then(Commands.argument("players", EntityArgument.players())
                                 .then(Commands.literal("structure")
                                         .then(Commands.argument("target", ResourceOrTagKeyArgument.resourceOrTagKey(Registries.STRUCTURE))
@@ -45,7 +68,7 @@ public final class GuidingWindCommand {
                                 .then(Commands.literal("pos")
                                         .then(Commands.argument("pos", BlockPosArgument.blockPos())
                                                 .executes(GuidingWindCommand::guidePos)))))
-                .then(Commands.literal("guides")
+                .then(admin("guides")
                         .then(Commands.literal("give").then(Commands.argument("players", EntityArgument.players()).then(Commands.argument("guide", net.minecraft.commands.arguments.ResourceLocationArgument.id())
                                 .executes(c -> guides(c, true)))))
                         .then(Commands.literal("take").then(Commands.argument("players", EntityArgument.players()).then(Commands.argument("guide", net.minecraft.commands.arguments.ResourceLocationArgument.id())
@@ -55,17 +78,64 @@ public final class GuidingWindCommand {
                                 c.getSource().sendSystemMessage(Component.translatable("message.guidingwind.guides.list", p.getDisplayName(), String.join(", ", com.repit.guidingwind.guide.Guides.owned(p))));
                             return 1;
                         }))))
-                .then(Commands.literal("prices")
+                .then(admin("prices")
                         .executes(c -> prices(c.getSource(), ""))
                         .then(Commands.argument("filter", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
                                 .executes(c -> prices(c.getSource(), com.mojang.brigadier.arguments.StringArgumentType.getString(c, "filter")))))
-                .then(Commands.literal("stop")
+                .then(admin("stop")
                         .then(Commands.argument("players", EntityArgument.players())
                                 .executes(c -> {
                                     Collection<ServerPlayer> players = EntityArgument.getPlayers(c, "players");
                                     players.forEach(GuidingWindApi::stop);
                                     return players.size();
                                 }))));
+    }
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> admin(String name) {
+        return Commands.literal(name).requires(s -> s.hasPermission(2));
+    }
+
+    private static int gone(CommandSourceStack src) {
+        src.sendFailure(Component.translatable("message.guidingwind.quest.gone"));
+        return 0;
+    }
+
+    /** Begins a journey written in a file (its id), or written here as JSON. */
+    private static int journey(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+        String raw = StringArgumentType.getString(c, "journey").trim();
+        com.google.gson.JsonObject j;
+        try {
+            if (raw.startsWith("{")) j = com.google.gson.JsonParser.parseString(raw).getAsJsonObject();
+            else {
+                var id = net.minecraft.resources.ResourceLocation.tryParse(raw);
+                j = id == null ? null : JourneyFiles.get(id);
+            }
+        } catch (RuntimeException e) {
+            j = null;
+        }
+        if (j == null) {
+            c.getSource().sendFailure(Component.translatable("message.guidingwind.quest.unknown_journey", raw));
+            return 0;
+        }
+        int n = 0;
+        for (ServerPlayer p : EntityArgument.getPlayers(c, "players")) {
+            String why = Quests.start(p, j, raw.startsWith("{") ? "command" : raw);
+            if (why == null) n++;
+            else c.getSource().sendFailure(Component.translatable("message.guidingwind.quest.cannot", p.getDisplayName(), why));
+        }
+        return n;
+    }
+
+    private static int unlock(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+        String key = StringArgumentType.getString(c, "chapter");
+        var chapter = Tiers.Chapter.byKey(key);
+        if (chapter == null) {
+            c.getSource().sendFailure(Component.translatable("message.guidingwind.unknown", key));
+            return 0;
+        }
+        Collection<ServerPlayer> players = EntityArgument.getPlayers(c, "players");
+        players.forEach(p -> Tiers.unlock(p, chapter, IntegerArgumentType.getInteger(c, "tier")));
+        return players.size();
     }
 
     /** Gives or takes a guide. */

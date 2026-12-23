@@ -17,9 +17,16 @@ public final class ClientConfig {
     public static final ModConfigSpec.IntValue GUIDE_LIGHT;
     public static final ModConfigSpec.ConfigValue<String> GUIDE_HOLDS;
     public static final ModConfigSpec.ConfigValue<String> GUIDE_MOVES;
-    public static final ModConfigSpec.BooleanValue GUIDE_GHOST, GUIDE_ACROSS, BOOK_MOTION, GUIDE_WIND;
+    public static final ModConfigSpec.BooleanValue GUIDE_GHOST, GUIDE_ACROSS, BOOK_MOTION, GUIDE_WIND, QUEST_TAKEOVER, QUEST_LOOKS;
+    public static final ModConfigSpec.EnumValue<com.repit.guidingwind.quest.Journey.Mode> QUEST_JOURNEYS;
     public static final ModConfigSpec.ConfigValue<String> BOOK_TABS, GUIDE_PLACES, GUIDE_FAVOURITES, GUIDE_ORDER;
-    public enum Trails { FULL, LIGHT, OFF }
+    public enum Trails implements net.neoforged.neoforge.common.TranslatableEnum {
+        FULL, LIGHT, OFF;
+
+        @Override public net.minecraft.network.chat.Component getTranslatedName() {
+            return net.minecraft.network.chat.Component.translatable("screen.guidingwind.livingwind.trails." + name().toLowerCase(java.util.Locale.ROOT));
+        }
+    }
     public static final ModConfigSpec.BooleanValue LW_ENABLED, LW_WINDY_NEAR;
     public static final ModConfigSpec.EnumValue<com.repit.guidingwind.compat.livingwind.LivingWindProfile.Preset> LW_PRESET;
     public static final ModConfigSpec.DoubleValue LW_FAR, LW_NEAR, LW_GUSTS, LW_PUSH, LW_RETURN;
@@ -47,7 +54,7 @@ public final class ClientConfig {
                 "Read live: no restart needed.").define("steerWindyWind", true);
         USE_WINDY_SPRITES = b.comment("If the Windy mod is installed, draw the guiding wind with Windy's own sprites.")
                 .define("useWindySprites", true);
-        GUIDE = b.comment("Who shows the way: empty = the wind, the id of any living creature (e.g. minecraft:fox), a model (gecko:<id> or model:<id>),",
+        GUIDE = b.translation("guidingwind.configuration.guide.who").comment("Who shows the way: empty = the wind, the id of any living creature (e.g. minecraft:fox), a model (gecko:<id> or model:<id>),",
                 "or the id of a wind of a pack made to guide. It then walks ahead of the player.",
                 "Only an image: it cannot be touched or hurt.").define("guide", "");
         GUIDE_NEAREST = b.comment("The guide always walks ahead. When the player comes closer than this (blocks), it speeds up, however fast the player is.")
@@ -66,6 +73,12 @@ public final class ClientConfig {
         GUIDE_GHOST = b.comment("The guide is see-through, like a ghost.").define("guideGhost", false);
         GUIDE_ACROSS = b.comment("When there is no way on, the guide vanishes and waits on the other side, instead of stopping at the edge.").define("guideAcross", false);
         GUIDE_WIND = b.comment("With a creature guide: the wind streaks, and Living Wind's wind turned toward the target, show too. Off: the creature alone.").define("guideWind", false);
+        b.comment("Quests (QuestLog, FTB Quests): how far they may lead you.").push("quests");
+        QUEST_JOURNEYS = b.comment("AUTO: a quest may start its journey by itself. ASK: it only asks in the chat. MANUAL: only from the book's Missions.")
+                .defineEnum("journeys", com.repit.guidingwind.quest.Journey.Mode.AUTO, com.repit.guidingwind.quest.Journey.Mode.AUTO, com.repit.guidingwind.quest.Journey.Mode.ASK, com.repit.guidingwind.quest.Journey.Mode.MANUAL);
+        QUEST_TAKEOVER = b.comment("A quest that asks for it may interrupt the journey you chose. Yours comes back when the quest's ends.").define("takeover", true);
+        QUEST_LOOKS = b.comment("A quest may choose the guide and the wind of its journeys. Off: always yours.").define("looks", true);
+        b.pop();
         b.comment("Living Wind (either edition): during a journey, its wind blows toward your target, for you alone.").push("livingWind");
         LW_ENABLED = b.comment("Steer Living Wind's wind toward the target you are tracking. Read live.").define("steer", true);
         LW_PRESET = b.comment("GENTLE, NORMAL or STORM; CUSTOM uses the three values below.").defineEnum("preset", com.repit.guidingwind.compat.livingwind.LivingWindProfile.Preset.NORMAL);

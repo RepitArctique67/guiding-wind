@@ -22,7 +22,7 @@ Minecraft 1.21.1 · NeoForge · Client and server
   - **Guides.** Pick who shows the way, like a character: a wind, or a creature on a poster with its own name, story and held item. Capture creatures with the Wind Lasso, keep each guide to some places, trade them as items. Four guides to begin with: a fox, a glowing allay, a dolphin and a strider.
   - **Dimensions.** Every dimension of every mod, hidden until you visit it, each page in its own colours.
   - **Bestiary** (with Field Guide). Track any creature you have scanned, by glowing footprints.
-  - **Missions** (with Bountiful or QuestLog). Bounties and quests, with routes worked out for you.
+  - **Missions** (with Bountiful, QuestLog or FTB Quests). Bounties and quests, with routes worked out for you.
   - **Atlas** (with Antique Atlas). Your hand-drawn map inside the book, your landmarks one click away.
   - **Caves.** A 3D ink map of the cave around you, and a way out.
   - **Divination, soul lanterns and astronomy.** Darker arts for finding players and treasure. (Still in progress)
@@ -48,14 +48,16 @@ None of these is required. Each one adds features when it is present.
 
 | Mod | Adds | Tested with |
 |---|---|---|
-| [QuestLog](https://modrinth.com/mod/questlog) | Quests in the Missions page, auto-guidance to quest objectives | 3.6.0 |
+| [QuestLog](https://modrinth.com/mod/questlog) | Quests in the Missions page; quests that lead to their objectives, with their own guide and wind | 3.6.0 |
+| [FTB Quests](https://www.curseforge.com/minecraft/mc-mods/ftb-quests-forge) | The same, with tasks and rewards in its editor | 2101.1.42 |
 | [Bountiful](https://modrinth.com/mod/bountiful) | Bounties in the Missions page | 8.0.0-beta.2 |
 | [Field Guide](https://modrinth.com/mod/field-guide) | The Bestiary: scanned creatures can be tracked | 1.27.2 |
 | [Antique Atlas 4](https://modrinth.com/mod/antique-atlas-4) + [Surveyor](https://modrinth.com/mod/surveyor) | The map in the book; found places written on your atlas. Fabric mods: they need [Sinytra Connector](https://modrinth.com/mod/connector) and Forgified Fabric API | AA4 3.1.2, Surveyor 1.2.4 |
 | [Create: Aeronautics](https://modrinth.com/mod/create-aeronautics) | The compass in the Navigation Table, remembered aircraft | 1.3.3 |
 | [Spyglass Astronomy](https://modrinth.com/mod/spyglass-astronomy) | Constellations you discover give echo fragments | 1.0.20 |
-| [Windy](https://modrinth.com/mod/windy) | The guiding wind drawn in Windy's style | 1.1.1 |
-| [JEI](https://modrinth.com/mod/jei) | The compass upgrades (crafting rings and anvil) shown in the recipe viewer | 19.76.1 |
+| [Windy](https://modrinth.com/mod/windy) | The guiding wind drawn in Windy's style; Windy's own wind blows toward your target | 1.1.1 |
+| Living Wind (or its client edition, never both) | Its wind and plants lead you to your target | 1.5.1 |
+| [JEI](https://modrinth.com/mod/jei) | The bookmark recipes shown in the recipe viewer | 19.76.1 |
 
 Known issue: Create: Aeronautics bundles Veil 4.3.2, and Sodium 0.8.15 refuses any Veil older than 4.5.3. Use Sodium 0.8.13 with Aeronautics until Sable ships a newer Veil. This conflict is between Sodium and Veil, not with Guiding Wind.
 
@@ -65,9 +67,9 @@ Everything can be changed in game: **Mods → Guiding Wind → Config**. You can
 
 | File | Contents |
 |---|---|
-| `guidingwind-common.toml` | Turn each feature on or off: Nether, Bestiary, caves, missions, gusts, soul lantern, divination, astronomy, Atlas and Aeronautics bridges, required upgrades |
-| `guidingwind-server.toml` (per world) | Search radius, blacklist, XP prices and auto-pricing, tiers and their emerald costs, preview locking and reveal cost, soul lantern |
-| `guidingwind-client.toml` | Wind look and density, sounds |
+| `guidingwind-common.toml` | Turn each feature on or off: Dimensions, Groups, Bestiary, caves, missions, gusts, soul lantern, divination, astronomy, Atlas and Aeronautics bridges, bookmarks to collect |
+| `guidingwind-server.toml` (per world) | Search radius, blacklist, XP prices and auto-pricing, preview locking and reveal cost, soul lantern |
+| `guidingwind-client.toml` | Look of the wind, the guide and the book, quests, Living Wind |
 
 The defaults are made for normal survival play.
 

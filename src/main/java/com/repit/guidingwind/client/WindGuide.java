@@ -29,7 +29,7 @@ public final class WindGuide {
     private static @Nullable BlockPos arrivalPos;
     private static int gustTicks, gustCooldown, arrivalTicks;
     private static boolean visible;
-    /** "Get out of the cave": client-only guide toward the nearest opening to the sky. */
+    /** "Find the cave exit": client-only guide toward the nearest opening to the sky. */
     private static boolean exitMode;
     /** Cave entrance of a buried structure (first point of the entry route): the wind leads here, fireflies take over inside. */
     private static @Nullable BlockPos entrance;
@@ -38,7 +38,7 @@ public final class WindGuide {
     private static java.util.List<BlockPos> entry = java.util.List.of();
 
     /** The journey left aside while looking for the way out of a cave: it goes on once outside. */
-    private record Aside(GlobalPos target, boolean tracks, boolean dark, String name, @Nullable String who) {}
+    private record Aside(GlobalPos target, boolean tracks, boolean dark, String name, com.repit.guidingwind.quest.JourneyLook look) {}
 
     private static @Nullable Aside aside;
 
@@ -64,7 +64,7 @@ public final class WindGuide {
     /** The server refined the target (real structure centre, with depth), or a tracked mob moved. No gust. */
     static void update(GlobalPos pos, boolean footprints, boolean black) {
         if (exitMode) { // the way out first
-            if (aside != null) aside = new Aside(pos, footprints, black, aside.name(), aside.who());
+            if (aside != null) aside = new Aside(pos, footprints, black, aside.name(), aside.look());
             return;
         }
         dark = black;
@@ -106,13 +106,13 @@ public final class WindGuide {
             mc.player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.guidingwind.exit_outside"), true);
             return;
         }
-        if (!exitMode && target != null) aside = new Aside(target, tracks, dark, leadingTo, GuideDef.imposed);
+        if (!exitMode && target != null) aside = new Aside(target, tracks, dark, leadingTo, JourneyStyle.now());
         target = GlobalPos.of(mc.player.level().dimension(), mc.player.blockPosition());
         exitMode = true;
         entrance = null;
         WindField.clearRoute();
         leadingTo = "";
-        GuideDef.imposed = null;
+        JourneyStyle.clear();
         dark = false;
         tracks = false;
         requestRoute(mc.player.blockPosition());
@@ -167,7 +167,7 @@ public final class WindGuide {
         tracks = a.tracks();
         dark = a.dark();
         leadingTo = a.name();
-        GuideDef.imposed = a.who();
+        JourneyStyle.set(a.look());
         if (!way.isEmpty()) route(way);
     }
 
@@ -204,7 +204,7 @@ public final class WindGuide {
 
     static void stop() {
         MobGuide.present();
-        GuideDef.imposed = null; // chosen for that journey only
+        JourneyStyle.clear(); // chosen for that journey only
         entrance = null;
         aside = null;
         entry = java.util.List.of();
@@ -229,7 +229,7 @@ public final class WindGuide {
         com.repit.guidingwind.compat.livingwind.LivingWindLink.arrived();
         boolean led = MobGuide.leads();
         if (!tracks) MobGuide.arrived();
-        GuideDef.imposed = null; // chosen for that journey only
+        JourneyStyle.clear(); // chosen for that journey only
         arrivalTicks = tracks || led ? 0 : 80; // the whirl of wind only ends a wind guide
         if (tracks && net.minecraft.client.Minecraft.getInstance().level != null) HuntReveal.start(net.minecraft.client.Minecraft.getInstance().level, pos.pos()); // M4: ring, crimson climb, glow
         if (dark) HuntReveal.darkRing(pos.pos()); // divination: a black line circling the sensed area
@@ -239,7 +239,7 @@ public final class WindGuide {
     static void reset() {
         MobGuide.present();
         MobGuide.forget();
-        GuideDef.imposed = null;
+        JourneyStyle.left();
         aside = null;
         entry = java.util.List.of();
         newLevel();
@@ -326,6 +326,7 @@ public final class WindGuide {
         LocalPlayer player = mc.player;
         ClientLevel level = mc.level;
         if (player == null || level == null || mc.isPaused()) return;
+        JourneyStyle.tell(player);
         String here = placeNow(level, player);
         if (here.equals(steady)) other = 0;
         else if (++other >= 40) { steady = here; other = 0; }
@@ -351,7 +352,8 @@ public final class WindGuide {
             if (arrivalTicks == 0 && target == null) dark = false; // the black wind of a divination ends with it
         }
 
-        visible = holdsCompass(player) && featuresAllow(player, level);
+        boolean free = JourneyStyle.withoutBook() && !exitMode; // a quest may lead without the compass
+        visible = free || holdsCompass(player) && featuresAllow(player, level);
         if (!visible) { gustTicks = 0; return; } // compass put away (or not the right one): the guiding wind falls
         if (exitMode && level.canSeeSky(BlockPos.containing(player.getEyePosition()))) { // out in the open: done
             Aside before = aside;
@@ -385,7 +387,7 @@ public final class WindGuide {
         // Underground / under water: only the Cave Guide leads there (fireflies, bubbles, cave wind).
         // (A track is the Bestiary's: it follows its mob anywhere, the Cave upgrade is not needed for it.)
         boolean inside = WindField.deepInside(level, BlockPos.containing(player.getEyePosition()));
-        if (inside && !exitMode && !tracks && !CompassFeature.CAVES.allowedFor(player)) {
+        if (inside && !exitMode && !tracks && !free && !CompassFeature.CAVES.allowedFor(player)) {
             if (!caveHintShown) {
                 caveHintShown = true;
                 player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
@@ -405,7 +407,7 @@ public final class WindGuide {
             BlockPos cave = WindField.underground() && !WindField.water() ? WindField.pathEnd() : null; // in a cave: the end of the path found through the air
             if (cave != null) MobGuide.lead(level, player, cave, true);
             else MobGuide.lead(level, player, aim, h < 40);
-            if (!ClientConfig.GUIDE_WIND.get()) return; // the creature alone, unless the wind is asked for too
+            if (!JourneyStyle.windToo()) return; // the creature alone, unless the wind is asked for too
         }
 
         if (gustTicks > 0) {
@@ -485,7 +487,7 @@ public final class WindGuide {
     /** Underground: spawn on the cave path found by {@link WindField}, flowing to the next cell. */
     private static void spawnCave(ClientLevel level, RandomSource rand, double speed) {
         net.minecraft.world.phys.Vec3[] trail = WindField.trail();
-        String chosen = WindPacks.chosen(place(level)); // a wind picked for this place flows along the same path
+        String chosen = WindPacks.now(place(level)); // a wind picked for this place flows along the same path
         boolean beam = chosen == null || chosen.equals("firefly") || chosen.equals("bubble");
         if (beam && !level.dimensionType().hasCeiling() && trail != null && trail.length >= 4) {
             // Firefly beam: born near the start of the path, they flow along it (see WindStreakParticle).
@@ -556,7 +558,7 @@ public final class WindGuide {
 
     private static String styleIn(ClientLevel level, String place) {
         boolean water = place.equals("water"), below = water || place.equals("cave");
-        String chosen = WindPacks.chosen(place); // the player's wind for this place
+        String chosen = WindPacks.now(place); // the player's wind for this place
         if (chosen != null && !chosen.equals("footprint")) return chosen;
         if (below && !level.dimensionType().hasCeiling()) return water ? "bubble" : "firefly";
         return WindSkin.draw(level.dimensionType().ultraWarm() ? "own_fire" : "own");
@@ -564,7 +566,7 @@ public final class WindGuide {
 
     private static boolean spawn(ClientLevel level, double x, double y, double z, double vx, double vy, double vz) {
         CHECK.set(x, y, z);
-        String chosen = WindPacks.chosen(place(level));
+        String chosen = WindPacks.now(place(level));
         // Only in open air: the wind is part of the world (under water, the wind picked for water).
         if (!level.getBlockState(CHECK).isAir() && !(chosen != null && WindField.water() && WindField.swimmable(level, CHECK))) return false;
         if (chosen != null && !chosen.equals("footprint")) return WindSpawner.spawn(level, chosen, x, y, z, vx, vy, vz);

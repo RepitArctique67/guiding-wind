@@ -77,6 +77,30 @@ public final class WindClientTests {
         }
     }
 
+    /** Only with Interactive Foliage, Sway, Sodium and Sable (which brings Veil) in run/clienttest/mods. */
+    @ClientTest(value = "Living Wind: plants still follow it when Veil recompiles the shaders", order = 98)
+    public static void plantsBendWithVeil(ClientTestContext ctx) {
+        if (!LivingWindLink.present() || !ModList.get().isLoaded("veil") || !ModList.get().isLoaded("mc2_interactivefoliage")) return;
+        ctx.waitTicks(100); // Veil compiles in the background
+        int[] seen = ctx.onClient(() -> {
+            int plain = 0, wind = 0, veil = 0;
+            for (int id = 1; id < 6000; id++) {
+                if (!org.lwjgl.opengl.GL20.glIsProgram(id)) continue;
+                int[] n = new int[1], shaders = new int[8];
+                org.lwjgl.opengl.GL20.glGetAttachedShaders(id, n, shaders);
+                for (int i = 0; i < n[0]; i++) {
+                    String text = org.lwjgl.opengl.GL20.glGetShaderSource(shaders[i]);
+                    if (!text.contains("WIND_LEAN")) continue;
+                    if (text.contains("livingwind")) wind++; else plain++;
+                    if (!text.startsWith("#version 150")) veil++;
+                }
+            }
+            return new int[]{plain, wind, veil};
+        });
+        check(seen[1] > 0 && seen[0] == 0, "foliage shaders without Living Wind's wind: " + seen[0] + ", with it: " + seen[1]);
+        check(seen[2] > 0, "Veil could not compile the foliage shader");
+    }
+
     @ClientTest(value = "Living Wind: natural again as soon as the world is left", order = 99)
     public static void livingWindNextWorld(ClientTestContext ctx) {
         if (System.getProperty("guidingwind.test.livingwind", "").isEmpty()) return;

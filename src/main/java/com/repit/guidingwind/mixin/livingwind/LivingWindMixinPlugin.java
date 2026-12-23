@@ -8,14 +8,15 @@ import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
-/** Adds the Living Wind mixin only on a client where either edition is installed: otherwise nothing is even looked up. */
+/** Adds the Living Wind mixins only on a client where either edition is installed: otherwise nothing is even looked up. */
 public final class LivingWindMixinPlugin implements IMixinConfigPlugin {
     @Override
     public List<String> getMixins() {
         try {
             var mods = LoadingModList.get();
             boolean present = mods.getModFileById("livingwind") != null || mods.getModFileById("livingwind_client") != null;
-            return present && FMLLoader.getDist().isClient() ? List.of("ClientWindStateMixin") : null;
+            if (!present || !FMLLoader.getDist().isClient()) return null;
+            return mods.getModFileById("veil") != null ? List.of("ClientWindStateMixin", "VeilShaderMixin") : List.of("ClientWindStateMixin");
         } catch (RuntimeException | LinkageError e) {
             return null;
         }

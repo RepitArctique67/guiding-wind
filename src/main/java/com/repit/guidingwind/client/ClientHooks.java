@@ -17,7 +17,7 @@ public final class ClientHooks {
 
     public static void onGuide(GuidePayload payload) {
         switch (payload.action()) {
-            case START -> { GuideDef.imposed = payload.who().isEmpty() ? null : payload.who(); WindGuide.start(payload.pos(), payload.tracks()); WindGuide.dark = payload.dark(); }
+            case START -> { JourneyStyle.set(payload.look()); WindGuide.start(payload.pos(), payload.tracks()); WindGuide.dark = payload.dark(); }
             case STOP -> WindGuide.stoppedByServer();
             case ARRIVED -> WindGuide.arrived(payload.pos());
             case GUST -> WindGuide.playGust();

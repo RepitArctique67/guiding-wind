@@ -33,7 +33,8 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
 
     /** The wind that draws a built-in style (the pack's version if one defines it, else the unchanged look). */
     public static WindDef of(String style) {
-        WindDef d = raw(style);
+        WindDef quest = com.repit.guidingwind.client.JourneyStyle.wind();
+        WindDef d = quest != null && WindSkin.base(quest.style()).equals(WindSkin.base(style)) ? quest.as(style) : raw(style);
         double cap = WindRules.maxDensity; // the server's density cap
         return d.density() > cap ? d.with(d.length(), d.lifetime(), cap, d.speed(), d.opacity(), d.tint(), d.light()) : d;
     }
@@ -97,6 +98,23 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
     public static String chosen(String place) {
         String s = CHOICE.get(place);
         return s == null || banned(s) ? null : WindSkin.draw(s); // a wind the server bans: back to the mod's pick
+    }
+
+    /** The wind that leads here now: a quest's for this journey, else the player's; null: the mod picks. */
+    public static String now(String place) {
+        WindDef quest = com.repit.guidingwind.client.JourneyStyle.wind();
+        if (quest == null || !quest.contexts().isEmpty() && !quest.contexts().contains(place) || WindRules.banned(quest.style())) return chosen(place);
+        return WindSkin.draw(quest.style());
+    }
+
+    /** A quest's wind, kept apart from the player's own mixes. */
+    public static WindDef forQuest(WindDef d) {
+        return custom(d.style()) || !d.particles().isEmpty() ? d.as("custom_quest") : d.as(WindSkin.base(d.style()));
+    }
+
+    /** A style there is something to draw with. */
+    public static boolean known(String style) {
+        return !style.equals("footprint") && (byStyle.containsKey(style) || java.util.List.of("own", "own_fire", "firefly", "bubble", "dust_ball", "mist", "tumbleweed", "ally").contains(style));
     }
 
     /** The wind of this place, chosen or not. */

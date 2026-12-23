@@ -59,7 +59,7 @@ public enum CompassFeature {
             case BESTIARY -> CommonConfig.BESTIARY.get();
             case CAVES -> CommonConfig.CAVES.get();
             case STARS -> CommonConfig.ASTRONOMY.get();
-            case GROUPS -> true;
+            case GROUPS -> CommonConfig.GROUPS.get();
             case ATLAS -> CommonConfig.ATLAS.get();
             case DIVINATION -> CommonConfig.DIVINATION.get();
             case AIRCRAFT -> CommonConfig.AERONAUTICS.get();

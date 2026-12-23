@@ -200,8 +200,8 @@ public final class RobustnessClientTests {
         });
         try {
             journey(ctx);
+            ctx.await("the failing renderer is asked", 30, () -> tried[0] > 0);
             ctx.waitTicks(100);
-            check(tried[0] > 0, "the failing renderer was never asked");
             check(mc.level != null && mc.player != null, "the game stopped");
         } finally {
             ctx.onClient(() -> ClientConfig.GUIDE.set(""));

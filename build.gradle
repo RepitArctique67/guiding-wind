@@ -27,6 +27,10 @@ repositories {
         forRepository { maven { name = "BlameJared"; url = "https://maven.blamejared.com" } }
         filter { includeGroup "mezz.jei"; includeGroup "net.mezzdev.config" }
     }
+    exclusiveContent { // FTB Quests (optional compat)
+        forRepository { maven { name = "FTB"; url = "https://maven.ftb.dev/releases" } }
+        filter { includeGroup "dev.ftb.mods" }
+    }
 }
 
 base {
@@ -72,6 +76,8 @@ neoForge {
         // The gametest system is also enabled by default for other run configs under the /test command.
         gameTestServer {
             type = "gameTestServer"
+            // With -Pquests=..., each combination of quest mods has its own folder: they can be tested side by side
+            if (project.findProperty('quests')) gameDirectory = project.file("run/gametest-${project.findProperty('quests')}")
             systemProperty 'guidingwind.dumpPrices', 'true'
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
@@ -124,6 +130,8 @@ configurations {
     runtimeClasspath.extendsFrom localRuntime
     // Mods de test (QuestLog, Cloth Config) copies avec le jar par deployModrinth
     testMods { canBeConsumed = false; canBeResolved = true; transitive = false; extendsFrom localRuntime }
+    testMods.exclude group: 'dev.ftb.mods' // the profile gets FTB Quests from Modrinth App or CurseForge, if wanted
+    testMods.exclude group: 'maven.modrinth', module: 'architectury-api' // comes with FTB Quests
     testMods.exclude group: 'mezz.jei' // JEI needs its own libraries: install it in the profile from Modrinth App
     // Mods only for the Modrinth test profile, never on the dev runtime (Fabric mods through Connector).
     profileMods { canBeConsumed = false; canBeResolved = true; transitive = false }
@@ -132,7 +140,16 @@ configurations {
 dependencies {
     // QuestLog : dependance optionnelle (compilation + test en dev)
     compileOnly "maven.modrinth:questlog:${questlog_version}"
-    localRuntime "maven.modrinth:questlog:${questlog_version}"
+    // -Pquests=none | questlog | ftb | both (default): which quest mods run in dev, to try each combination
+    def quests = (project.findProperty('quests') ?: 'both').toString()
+    if (quests in ['both', 'questlog']) localRuntime "maven.modrinth:questlog:${questlog_version}"
+    // FTB Quests: optional compat (compat/ftbquests), API only, never shipped
+    ['ftb-quests-neoforge:2101.1.42', 'ftb-library-neoforge:2101.1.41', 'ftb-teams-neoforge:2101.1.12'].each {
+        compileOnly("dev.ftb.mods:${it}") { transitive = false }
+        if (quests in ['both', 'ftb']) localRuntime("dev.ftb.mods:${it}") { transitive = false }
+    }
+    compileOnly "maven.modrinth:architectury-api:13.0.11+neoforge"
+    if (quests in ['both', 'ftb']) localRuntime "maven.modrinth:architectury-api:13.0.11+neoforge"
     localRuntime "maven.modrinth:cloth-config:15.0.140+neoforge"
     localRuntime "maven.modrinth:EwYg6C78:1.1.1+1.21-neoforge" // Windy (style Windy du vent)
     localRuntime "maven.modrinth:yacl:3.8.2+1.21.1-neoforge"

@@ -33,6 +33,13 @@ description='''${mod_description}'''
     ordering="AFTER"
     side="BOTH"
 
+[[dependencies.${mod_id}]]
+    modId="ftbquests"
+    type="optional"
+    versionRange="[2101.1,)"
+    ordering="AFTER"
+    side="BOTH"
+
 # Optional integrations (detected at runtime, never required): listed so launchers and players can see them.
 [[dependencies.${mod_id}]]
     modId="bountiful"
