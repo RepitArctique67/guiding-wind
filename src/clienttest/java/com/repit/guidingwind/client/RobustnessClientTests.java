@@ -206,8 +206,7 @@ public final class RobustnessClientTests {
             mc.disconnect(new GenericMessageScreen(Component.literal("next")));
         });
         ctx.await("world left", 60, () -> mc.level == null && mc.getSingleplayerServer() == null);
-        // not ctx.onClient: a slow computer needs longer to make a world than that call waits
-        mc.execute(() -> mc.createWorldOpenFlows()
+        makeWorld(ctx, () -> mc.createWorldOpenFlows()
                 .createFreshLevel(
                         name,
                         new LevelSettings(
@@ -271,6 +270,18 @@ public final class RobustnessClientTests {
         } finally {
             ctx.onServerDo(p -> p.serverLevel().getWorldBorder().setSize(5.9e7));
         }
+    }
+
+    /**
+     * Makes a world once the resources are read: the game waits for them while it makes a world, but does not go on reading them,
+     * and would stay there for ever. A guide or a wind deleted by a test before has them read again a little later.
+     */
+    static void makeWorld(ClientTestContext ctx, Runnable make) {
+        ctx.await("the resources are read", 60, () -> {
+            if (ctx.mc().getOverlay() != null) return false;
+            make.run();
+            return true;
+        });
     }
 
     /** On firm ground in the open: the test before left the player high above a sea, where no creature leads. */
