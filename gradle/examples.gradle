@@ -1,0 +1,19 @@
+// The examples of the wiki section "For creators" are real files, tried by the tests: docs/examples (CreatorClientTests) and
+// AddonGameTest. ./gradlew build refuses a page that does not show them word for word.
+
+def verify = tasks.register('examplesCheck') {
+    group = 'verification'
+    description = 'Checks that the wiki shows the examples that the tests try'
+    doLast {
+        def flat = { String s -> s.readLines()*.trim().join('\n').trim() }
+        def pages = fileTree('docs/docs/creators') { include '*.mdx' }.collect { flat(it.getText('UTF-8')) }.join('\n')
+        def examples = fileTree('docs/examples') { include '**/*.json', 'pack/pack.mcmeta' }.collectEntries { [(it.path): it.getText('UTF-8')] }
+        def java = file('src/main/java/com/repit/guidingwind/test/AddonGameTest.java')
+        examples[java.path] = java.getText('UTF-8').split('// wiki:start')[1].split('// wiki:end')[0]
+        examples.each { path, text ->
+            if (!pages.contains(flat(text))) throw new GradleException("docs/docs/creators does not show ${relativePath(path)} as it is: copy it into its page")
+        }
+    }
+}
+
+tasks.named('check') { dependsOn verify }

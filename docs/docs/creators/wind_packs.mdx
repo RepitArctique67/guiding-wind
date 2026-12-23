@@ -1,0 +1,135 @@
+---
+title: "Make a wind pack"
+hide_meta: true
+---
+
+A wind pack is a normal Minecraft resource pack with one small file per wind. No code is needed.
+
+| You want to | Do |
+|---|---|
+| Make a wind out of particles | [In the game](#in-the-game) or [a new wind](#a-new-wind) |
+| Change the colour or the amount of an existing wind | [Change a wind of the mod](#change-a-wind-of-the-mod) |
+| Choose what tumbles along the ground | [Tumbling objects](#tumbling-objects) |
+| Give a quest its own wind | [In a quest](#in-a-quest) |
+
+A pack changes how a wind looks, how much there is and how fast it goes. A new way of moving needs code.
+
+## In the game
+
+1. In the book, click the settings ribbon, then **My winds**.
+2. Pick a wind and click **Adjust**, or make a new mix and choose its particles, from Minecraft or any mod.
+3. In **Advanced...**, click **Export .zip**. The pack is written in `guidingwind/exports`, in the game folder.
+
+The zip is a resource pack, ready to share. It holds your mixes, the winds you changed, and everything in your winds folder.
+
+## A new wind
+
+```
+mypack/
+  pack.mcmeta
+  assets/mypack/guidingwind/winds/sakura.json
+```
+
+`pack.mcmeta`:
+
+```json
+{ "pack": { "pack_format": 34, "description": "My winds and guides" } }
+```
+
+`sakura.json`:
+
+```json
+{
+  "name": "Sakura",
+  "style": "custom_mypack_sakura",
+  "particles": ["minecraft:cherry_leaves", "minecraft:end_rod"],
+  "motion": { "density": 1.5, "speed": 1.0, "length": 1.2, "lifetime": 1.0 },
+  "look": { "tint": "#FFD0E0", "opacity": 0.9, "light": 6 }
+}
+```
+
+Turn the pack on. **Sakura** is now in *My winds* and in the Guides chapter.
+
+> [!WARNING]
+> `style` must start with `custom_`, and no other pack may use the same one: put the name of your pack in it. With another style, players cannot pick the wind. Only quests can use it.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `name` | the file's name | What players read |
+| `style` | `own` | `custom_` and a name of your own |
+| `particles` | none | One or more, written as in `/particle`: `minecraft:dust{color:[1.0,0.5,0.0],scale:1.0}` |
+| `motion.density` | 1 | How many particles |
+| `motion.speed` | 1 | How fast they go toward the target. 0: they stay where they appear |
+| `motion.length` | 1 | Their size |
+| `motion.lifetime` | 1 | How long they last |
+| `look.tint` | `#FFFFFF` | A colour laid over them. White changes nothing |
+| `look.opacity` | 1 | How visible they are |
+| `look.light` | 0 | Glow in the dark, 0 to 15 |
+| `contexts` | everywhere | For quests: the places where this wind blows, among `outdoor`, `cave`, `water`, `hot` |
+
+The numbers of `motion` go from 0.05 to 10. A server can lower the amount of wind or ban a wind: see [Configuration]($configuration).
+
+If a particle comes from a mod the player does not have, the others are used. If none is left, the usual wind blows.
+
+## Change a wind of the mod
+
+Use the same file name as the mod, in its own folder: `assets/guidingwind/guidingwind/winds/`. This `own.json` makes the wind golden:
+
+```json
+{
+  "name": "Wind",
+  "style": "own",
+  "contexts": ["outdoor"],
+  "look": { "tint": "#FFE9A8" }
+}
+```
+
+| File | Wind | In `motion.length` |
+|---|---|---|
+| `own.json` | The wind, also when Windy draws it | Length of the streaks |
+| `own_fire.json` | The ablaze wind of hot places | Length of the streaks |
+| `firefly.json` | Fireflies | Size |
+| `bubble.json` | Bubbles | Size |
+| `mist.json` | Low mist | Size |
+| `dust_ball.json` | Dust balls | Size |
+| `tumbleweed.json` | Tumbling objects | Size |
+| `footprint.json` | Footprints of a tracked creature | Size |
+
+Keep the `style` of the mod's file, which is its name. A player who has changed this wind in *My winds* keeps their own settings.
+
+To redraw the wind itself, replace its textures: see [Wind and logo]($artists/wind).
+
+## Tumbling objects
+
+`tumbleweed.json`, in the same folder. `subject` is a block or an item of any mod:
+
+```json
+{
+  "name": "Tumbleweed",
+  "style": "tumbleweed",
+  "subject": "minecraft:hay_block",
+  "contexts": ["outdoor"]
+}
+```
+
+Write several with <code>&#124;</code> between them: the first one that is installed is used. A model of your own works too: see [Make a guide]($creators/guides).
+
+## In a quest
+
+```json
+"guidingwind": { "wind": "mypack:sakura" }
+```
+
+The name is the folder of the pack, then the file. Quests can also describe a wind without a pack: see [Guides and winds]($quest_looks).
+
+## Try it quickly
+
+Put your files in `guidingwind/winds`, in the game folder. It is a resource pack that is always on, and the game reads a wind again as soon as you save it. You can also drop files on the workshop window.
+
+| What you see | Look at |
+|---|---|
+| The wind is not in the list | Its `style` must start with `custom_` |
+| Nothing changed | A comma or a quote is missing: search the log for `Wind pack` |
+| The usual wind blows instead | The particle is not installed, or its settings are wrong: the workshop says which |
+
+All the files of this page: [example pack](https://github.com/RepitArctique67/guiding-wind/tree/main/docs/examples/pack).

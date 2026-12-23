@@ -1,0 +1,6 @@
+{
+  "name": "Spirit",
+  "style": "guide",
+  "subject": "model:mypack:guidingwind/spirit|minecraft:allay",
+  "guide": { "ghost": true, "light": 10, "moves": ["glide"] }
+}

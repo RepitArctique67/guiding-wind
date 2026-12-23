@@ -1,0 +1,130 @@
+---
+title: "Make an add-on mod"
+hide_meta: true
+---
+
+For NeoForge 1.21.1 mods, in Java. Everything here needs Guiding Wind 1.28.0 or later.
+
+## Setup
+
+In `build.gradle`:
+
+```groovy
+repositories {
+    exclusiveContent {
+        forRepository {
+            ivy {
+                url = 'https://github.com/RepitArctique67/guiding-wind/releases/download'
+                patternLayout { artifact 'v[revision]/[module]-[revision].[ext]' }
+                metadataSources { artifact() }
+            }
+        }
+        filter { includeGroup 'guidingwind' }
+    }
+}
+
+dependencies {
+    compileOnly 'guidingwind:guidingwind:1.28.0'
+}
+```
+
+To have it in your test game as well, put its jar in the `mods` folder of your run directory.
+
+In `neoforge.mods.toml`:
+
+```toml
+[[dependencies.mymod]]
+    modId="guidingwind"
+    type="optional"
+    versionRange="[1.28.0,)"
+    ordering="AFTER"
+    side="BOTH"
+```
+
+When it is optional, use its classes only in a class of your own that you call after `ModList.get().isLoaded("guidingwind")`.
+
+## Calls
+
+`com.repit.guidingwind.guide.GuidingWindApi`, on the server thread:
+
+| Call | Does |
+|---|---|
+| `startJourney(player, json)` | Starts a journey written with the [journey settings]($journey_settings). Returns `null`, or the reason it cannot |
+| `guideTo(player, globalPos, source, questId)` | Leads straight to a place. `questId` may be `null` |
+| `searchAndGuide(player, target, source)` | Finds the nearest structure or biome, then leads there |
+| `guideWith(player, who)` | Who leads on the next journey: a creature, a model or a pack guide |
+| `stop(player)` | Ends the journey |
+| `giveGuide(player, guide)`, `takeGuide`, `hasGuide` | The guides a player owns in survival |
+
+`startJourney` is enough for most mods:
+
+```java
+JsonObject journey = new JsonObject();
+journey.addProperty("target", "#minecraft:village");
+journey.addProperty("guide", "minecraft:fox");
+String problem = GuidingWindApi.startJourney(player, journey);
+if (problem != null) player.sendSystemMessage(Component.literal(problem));
+```
+
+## Events
+
+On `NeoForge.EVENT_BUS`, on the server, in `com.repit.guidingwind.quest`:
+
+```java
+NeoForge.EVENT_BUS.addListener((JourneyEvent.Arrived event) -> {
+    ServerPlayer player = event.getPlayer();
+    GlobalPos place = event.getPos();
+});
+```
+
+| Event | When | Holds |
+|---|---|---|
+| `JourneyEvent.Arrived` | A player reached the place they were led to | `getPos()`, `getTarget()`, `getQuest()`, `getStep()` |
+| `JourneyEvent.Captured` | A player captured a creature | `getCreature()` |
+
+## Add a quest mod
+
+Its quests then appear in Missions, start their journeys and use every journey setting, like those of QuestLog and FTB Quests. Write a `QuestSource`:
+
+```java
+public static final class MyQuests implements QuestSource {
+    static final ResourceLocation QUEST = ResourceLocation.fromNamespaceAndPath("myquests", "first_village");
+
+    /** Call it from FMLCommonSetupEvent, inside event.enqueueWork. */
+    public static void init() {
+        Quests.add("myquests", new MyQuests());
+    }
+
+    @Override
+    public Component name() {
+        return Component.literal("My Quests");
+    }
+
+    @Override
+    public List<Active> active(ServerPlayer player) {
+        if (player.getTags().contains("found_village")) return List.of();
+        JsonObject objective = new JsonObject();
+        objective.addProperty("structure", "#minecraft:village");
+        return List.of(new Active(
+                QUEST, Component.literal("Find a village"), true, null, List.of(new Step("1", objective, null))));
+    }
+
+    @Override
+    public void arrived(ServerPlayer player, JourneyEvent.Arrived journey) {
+        if (QUEST.equals(journey.getQuest())) player.addTag("found_village");
+    }
+
+    @Override
+    public void captured(ServerPlayer player, String creature) {}
+}
+```
+
+- `active` is called often: return only the quests the player is working on, and keep it fast.
+- In `Active`, `true` means that the player follows this quest: its journey may start by itself. The next value holds the quest's own journey settings, or `null`.
+- A `Step` is an objective. Guiding Wind finds where it leads from the fields it knows: `structure`, `biome`, `position`, `entity`, `item`, `dimension`. A `#` in front makes it a tag.
+
+## What can change
+
+`GuidingWindApi`, `JourneyEvent`, `QuestSource` and `Quests.add` are made for other mods. The rest of the code can change in any version.
+
+Something is missing? [Open an issue](https://github.com/RepitArctique67/guiding-wind/issues) and say what your mod needs.

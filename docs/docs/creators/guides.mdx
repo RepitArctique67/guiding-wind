@@ -1,0 +1,91 @@
+---
+title: "Make a guide"
+hide_meta: true
+---
+
+A guide is the creature or the model that leads the player. A pack can add ready-made ones to the **Guides** chapter.
+
+## In the game
+
+In creative, click the settings ribbon of the book, then **Guide**. Pick a creature or a model, adjust it, and click **Save this guide**. Its file is written in your winds folder, `guidingwind/winds` in the game folder. **Export .zip** then puts it in the pack you share: see [Make a wind pack]($creators/wind_packs).
+
+The posters of the Guides chapter are different: they belong to the player and are not in the pack.
+
+## In a pack
+
+The file goes with the winds: `assets/mypack/guidingwind/winds/old_fox.json`.
+
+```json
+{
+  "name": "Old Fox",
+  "style": "guide",
+  "subject": "minecraft:fox",
+  "guide": {
+    "size": 1.4,
+    "moves": ["swim"],
+    "holds": "minecraft:lantern",
+    "places": ["outdoor", "cave"],
+    "lore": "It has walked these hills longer than anyone."
+  }
+}
+```
+
+| Setting | Meaning |
+|---|---|
+| `name` | What players read |
+| `style` | Always `guide` |
+| `subject` | A creature of any mod, or a model. Several with <code>&#124;</code> between them: the first one available is used |
+| `guide.places` | Where it may lead: `outdoor`, `cave`, `water`, `hot`. Not written: everywhere |
+| `guide.lore` | Its story, on its page |
+| `guide.size`, `guide.moves`, `guide.holds`... | The same settings as in quests, with the same limits: see [Guide in detail]($quest_looks#guide-in-detail) |
+
+`nbt` works only in quests, not in a pack.
+
+## Your own model
+
+A Blockbench model, exported as a Java block or item model, goes in `assets/mypack/models/guidingwind/spirit.json`. The folder must be `models/guidingwind`.
+
+```json
+{
+  "textures": { "body": "minecraft:block/amethyst_block", "particle": "minecraft:block/amethyst_block" },
+  "elements": [
+    {
+      "from": [4, 2, 4],
+      "to": [12, 14, 12],
+      "faces": {
+        "north": { "texture": "#body" },
+        "south": { "texture": "#body" },
+        "east": { "texture": "#body" },
+        "west": { "texture": "#body" },
+        "up": { "texture": "#body" },
+        "down": { "texture": "#body" }
+      }
+    }
+  ]
+}
+```
+
+Its guide, `assets/mypack/guidingwind/winds/spirit.json`:
+
+```json
+{
+  "name": "Spirit",
+  "style": "guide",
+  "subject": "model:mypack:guidingwind/spirit|minecraft:allay",
+  "guide": { "ghost": true, "light": 10, "moves": ["glide"] }
+}
+```
+
+Without the model, the allay takes its place. For animated models with GeckoLib, see [Your own models]($quest_looks#your-own-models).
+
+## Who can use it
+
+| Where | Rule |
+|---|---|
+| Creative | Everyone |
+| Survival | Everyone who has the pack, unless the server lists it in `guides.lockedGuides` |
+| Quests | `"guide": "mypack:old_fox"`, always |
+
+A locked guide is earned with `/guidingwind guides give <players> mypack:old_fox`, a quest reward, or [another mod]($creators/addons).
+
+All the files of this page: [example pack](https://github.com/RepitArctique67/guiding-wind/tree/main/docs/examples/pack).

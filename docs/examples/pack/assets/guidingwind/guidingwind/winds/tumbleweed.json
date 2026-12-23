@@ -1,0 +1,6 @@
+{
+  "name": "Tumbleweed",
+  "style": "tumbleweed",
+  "subject": "minecraft:hay_block",
+  "contexts": ["outdoor"]
+}

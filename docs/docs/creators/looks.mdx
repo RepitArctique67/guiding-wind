@@ -1,0 +1,56 @@
+---
+title: "Change looks, loot and recipes"
+hide_meta: true
+---
+
+## With a resource pack
+
+| To change | File |
+|---|---|
+| The page of one dimension | `assets/guidingwind/textures/gui/dimension/<mod>/<name>.png` |
+| The book, items, particles | The files listed in [For artists]($artists/start), at the same path |
+| Texts | `assets/guidingwind/lang/en_us.json`, with only the lines you change |
+
+**A page for a dimension.** For `twilightforest:twilight_forest`, draw `assets/guidingwind/textures/gui/dimension/twilightforest/twilight_forest.png`. The image is 512 x 256, with the book in the 320 x 200 pixels at the top left. Start from [the Nether's](https://github.com/RepitArctique67/guiding-wind/blob/main/src/main/resources/assets/guidingwind/textures/gui/dimension/minecraft/the_nether.png), and keep the zones of [The book]($artists/book#zones) free.
+
+Without a drawing, the book takes the colour of the dimension's sky or fog.
+
+## With a data pack
+
+| To change | File |
+|---|---|
+| A recipe | `data/guidingwind/recipe/<name>.json`, same names as [the mod's](https://github.com/RepitArctique67/guiding-wind/tree/main/src/main/resources/data/guidingwind/recipe) |
+| Which bookmarks chests give, and how often | `data/guidingwind/loot_table/bookmarks/common.json`, `nether.json`, `rare.json` |
+| Which chests give them | `data/guidingwind/loot_modifiers/bookmarks_common.json`, `bookmarks_nether.json`, `bookmarks_rare.json` |
+
+**A bookmark in your own loot table:**
+
+```json
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "guidingwind:bookmark",
+          "functions": [{ "function": "guidingwind:random_bookmark", "chapters": ["groups", "caves", "divination"] }]
+        }
+      ]
+    }
+  ]
+}
+```
+
+`random_bookmark` picks one of the `chapters` that can be used on this server: `nether`, `bestiary`, `caves`, `stars`, `groups`, `atlas`, `divination`, `aircraft`. If none can, it gives nothing.
+
+**One precise bookmark**, in a command:
+
+```
+/give @p guidingwind:bookmark[guidingwind:chapter="caves"]
+```
+
+In a recipe, the result takes `"components": { "guidingwind:chapter": "caves" }`.
+
+Journeys can also go in a data pack: see [Files, commands and API]($journey_files).

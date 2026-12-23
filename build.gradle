@@ -296,3 +296,4 @@ spotless {
 
 apply from: 'gradle/code-guide.gradle'
 apply from: 'gradle/artist-pages.gradle'
+apply from: 'gradle/examples.gradle'

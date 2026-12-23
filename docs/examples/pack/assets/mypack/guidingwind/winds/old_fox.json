@@ -1,0 +1,12 @@
+{
+  "name": "Old Fox",
+  "style": "guide",
+  "subject": "minecraft:fox",
+  "guide": {
+    "size": 1.4,
+    "moves": ["swim"],
+    "holds": "minecraft:lantern",
+    "places": ["outdoor", "cave"],
+    "lore": "It has walked these hills longer than anyone."
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "textures": { "body": "minecraft:block/amethyst_block", "particle": "minecraft:block/amethyst_block" },
+  "elements": [
+    {
+      "from": [4, 2, 4],
+      "to": [12, 14, 12],
+      "faces": {
+        "north": { "texture": "#body" },
+        "south": { "texture": "#body" },
+        "east": { "texture": "#body" },
+        "west": { "texture": "#body" },
+        "up": { "texture": "#body" },
+        "down": { "texture": "#body" }
+      }
+    }
+  ]
+}

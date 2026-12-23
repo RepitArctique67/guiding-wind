@@ -1,0 +1,6 @@
+{
+  "name": "Wind",
+  "style": "own",
+  "contexts": ["outdoor"],
+  "look": { "tint": "#FFE9A8" }
+}
