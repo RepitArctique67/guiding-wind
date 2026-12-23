@@ -201,12 +201,12 @@ public final class RobustnessClientTests {
     public static void searches(ClientTestContext ctx) {
         var mc = ctx.mc();
         String name = "gwsearch" + System.currentTimeMillis();
-        ctx.onClient(() -> {
+        onceRead(ctx, () -> {
             mc.level.disconnect();
             mc.disconnect(new GenericMessageScreen(Component.literal("next")));
         });
         ctx.await("world left", 60, () -> mc.level == null && mc.getSingleplayerServer() == null);
-        makeWorld(ctx, () -> mc.createWorldOpenFlows()
+        onceRead(ctx, () -> mc.createWorldOpenFlows()
                 .createFreshLevel(
                         name,
                         new LevelSettings(
@@ -273,13 +273,14 @@ public final class RobustnessClientTests {
     }
 
     /**
-     * Makes a world once the resources are read: the game waits for them while it makes a world, but does not go on reading them,
-     * and would stay there for ever. A guide or a wind deleted by a test before has them read again a little later.
+     * Leaves or makes a world once the resources are read. Leaving drops what the game still had to do, making one puts it off: in
+     * both cases a reading under way never ends, and the game stays stuck. A guide or a wind deleted by a test before has them
+     * read again a little later.
      */
-    static void makeWorld(ClientTestContext ctx, Runnable make) {
+    static void onceRead(ClientTestContext ctx, Runnable action) {
         ctx.await("the resources are read", 60, () -> {
             if (ctx.mc().getOverlay() != null) return false;
-            make.run();
+            action.run();
             return true;
         });
     }
