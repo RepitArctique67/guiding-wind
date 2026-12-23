@@ -20,7 +20,7 @@ The **client** shows: it receives a position and draws the way there by itself.
 | 3 | Server | `guide/GuidingWindApi.searchAndGuide` | Creates the search. Gives the price back if it finds nothing |
 | 4 | Server | `search/SearchScheduler` | Runs the `SearchJob` in the background, or a little each tick |
 | 5 | Server | `guide/GuideManager.start` | Remembers the journey. Sends `GuidePayload` (START) |
-| 6 | Client | `client/ClientHooks`, `client/WindGuide` | Holds the journey (target, way in, way out of a cave) in one object, `Journey`. Each tick, draws the wind (`tick` lists the steps) |
+| 6 | Client | `client/ClientHooks`, `client/WindGuide` | Holds the journey (target, way in, way out of a cave) in one object, `Journey`. Each tick, decides who shows the way (`tick` lists the steps); `client/WindSource` makes the wind appear around the player |
 | 7 | Client | `client/WindField` | Works out where the wind can flow: over hills, through caves |
 | 8 | Client | `client/MobGuide` | Walks the creature, if one leads |
 | 9 | Server | `guide/GuideManager.step` | Checks the distance. On arrival, sends ARRIVED and fires `JourneyEvent.Arrived` |
@@ -51,7 +51,7 @@ Quests, commands and other mods join at step 3 or 5, through `GuidingWindApi`.
 | The book | `CompassScreen` (opens, searches, passes the mouse and keys), `BookCover` (the object: cover, page that turns, quill), `Ribbons` (bookmarks), `BookMenu` (the gear), `Suggestions` (mods proposed after a #), `Ink` (panels, buttons, lines) |
 | A chapter | `BookPage`, then `ListPage` (a list), then `SplitPage` (a list and a right page) |
 | The Guides chapter | `GuidesPage` (what a click or a key does), `PosterBoard` (left page), `PosterSheet` (right page) |
-| Creature guide | `MobGuide.Way`, `Progress`, `Flight` (what it holds), `MobGuide.lead` (when it appears, when it is lost), `plan` and `take` (its way), `walk` (one tick: `followPlayer`, `wantedSpeed`, `easeSpeed`, `step`, `swim` or `onLand`), `WayShape` (geometry of the way) |
+| Creature guide | `MobGuide.Way`, `Progress`, `Flight` (what it holds), `MobGuide.lead` (when it appears, when it is lost), `plan` and `take` (its way), `walk` (one tick: `advance`, `followPlayer`, `wantedSpeed`, `easeSpeed`, `step`, `swim` or `onLand`), `WayShape` (geometry of the way) |
 | Missions | `Missions` (the list and the choice), `MissionRoutes` (the ways to reach a goal), `Bounties` (Bountiful) |
 | Biome preview | `BiomePreview` (the shape), `IslandGround` (surface, ores), `IslandPlants` (trees, flowers) |
 | Structure preview | `StructurePreview` (builds it), `PreviewLevel` (the pretend world), `PreviewQueue` (who waits for what), `Voxels` (what is sent) |

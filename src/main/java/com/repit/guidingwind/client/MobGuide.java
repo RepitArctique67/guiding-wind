@@ -288,27 +288,9 @@ public final class MobGuide {
         if (aim.getY() == 0) exact = false; // a place whose height is not known
         GuideDef guide = GuideDef.of(GuideDef.chosen());
         if (guide == null) return;
-        // another one takes over: this one goes first
-        if (world == level && mob != null && shown > 0 && !GuideDef.chosen().equals(mobId)) {
-            if (!leaving) vanish();
-            driven = 0;
-            return;
-        }
-        if (world != level
-                || mob == null
-                || !GuideDef.chosen().equals(mobId)
-                || !guide.usable().equals(shape)) {
-            if (!create(level, guide)) return;
-        }
+        if (!ready(level, guide)) return;
         settings(guide);
-        if (aim.distSqr(lastAim) > 64) { // another target: the rest of the way changes, without stopping
-            lastAim = aim;
-            progress = new Progress();
-            DEAD.clear();
-            search = null;
-            turnOff = !way.isEmpty();
-            wayEnds = false;
-        }
+        if (aim.distSqr(lastAim) > 64) changeAim(aim);
         if (leaving && shown > 0) {
             driven = 0;
             return;
@@ -317,12 +299,8 @@ public final class MobGuide {
         leaving = false;
         boolean hidden = shown <= 0;
         double far = hidden ? 0 : mob.position().distanceTo(player.position());
-        if (across) { // on the other side: the player finds their own way, it watches and waits
-            if (far < nearest() + 3) {
-                across = false;
-                way = new Way();
-                wayEnds = false;
-            } else if (far > 64 + farthest()) vanish();
+        if (across) {
+            waitAcross(far);
             return;
         }
         if (!hidden && mob.tickCount % 5 == 0) {
@@ -330,31 +308,68 @@ public final class MobGuide {
             openAhead = way.isEmpty()
                     || sees(level, player, way.pointAt(way.along + 1.5).add(0, mob.getEyeHeight(), 0));
         }
-        // Really lost (too far, gone another way, long out of sight while walking): it appears again ahead of the
-        // player.
-        boolean lost = !hidden
-                && (WayShape.flat(mob.position(), player.position()) > Math.max(24, farthest() + 10) + pace * 40
-                        || Math.abs(mob.getY() - player.getY()) > 32
-                        || !way.isEmpty() && way.aside > farthest() + pace * 10
-                        || unseen > 60 && still == 0);
-        left = lost ? left + 1 : 0;
+        left = !hidden && lost(player) ? left + 1 : 0;
         if (left > 30) {
             left = 0;
             vanish();
             return;
         }
-        if (hidden && landing != null) { // appears there
-            mob.moveTo(landing.x, landing.y, landing.z, WayShape.yawTo(landing, player.position()), 0);
-            mob.yBodyRot = mob.yBodyRotO = mob.yHeadRot = mob.yHeadRotO = mob.getYRot();
-            landing = null;
-            across = onGround = true;
-            speed = fall = 0;
-            unseen = left = 0;
-            shown = shownO = 0.01f;
+        if (hidden && landing != null) {
+            appearAcross(player);
             return;
         }
         if (!hidden && !way.isEmpty()) watch(level, far, exact);
         plan(level, player, hidden, exact);
+    }
+
+    /** The creature of this guide is in this world. False: it cannot be, or the one before it has to go first. */
+    private static boolean ready(ClientLevel level, GuideDef guide) {
+        String chosen = GuideDef.chosen();
+        boolean same = chosen.equals(mobId);
+        if (world == level && mob != null && shown > 0 && !same) {
+            if (!leaving) vanish();
+            driven = 0;
+            return false;
+        }
+        return world == level && mob != null && same && guide.usable().equals(shape) || create(level, guide);
+    }
+
+    /** Another target: the rest of the way changes, without stopping. */
+    private static void changeAim(BlockPos aim) {
+        lastAim = aim;
+        progress = new Progress();
+        DEAD.clear();
+        search = null;
+        turnOff = !way.isEmpty();
+        wayEnds = false;
+    }
+
+    /** On the other side: the player finds their own way, it watches and waits. */
+    private static void waitAcross(double far) {
+        if (far < nearest() + 3) {
+            across = false;
+            way = new Way();
+            wayEnds = false;
+        } else if (far > 64 + farthest()) vanish();
+    }
+
+    /** Really lost (too far, gone another way, long out of sight while walking): it appears again ahead of the player. */
+    private static boolean lost(LocalPlayer player) {
+        return WayShape.flat(mob.position(), player.position()) > Math.max(24, farthest() + 10) + pace * 40
+                || Math.abs(mob.getY() - player.getY()) > 32
+                || !way.isEmpty() && way.aside > farthest() + pace * 10
+                || unseen > 60 && still == 0;
+    }
+
+    /** Appears where it had chosen to land, turned toward the player. */
+    private static void appearAcross(LocalPlayer player) {
+        mob.moveTo(landing.x, landing.y, landing.z, WayShape.yawTo(landing, player.position()), 0);
+        mob.yBodyRot = mob.yBodyRotO = mob.yHeadRot = mob.yHeadRotO = mob.getYRot();
+        landing = null;
+        across = onGround = true;
+        speed = fall = 0;
+        unseen = left = 0;
+        shown = shownO = 0.01f;
     }
 
     /** It always gets there: stopped at an edge or going round in circles, it looks further around, then goes on from the other side. */
@@ -715,21 +730,7 @@ public final class MobGuide {
         }
         Vec3 pos = creature.position();
         double end = way.end();
-        if (!way.isEmpty()) followPlayer(creature, player, end);
-        double gap = Math.min(way.along - way.playerAlong, pos.distanceTo(player.position()) * 1.6 + 2),
-                near = nearest() + pace * 3,
-                most = farthest() + pace * 5; // more room at high speed
-        double goal = wantedSpeed(creature, gap, near, most);
-        if (doorAhead(level)) { // a closed door: the player opens it
-            goal = 0;
-            speed = Math.min(speed, 0.03);
-            rise = 0;
-        }
-        easeSpeed(goal, gap < near * 0.5 && goal > speed);
-        double before = way.along;
-        way.along = way.isEmpty() ? way.along : Mth.clamp(way.along + speed, 0, end);
-        if (way.along == before) speed = 0;
-        waiting = Math.abs(speed) > 0.01 ? 0 : waiting + 1;
+        advance(level, creature, player, end);
         boolean go = waiting == 0;
         Vec3 move = way.isEmpty() ? Vec3.ZERO : step(level, creature, pos, end, go);
         double x = pos.x + move.x, z = pos.z + move.z, y = pos.y;
@@ -747,15 +748,45 @@ public final class MobGuide {
         deep = false;
         climb = 0;
         y = swimming ? swim(level, creature, player, x, y, z, here) : onLand(creature, y, here, ahead, end);
-        motion = swimming
-                ? "swim"
-                : glides
-                        ? go ? "glide" : "idle"
-                        : !onGround && fall != 0
-                                ? "jump"
-                                : !go ? "idle" : wet ? "water_walk" : hot ? "lava_walk" : speed > 0.25 ? "run" : "walk";
+        motion = motionNow(go, wet, hot);
         creature.setPos(x, y, z);
         creature.setOnGround(onGround);
+        moveLegs(creature, move);
+        look(creature, player, go);
+        if (go) effects(level, creature, move);
+    }
+
+    /** How far along the way it goes this tick, for the player to keep up. */
+    private static void advance(ClientLevel level, LivingEntity creature, LocalPlayer player, double end) {
+        if (!way.isEmpty()) followPlayer(creature, player, end);
+        double gap = Math.min(way.along - way.playerAlong, creature.position().distanceTo(player.position()) * 1.6 + 2),
+                near = nearest() + pace * 3,
+                most = farthest() + pace * 5; // more room at high speed
+        double goal = wantedSpeed(creature, gap, near, most);
+        if (doorAhead(level)) { // a closed door: the player opens it
+            goal = 0;
+            speed = Math.min(speed, 0.03);
+            rise = 0;
+        }
+        easeSpeed(goal, gap < near * 0.5 && goal > speed);
+        double before = way.along;
+        way.along = way.isEmpty() ? way.along : Mth.clamp(way.along + speed, 0, end);
+        if (way.along == before) speed = 0;
+        waiting = Math.abs(speed) > 0.01 ? 0 : waiting + 1;
+    }
+
+    /** What it looks like doing: the names a guide gives its animations and effects. */
+    private static String motionNow(boolean go, boolean wet, boolean hot) {
+        if (swimming) return "swim";
+        if (glides) return go ? "glide" : "idle";
+        if (!onGround && fall != 0) return "jump";
+        if (!go) return "idle";
+        if (wet) return "water_walk";
+        if (hot) return "lava_walk";
+        return speed > 0.25 ? "run" : "walk";
+    }
+
+    private static void moveLegs(LivingEntity creature, Vec3 move) {
         float legs = creature.walkAnimation.position();
         if (lives) live(creature);
         if (creature.walkAnimation.position() == legs)
@@ -764,8 +795,6 @@ public final class MobGuide {
                             ? 0
                             : (float) Math.min(1, move.horizontalDistance() * 4),
                     0.4f);
-        look(creature, player, go);
-        if (go) effects(level, creature, move);
     }
 
     /** Where the player is along the way, and how fast they go along it. */
