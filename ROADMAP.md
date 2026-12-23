@@ -8,8 +8,8 @@ Players see no difference from this work.
 
 - [x] Checks on GitHub for every pull request, code formatter, contributor guides
 - [x] Shorter functions in the settings screens, the book pages and the 3D previews
-- [ ] Shorter functions on the server side: prices, structure and biome previews
-- [ ] Shorter functions at startup: registration, network messages, commands
+- [x] Shorter functions on the server side: prices, structure and biome previews
+- [x] Shorter functions at startup: registration, network messages, commands
 - [ ] `WindGuide` and `MobGuide`: group the values they keep in static fields
 
 Please do not send large changes to these files until their line is ticked: they would conflict.

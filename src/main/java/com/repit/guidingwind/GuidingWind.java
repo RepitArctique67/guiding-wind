@@ -72,78 +72,93 @@ public final class GuidingWind {
         modBus.addListener(GuidingWind::commonSetup);
         container.registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         container.registerConfig(ModConfig.Type.COMMON, CommonConfig.SPEC);
-        NeoForge.EVENT_BUS.addListener(StructureVisits::onTick); // structures visited: their preview opens
-        // every guidingwind key of the player data survives death
-        NeoForge.EVENT_BUS.addListener(StructureVisits::onClone);
+        worldEvents(NeoForge.EVENT_BUS);
+        playerEvents(NeoForge.EVENT_BUS);
+        serverEvents(NeoForge.EVENT_BUS);
+    }
 
-        NeoForge.EVENT_BUS.addListener(Missions::onRightClickBlock); // remembers the bounty boards
-        // soul harvested by the ritual knife
-        NeoForge.EVENT_BUS.addListener(Divination::onDeath);
-        // capture, before the creature answers (a villager trades)
-        NeoForge.EVENT_BUS.addListener(WindLassoItem::onInteract);
-        // journeys of quests written in files
-        NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent e) -> e.addListener(new JourneyFiles()));
-        NeoForge.EVENT_BUS.addListener(Quests::onArrived);
-        NeoForge.EVENT_BUS.addListener(Quests::onCaptured);
-        NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent e) -> GuidingWindCommand.register(e.getDispatcher()));
-        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post e) -> {
-            PresenceHistory.tick(e.getServer());
-            SearchScheduler.tick(e.getServer());
-            GuideManager.tick(e.getServer());
-            Quests.tick(e.getServer());
-            XpEconomy.tick(e.getServer());
-        });
-        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> { // the server's wind pack rules
-            if (e.getEntity() instanceof ServerPlayer player)
-                PacketDistributor.sendToPlayer(
-                        player,
-                        new WindRulesPayload(
-                                ServerConfig.WINDS_SHARED.get(),
-                                List.copyOf(ServerConfig.WIND_BLACKLIST.get()),
-                                ServerConfig.MAX_WIND_DENSITY.get()));
-        });
-        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
-            PreviewQueue.forget(event.getEntity().getUUID());
-            if (event.getEntity() instanceof ServerPlayer p) {
-                SearchScheduler.cancel(p.getUUID());
-                GuideManager.forget(p.getUUID());
-                ServerRequests.forget(p.getUUID());
-                Quests.forget(p.getUUID());
-                Missions.forget(p.getUUID());
-                GustCost.forget(p.getUUID());
-            }
-        });
-        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent e) -> {
-            if (e.getEntity() instanceof ServerPlayer p) {
-                GuideManager.resync(p);
-                Guides.starters(p); // the first time: four guides to begin with
-                Guides.sync(p); // which guides it may choose
-            }
-        });
-        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerRespawnEvent e) -> {
+    /** What players do in the world. */
+    private static void worldEvents(IEventBus bus) {
+        bus.addListener(StructureVisits::onTick); // structures visited: their preview opens
+        bus.addListener(Missions::onRightClickBlock); // remembers the bounty boards
+        bus.addListener(Divination::onDeath); // soul harvested by the ritual knife
+        bus.addListener(WindLassoItem::onInteract); // capture, before the creature answers (a villager trades)
+        bus.addListener(Quests::onArrived);
+        bus.addListener(Quests::onCaptured);
+    }
+
+    private static void playerEvents(IEventBus bus) {
+        bus.addListener(StructureVisits::onClone); // every guidingwind key of the player data survives death
+        bus.addListener(GuidingWind::onLogin);
+        bus.addListener(GuidingWind::onLogout);
+        bus.addListener((PlayerEvent.PlayerRespawnEvent e) -> {
             if (e.getEntity() instanceof ServerPlayer p) GuidingWindApi.onRespawn(p);
         });
-        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> {
+        bus.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> {
             if (e.getEntity() instanceof ServerPlayer p) SearchScheduler.cancel(p.getUUID());
         });
-        NeoForge.EVENT_BUS.addListener((ServerStartedEvent e) -> AutoPricing.start(e.getServer(), true));
-        NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent e) -> {
-            if (e.getPlayer() != null) return;
-            StructurePreview.clear();
-            // /reload: files may have changed, always recompute
-            AutoPricing.start(e.getPlayerList().getServer(), false);
-        });
-        NeoForge.EVENT_BUS.addListener((ServerStoppingEvent e) -> {
-            SearchScheduler.shutdown();
-            AutoPricing.clear();
-            Quests.clear();
-            CaveExitPlanner.clearCache();
-            StructureSearchJob.clearCache();
-            TargetCatalog.clear();
-            GuideManager.clear();
-            PresenceHistory.clear();
-            StructurePreview.clear();
-        });
+    }
+
+    private static void serverEvents(IEventBus bus) {
+        bus.addListener((RegisterCommandsEvent e) -> GuidingWindCommand.register(e.getDispatcher()));
+        // journeys of quests written in files
+        bus.addListener((AddReloadListenerEvent e) -> e.addListener(new JourneyFiles()));
+        bus.addListener((ServerStartedEvent e) -> AutoPricing.start(e.getServer(), true));
+        bus.addListener(GuidingWind::onServerTick);
+        bus.addListener(GuidingWind::onReload);
+        bus.addListener(GuidingWind::onServerStopping);
+    }
+
+    private static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        PacketDistributor.sendToPlayer( // the server's wind pack rules
+                player,
+                new WindRulesPayload(
+                        ServerConfig.WINDS_SHARED.get(),
+                        List.copyOf(ServerConfig.WIND_BLACKLIST.get()),
+                        ServerConfig.MAX_WIND_DENSITY.get()));
+        GuideManager.resync(player);
+        Guides.starters(player); // the first time: four guides to begin with
+        Guides.sync(player); // which guides it may choose
+    }
+
+    private static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        PreviewQueue.forget(event.getEntity().getUUID());
+        if (event.getEntity() instanceof ServerPlayer p) {
+            SearchScheduler.cancel(p.getUUID());
+            GuideManager.forget(p.getUUID());
+            ServerRequests.forget(p.getUUID());
+            Quests.forget(p.getUUID());
+            Missions.forget(p.getUUID());
+            GustCost.forget(p.getUUID());
+        }
+    }
+
+    private static void onServerTick(ServerTickEvent.Post event) {
+        PresenceHistory.tick(event.getServer());
+        SearchScheduler.tick(event.getServer());
+        GuideManager.tick(event.getServer());
+        Quests.tick(event.getServer());
+        XpEconomy.tick(event.getServer());
+    }
+
+    private static void onReload(OnDatapackSyncEvent event) {
+        if (event.getPlayer() != null) return; // sent to one player who joins: nothing has changed
+        StructurePreview.clear();
+        // /reload: files may have changed, always recompute
+        AutoPricing.start(event.getPlayerList().getServer(), false);
+    }
+
+    private static void onServerStopping(ServerStoppingEvent event) {
+        SearchScheduler.shutdown();
+        AutoPricing.clear();
+        Quests.clear();
+        CaveExitPlanner.clearCache();
+        StructureSearchJob.clearCache();
+        TargetCatalog.clear();
+        GuideManager.clear();
+        PresenceHistory.clear();
+        StructurePreview.clear();
     }
 
     private static void commonSetup(FMLCommonSetupEvent event) {
