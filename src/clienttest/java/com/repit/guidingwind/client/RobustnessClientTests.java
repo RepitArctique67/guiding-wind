@@ -309,8 +309,10 @@ public final class RobustnessClientTests {
                     + ", screen " + ctx.mc().screen + ", chosen " + GuideDef.chosen());
             hold(MobGuide.class, null, out);
             hold(WindGuide.class, null, out);
-            Object journey = field(WindGuide.class, null, "journey");
-            hold(journey.getClass(), journey, out);
+            for (Object part : List.of(
+                    field(WindGuide.class, null, "journey"),
+                    field(MobGuide.class, null, "way"),
+                    field(MobGuide.class, null, "progress"))) hold(part.getClass(), part, out);
             return out.append(']').toString();
         });
     }

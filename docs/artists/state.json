@@ -72,7 +72,7 @@
   "src/main/java/com/repit/guidingwind/client/GuidingWindClient.java": "84dc6acbe249ebbd",
   "src/main/java/com/repit/guidingwind/client/HuntReveal.java": "94fda0b87257be45",
   "src/main/java/com/repit/guidingwind/client/JourneyStyle.java": "44c60a48170c7be2",
-  "src/main/java/com/repit/guidingwind/client/MobGuide.java": "7e1ea65f011e59d9",
+  "src/main/java/com/repit/guidingwind/client/MobGuide.java": "8c28c7784f062ed9",
   "src/main/java/com/repit/guidingwind/client/Palette.java": "0894a89690138d3c",
   "src/main/java/com/repit/guidingwind/client/Perf.java": "c60bc9efb5bbb375",
   "src/main/java/com/repit/guidingwind/client/SafeDraw.java": "6b946dd3dfc5009a",
