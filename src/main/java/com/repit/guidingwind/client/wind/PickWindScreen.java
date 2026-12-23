@@ -47,7 +47,7 @@ public class PickWindScreen extends Screen {
 
     private int scroll;
 
-    PickWindScreen(Screen parent, String place) {
+    public PickWindScreen(Screen parent, String place) {
         super(Component.translatable("screen.guidingwind.pick_wind", MyWindsScreen.place(place)));
         this.parent = parent;
         this.place = place;
@@ -161,6 +161,10 @@ public class PickWindScreen extends Screen {
         return !cards.get(i).isEmpty() && !cards.get(i).equals(NEW) && mx >= x(i) + CARD_W - 16 && my < y(i) + 16;
     }
 
+    private boolean beastPencil(int i, double mx, double my) {
+        return !beasts.get(i).equals(NEW) && mx >= bx(i) + CARD_W - 16 && my < by(i) + 16;
+    }
+
     private static Component others() {
         return Component.translatable(
                 "screen.guidingwind.pick_wind.everywhere",
@@ -180,9 +184,19 @@ public class PickWindScreen extends Screen {
         graphics.drawCenteredString(font, title, width / 2, 6, Palette.TEXT);
         graphics.drawCenteredString(
                 font, Component.translatable("screen.guidingwind.pick_wind.hint"), width / 2, 17, Palette.HINT);
-        String chosen = creature().isEmpty() ? WindPacks.chosen(place) : "-"; // a creature: no wind is lit
-        int over = at(mouseX, mouseY);
+        int wind = at(mouseX, mouseY), beast = beastAt(mouseX, mouseY);
         graphics.enableScissor(0, TOP - 1, width, height - 25);
+        drawHeadings(graphics);
+        for (int i = 0; i < cards.size(); i++)
+            if (y(i) <= height && y(i) + cardH() >= TOP) drawWindCard(graphics, i, i == wind, mouseX, mouseY);
+        for (int i = 0; i < beasts.size(); i++)
+            if (by(i) <= height && by(i) + cardH() >= TOP) drawBeastCard(graphics, i, i == beast, mouseX, mouseY);
+        graphics.disableScissor();
+        if (beast >= 0) graphics.renderTooltip(font, beastHint(beast, mouseX, mouseY), mouseX, mouseY);
+        if (wind >= 0) graphics.renderTooltip(font, windHint(wind, mouseX, mouseY), mouseX, mouseY);
+    }
+
+    private void drawHeadings(GuiGraphics graphics) {
         int left = x(0), right = x(0) + cols() * (CARD_W + 4) - 4;
         graphics.drawString(
                 font,
@@ -195,135 +209,101 @@ public class PickWindScreen extends Screen {
         graphics.drawString(font, beastsName, left, line() + 2, Palette.TEXT, false);
         // the line between winds and creatures
         graphics.fill(left + font.width(beastsName) + 6, line() + 6, right, line() + 7, 0x80E8DCC0);
-        for (int i = 0; i < cards.size(); i++) {
-            if (y(i) > height || y(i) + cardH() < TOP) continue;
-            if (cards.get(i).equals(NEW)) { // a new mix
-                int x = x(i), y = y(i);
-                graphics.fill(x, y, x + CARD_W, y + cardH(), i == over ? Palette.CARD_EDGE_HOVER : Palette.CARD_EDGE);
-                graphics.fill(x + 1, y + 1, x + CARD_W - 1, y + cardH() - 1, Palette.SCENE);
-                int cx = x + CARD_W / 2, cy = y + cardH() / 2 - 6, color = i == over ? Palette.CHOSEN : Palette.TEXT;
-                graphics.fill(cx - 9, cy - 1, cx + 9, cy + 2, color);
-                graphics.fill(cx - 1, cy - 9, cx + 2, cy + 10, color);
-                graphics.drawCenteredString(
-                        font,
-                        font.plainSubstrByWidth(
-                                Component.translatable("screen.guidingwind.pick_wind.new")
-                                        .getString(),
-                                CARD_W - 4),
-                        cx,
-                        y + cardH() - 10,
-                        color);
-                continue;
-            }
-            String choice = cards.get(i), style = choice.isEmpty() ? WindGuide.automatic(place) : WindSkin.draw(choice);
-            boolean now = choice.isEmpty()
-                    ? chosen == null
-                    : chosen != null
-                            && !chosen.equals("-")
-                            && WindSkin.base(chosen).equals(choice);
-            int x = x(i), y = y(i);
-            graphics.fill(
-                    x,
-                    y,
-                    x + CARD_W,
-                    y + cardH(),
-                    now ? Palette.CHOSEN : i == over ? Palette.CARD_EDGE_HOVER : Palette.CARD_EDGE);
-            graphics.fill(x + 1, y + 1, x + CARD_W - 1, y + cardH() - 1, Palette.SCENE);
-            WindPreview3D.draw(graphics, x + 1, y + 1, x + CARD_W - 1, y + cardH() - 12, style, WindPacks.of(style));
-            Component name = WindPacks.name(style);
-            String text = (made(choice) ? "\u2605 " : "")
-                    + (choice.isEmpty()
-                            ? Component.translatable("screen.guidingwind.automatic_short")
-                                    .getString()
-                            : name.getString());
-            graphics.drawCenteredString(
-                    font,
-                    font.plainSubstrByWidth(text, CARD_W - 4),
-                    x + CARD_W / 2,
-                    y + cardH() - 10,
-                    now ? Palette.CHOSEN : Palette.WHITE);
-            if (!choice.isEmpty()) {
-                boolean on = i == over && pencil(i, mouseX, mouseY);
-                graphics.fill(x + CARD_W - 15, y + 2, x + CARD_W - 2, y + 15, on ? Palette.CHOSEN : 0xA0605040);
-                graphics.renderItem(QUILL, x + CARD_W - 17, y);
-            }
+    }
+
+    private void drawWindCard(GuiGraphics graphics, int i, boolean hover, int mouseX, int mouseY) {
+        int x = x(i), y = y(i);
+        String choice = cards.get(i);
+        if (choice.equals(NEW)) {
+            drawNewCard(graphics, x, y, hover, "screen.guidingwind.pick_wind.new");
+            return;
         }
-        int beastOver = beastAt(mouseX, mouseY);
-        for (int i = 0; i < beasts.size(); i++) {
-            int x = bx(i), y = by(i);
-            if (y > height || y + cardH() < TOP) continue;
-            String subject = beasts.get(i);
-            boolean now = subject.equals(creature()), on = i == beastOver;
-            graphics.fill(
-                    x,
-                    y,
-                    x + CARD_W,
-                    y + cardH(),
-                    now ? Palette.CHOSEN : on ? Palette.CARD_EDGE_HOVER : Palette.CARD_EDGE);
-            graphics.fill(x + 1, y + 1, x + CARD_W - 1, y + cardH() - 1, Palette.SCENE);
-            if (subject.equals(NEW)) {
-                int cx = x + CARD_W / 2, cy = y + cardH() / 2 - 6, ink = on ? Palette.CHOSEN : Palette.TEXT;
-                graphics.fill(cx - 9, cy - 1, cx + 9, cy + 2, ink);
-                graphics.fill(cx - 1, cy - 9, cx + 2, cy + 10, ink);
-                graphics.drawCenteredString(
-                        font,
-                        font.plainSubstrByWidth(
-                                Component.translatable("screen.guidingwind.pick_wind.other_creature")
-                                        .getString(),
-                                CARD_W - 4),
-                        cx,
-                        y + cardH() - 10,
-                        ink);
-                continue;
-            }
-            int top = Math.max(TOP - 1, y + 1), bottom = Math.min(height - 25, y + cardH() - 12);
-            if (bottom > top) {
-                graphics.enableScissor(x + 1, top, x + CARD_W - 1, bottom); // nothing out of its card
-                drawBeast(graphics, subject, x + CARD_W / 2, y + cardH() - 14, cardH() - 16);
-                graphics.disableScissor(); // back to the list's own clip
-            }
-            graphics.drawCenteredString(
-                    font,
-                    font.plainSubstrByWidth(GuideDef.name(subject).getString(), CARD_W - 4),
-                    x + CARD_W / 2,
-                    y + cardH() - 10,
-                    now ? Palette.CHOSEN : Palette.WHITE);
-            boolean pen = on && mouseX >= x + CARD_W - 16 && mouseY < y + 16;
-            graphics.fill(x + CARD_W - 15, y + 2, x + CARD_W - 2, y + 15, pen ? Palette.CHOSEN : 0xA0605040);
-            graphics.renderItem(QUILL, x + CARD_W - 17, y);
+        String style = choice.isEmpty() ? WindGuide.automatic(place) : WindSkin.draw(choice);
+        boolean now = leads(choice);
+        drawFrame(graphics, x, y, now, hover);
+        WindPreview3D.draw(graphics, x + 1, y + 1, x + CARD_W - 1, y + cardH() - 12, style, WindPacks.of(style));
+        Component name =
+                choice.isEmpty() ? Component.translatable("screen.guidingwind.automatic_short") : WindPacks.name(style);
+        drawName(
+                graphics,
+                x,
+                y,
+                (made(choice) ? "\u2605 " : "") + name.getString(),
+                now ? Palette.CHOSEN : Palette.WHITE);
+        if (!choice.isEmpty()) drawPencil(graphics, x, y, hover && pencil(i, mouseX, mouseY));
+    }
+
+    /** This wind is the one that shows the way here ("": automatic); none is when a creature does. */
+    private boolean leads(String choice) {
+        if (!creature().isEmpty()) return false;
+        String chosen = WindPacks.chosen(place);
+        return choice.isEmpty()
+                ? chosen == null
+                : chosen != null && WindSkin.base(chosen).equals(choice);
+    }
+
+    private void drawBeastCard(GuiGraphics graphics, int i, boolean hover, int mouseX, int mouseY) {
+        int x = bx(i), y = by(i);
+        String subject = beasts.get(i);
+        if (subject.equals(NEW)) {
+            drawNewCard(graphics, x, y, hover, "screen.guidingwind.pick_wind.other_creature");
+            return;
         }
-        graphics.disableScissor();
-        if (beastOver >= 0) {
-            String beast = beasts.get(beastOver);
-            boolean pen = !beast.equals(NEW) && mouseX >= bx(beastOver) + CARD_W - 16 && mouseY < by(beastOver) + 16;
-            graphics.renderTooltip(
-                    font,
-                    beast.equals(NEW)
-                            ? Component.translatable("screen.guidingwind.pick_wind.other_creature_hint")
-                            : pen
-                                    ? Component.translatable("screen.guidingwind.pick_wind.edit_creature")
-                                    : GuideDef.name(beast),
-                    mouseX,
-                    mouseY);
+        boolean now = subject.equals(creature());
+        drawFrame(graphics, x, y, now, hover);
+        int top = Math.max(TOP - 1, y + 1), bottom = Math.min(height - 25, y + cardH() - 12);
+        if (bottom > top) {
+            graphics.enableScissor(x + 1, top, x + CARD_W - 1, bottom); // nothing out of its card
+            drawBeast(graphics, subject, x + CARD_W / 2, y + cardH() - 14, cardH() - 16);
+            graphics.disableScissor(); // back to the list's own clip
         }
-        if (over >= 0) {
-            String hovered = cards.get(over);
-            graphics.renderTooltip(
-                    font,
-                    hovered.equals(NEW)
-                            ? Component.translatable("screen.guidingwind.pick_wind.new_hint")
-                            : pencil(over, mouseX, mouseY)
-                                    ? Component.translatable("screen.guidingwind.pick_wind.edit")
-                                    : hovered.isEmpty()
-                                            ? Component.translatable(
-                                                    "screen.guidingwind.automatic",
-                                                    WindPacks.name(WindGuide.automatic(place)))
-                                            : made(hovered)
-                                                    ? Component.translatable("screen.guidingwind.pick_wind.made")
-                                                    : WindPacks.name(WindSkin.draw(hovered)),
-                    mouseX,
-                    mouseY);
-        }
+        drawName(graphics, x, y, GuideDef.name(subject).getString(), now ? Palette.CHOSEN : Palette.WHITE);
+        drawPencil(graphics, x, y, hover && beastPencil(i, mouseX, mouseY));
+    }
+
+    /** The last card of the winds and of the creatures: a big "+". */
+    private void drawNewCard(GuiGraphics graphics, int x, int y, boolean hover, String name) {
+        drawFrame(graphics, x, y, false, hover);
+        int cx = x + CARD_W / 2, cy = y + cardH() / 2 - 6, color = hover ? Palette.CHOSEN : Palette.TEXT;
+        graphics.fill(cx - 9, cy - 1, cx + 9, cy + 2, color);
+        graphics.fill(cx - 1, cy - 9, cx + 2, cy + 10, color);
+        drawName(graphics, x, y, Component.translatable(name).getString(), color);
+    }
+
+    private void drawFrame(GuiGraphics graphics, int x, int y, boolean now, boolean hover) {
+        int edge = now ? Palette.CHOSEN : hover ? Palette.CARD_EDGE_HOVER : Palette.CARD_EDGE;
+        graphics.fill(x, y, x + CARD_W, y + cardH(), edge);
+        graphics.fill(x + 1, y + 1, x + CARD_W - 1, y + cardH() - 1, Palette.SCENE);
+    }
+
+    /** At the bottom of a card, cut to its width. */
+    private void drawName(GuiGraphics graphics, int x, int y, String name, int color) {
+        String cut = font.plainSubstrByWidth(name, CARD_W - 4);
+        graphics.drawCenteredString(font, cut, x + CARD_W / 2, y + cardH() - 10, color);
+    }
+
+    private void drawPencil(GuiGraphics graphics, int x, int y, boolean hover) {
+        graphics.fill(x + CARD_W - 15, y + 2, x + CARD_W - 2, y + 15, hover ? Palette.CHOSEN : 0xA0605040);
+        graphics.renderItem(QUILL, x + CARD_W - 17, y);
+    }
+
+    private Component windHint(int i, int mouseX, int mouseY) {
+        String wind = cards.get(i);
+        if (wind.equals(NEW)) return Component.translatable("screen.guidingwind.pick_wind.new_hint");
+        if (pencil(i, mouseX, mouseY)) return Component.translatable("screen.guidingwind.pick_wind.edit");
+        if (wind.isEmpty())
+            return Component.translatable("screen.guidingwind.automatic", WindPacks.name(WindGuide.automatic(place)));
+        return made(wind)
+                ? Component.translatable("screen.guidingwind.pick_wind.made")
+                : WindPacks.name(WindSkin.draw(wind));
+    }
+
+    private Component beastHint(int i, int mouseX, int mouseY) {
+        String beast = beasts.get(i);
+        if (beast.equals(NEW)) return Component.translatable("screen.guidingwind.pick_wind.other_creature_hint");
+        return beastPencil(i, mouseX, mouseY)
+                ? Component.translatable("screen.guidingwind.pick_wind.edit_creature")
+                : GuideDef.name(beast);
     }
 
     private final Map<String, LivingEntity> models = new HashMap<>();
@@ -377,7 +357,7 @@ public class PickWindScreen extends Screen {
             String subject = beasts.get(beast);
             if (subject.equals(NEW))
                 minecraft.setScreen(IdPickerScreen.guides(this, id -> choose(id, WindPacks.chosen(place))));
-            else if (mx >= bx(beast) + CARD_W - 16 && my < by(beast) + 16) {
+            else if (beastPencil(beast, mx, my)) {
                 if (!subject.equals(creature())) choose(subject, null);
                 minecraft.setScreen(new GuideScreen(this, place));
             } else {

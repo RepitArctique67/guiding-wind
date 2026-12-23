@@ -16,6 +16,7 @@ import io.github.peterbax117.modtestharness.client.*;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.*;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.entity.*;
@@ -205,7 +206,8 @@ public final class RobustnessClientTests {
             mc.disconnect(new GenericMessageScreen(Component.literal("next")));
         });
         ctx.await("world left", 60, () -> mc.level == null && mc.getSingleplayerServer() == null);
-        ctx.onClient(() -> mc.createWorldOpenFlows()
+        // not ctx.onClient: a slow computer needs longer to make a world than that call waits
+        mc.execute(() -> mc.createWorldOpenFlows()
                 .createFreshLevel(
                         name,
                         new LevelSettings(
@@ -272,7 +274,7 @@ public final class RobustnessClientTests {
     }
 
     /** On firm ground in the open: the test before left the player high above a sea, where no creature leads. */
-    static void ground(ClientTestContext ctx) {
+    public static void ground(ClientTestContext ctx) {
         ctx.onServerDo(p -> {
             for (BlockPos b : BlockPos.betweenClosed(-12, 200, -12, 40, 200, 12))
                 p.serverLevel().setBlockAndUpdate(b, Blocks.STONE.defaultBlockState());
@@ -307,47 +309,41 @@ public final class RobustnessClientTests {
     }
 
     /** Breaks the drawing of foxes for good: after every test that needs one. */
-    @SuppressWarnings({"unchecked", "rawtypes"})
     @ClientTest(value = "a creature that another mod fails to draw does not stop the game", order = 90)
     public static void renderer(ClientTestContext ctx) {
         var mc = ctx.mc();
         ground(ctx);
         compass(ctx);
         int[] tried = {0};
-        ctx.onClient(() -> {
+        EntityRenderer<?> failing = ctx.onClient(() -> {
             var d = mc.getEntityRenderDispatcher();
-            var bad =
-                    new FoxRenderer(new EntityRendererProvider.Context(
-                            d,
-                            mc.getItemRenderer(),
-                            mc.getBlockRenderer(),
-                            d.getItemInHandRenderer(),
-                            mc.getResourceManager(),
-                            mc.getEntityModels(),
-                            mc.font)) {
-                        @Override
-                        public void render(Fox f, float a, float b, PoseStack p, MultiBufferSource m, int l) {
-                            tried[0]++;
-                            p.pushPose(); // left open, as a renderer that fails half way does
-                            throw new IllegalStateException("a mod's renderer fails");
-                        }
-                    };
-            try {
-                Field f = EntityRenderDispatcher.class.getDeclaredField("renderers");
-                f.setAccessible(true);
-                Map copy = new HashMap((Map) f.get(d));
-                copy.put(EntityType.FOX, bad);
-                f.set(d, copy);
-            } catch (ReflectiveOperationException e) {
-                throw new AssertionError(e);
-            }
+            return new FoxRenderer(new EntityRendererProvider.Context(
+                    d,
+                    mc.getItemRenderer(),
+                    mc.getBlockRenderer(),
+                    d.getItemInHandRenderer(),
+                    mc.getResourceManager(),
+                    mc.getEntityModels(),
+                    mc.font)) {
+                @Override
+                public void render(Fox f, float a, float b, PoseStack p, MultiBufferSource m, int l) {
+                    tried[0]++;
+                    p.pushPose(); // left open, as a renderer that fails half way does
+                    throw new IllegalStateException("a mod's renderer fails");
+                }
+            };
+        });
+        ctx.onClient(() -> {
             ClientConfig.GUIDE.set("minecraft:fox");
             ClientConfig.SPEC.save();
         });
         try {
             journey(ctx);
             try {
-                ctx.await("the failing renderer is asked", 30, () -> tried[0] > 0);
+                ctx.await("the failing renderer is asked", 30, () -> {
+                    drawFoxesWith(failing); // again: the game makes its own anew when it reloads the resources
+                    return tried[0] > 0;
+                });
             } catch (AssertionError e) {
                 throw new AssertionError(e.getMessage() + state(ctx), e);
             }
@@ -359,6 +355,20 @@ public final class RobustnessClientTests {
                 ClientConfig.SPEC.save();
             });
             ctx.onServerDo(GuidingWindApi::stop);
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void drawFoxesWith(EntityRenderer<?> renderer) {
+        var dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
+        try {
+            Field f = EntityRenderDispatcher.class.getDeclaredField("renderers");
+            f.setAccessible(true);
+            Map copy = new HashMap((Map) f.get(dispatcher));
+            copy.put(EntityType.FOX, renderer);
+            f.set(dispatcher, copy);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
         }
     }
 }

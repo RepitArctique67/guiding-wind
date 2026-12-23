@@ -143,7 +143,8 @@ public final class WindClientTests {
         });
         ctx.await("world left", 30, () -> mc.level == null && mc.getSingleplayerServer() == null);
         check(!LivingWindLink.steering(), "still steered in the menu");
-        ctx.onClient(() -> {
+        // not ctx.onClient: a slow computer needs longer to make a world than that call waits
+        mc.execute(() -> {
             var s = new LevelSettings(
                     "clienttest-b-" + System.currentTimeMillis(),
                     GameType.CREATIVE,

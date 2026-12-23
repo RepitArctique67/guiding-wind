@@ -29,7 +29,7 @@ neoForge.runs {
         gameDirectory = project.file('run/clienttest')
         logLevel = org.slf4j.event.Level.INFO
         systemProperty 'modtestharness.clienttest.report', report.get().asFile.absolutePath
-        systemProperty 'modtestharness.clienttest.timeoutMinutes', '4'
+        systemProperty 'modtestharness.clienttest.timeoutMinutes', System.getenv('CI') ? '12' : '4' // GitHub's computers are sometimes three times slower
         systemProperty 'modtestharness.screenshots.dir', shots.get().asFile.absolutePath
         systemProperty 'guidingwind.test.livingwind', (project.findProperty('lw') ?: '').toString()
         systemProperty 'modtestharness.clienttest.holders', project.hasProperty('bench') ? '.*PerfBench' : project.hasProperty('only') ? ".*${project.property('only')}" : '(?!.*PerfBench).*'

@@ -185,55 +185,64 @@ abstract class SplitPage extends ListPage {
         graphics.disableScissor();
         if (chosen == null) {
             frame(graphics, rx, top);
-            if (nothing) return; // nothing to choose: the list says what to do
-            text(
-                    graphics,
-                    Component.translatable(
-                            closed ? "screen.guidingwind.choose.open" : "screen.guidingwind.choose." + chapter.key()),
-                    rx + 2,
-                    ry + 1,
-                    RW - 4,
-                    2,
-                    CREAM);
-            sheet(graphics, rx, foot - 1, rx + RW - 21, foot + 19);
-            text(
-                    graphics,
-                    Component.translatable(
-                            closed ? "screen.guidingwind.preview.keys.open" : "screen.guidingwind.preview.keys"),
-                    rx + 2,
-                    foot,
-                    RW - 22,
-                    2,
-                    INK);
+            if (!nothing) drawInvitation(graphics, closed); // otherwise the list says what to do
             return;
         }
         drawName(graphics, mouseX, mouseY);
         drawView(graphics, mouseX, mouseY);
         frame(graphics, rx, top);
+        drawGo(graphics, mouseX, mouseY);
+    }
+
+    /** Nothing chosen yet: what to do, above and below the frame. {@code closed}: every section of the list is folded. */
+    private void drawInvitation(GuiGraphics graphics, boolean closed) {
+        text(
+                graphics,
+                Component.translatable(
+                        closed ? "screen.guidingwind.choose.open" : "screen.guidingwind.choose." + chapter.key()),
+                rx + 2,
+                ry + 1,
+                RW - 4,
+                2,
+                CREAM);
+        sheet(graphics, rx, foot - 1, rx + RW - 21, foot + 19);
+        text(
+                graphics,
+                Component.translatable(
+                        closed ? "screen.guidingwind.preview.keys.open" : "screen.guidingwind.preview.keys"),
+                rx + 2,
+                foot,
+                RW - 22,
+                2,
+                INK);
+    }
+
+    /** The button that leaves, with the price; locked, it says why under the mouse. */
+    private void drawGo(GuiGraphics graphics, int mouseX, int mouseY) {
         Component why = hindrance();
-        int tier = lockedTier(chosen), w = RW - 20;
-        String go = Component.translatable(goKey()).getString(),
-                label =
-                        tier > 0
-                                ? Component.translatable("screen.guidingwind.tier.short", tier)
-                                        .getString()
-                                : go
-                                        + (price() == 0
-                                                ? ""
-                                                : "  " + price(price()).text());
-        if (tier == 0 && price() > 0 && font.width(label) > w - 4)
-            label = go + "  " + (why == null ? "" : CROSS) + price(); // the price is never cut
+        int w = RW - 20;
         book.button(
                 graphics,
                 rx,
                 foot,
                 w,
-                fit(label, w - 4),
+                fit(goLabel(why != null, w - 4), w - 4),
                 why == null ? Style.WAX : Style.LOCKED,
                 mouseX,
                 mouseY,
                 why == null ? this::go : null);
         if (why != null && over(mouseX, mouseY, rx, foot, w, BTN_H)) book.tooltip(List.of(why));
+    }
+
+    private String goLabel(boolean hindered, int room) {
+        int tier = lockedTier(chosen);
+        if (tier > 0)
+            return Component.translatable("screen.guidingwind.tier.short", tier).getString();
+        String go = Component.translatable(goKey()).getString();
+        if (price() == 0) return go;
+        String label = go + "  " + price(price()).text();
+        // the price is never cut
+        return price() > 0 && font.width(label) > room ? go + "  " + (hindered ? CROSS : "") + price() : label;
     }
 
     final boolean over(int mouseX, int mouseY, int x, int y, int w, int h) {
