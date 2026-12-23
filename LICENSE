@@ -3,7 +3,7 @@ Copyright (c) 2026 Repit. All Rights Reserved.
 
 The source code, assets (textures, pixel art, sounds, models), translations and
 compiled files of Guiding Wind (the "Mod") are the property of Repit, its author.
-The source code is published for reading and learning only.
+The source code is published so that people can read it, learn from it and propose changes.
 
 Without the author's prior written permission, you may NOT:
   - copy, modify, merge or publish the Mod's code or assets, in whole or in part;
@@ -25,7 +25,13 @@ You MAY, without asking:
     shown in the "For creators" pages of the wiki;
   - make videos, streams, screenshots and reviews of the Mod;
   - read the source code, and suggest changes (issues or pull requests) to the author's
-    repository. By submitting a contribution, you agree that the author may use it in
+    repository;
+  - to prepare such a change: fork the repository on GitHub, copy and modify the code and
+    assets in that fork and on your own computer, and build and run your version. The
+    built files may go to the people who help you test the change, not to the public, and
+    the fork may not be presented or published as a separate mod.
+
+By submitting a contribution, you agree that the author may use it in
     the Mod under these terms.
 
 THE MOD IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. IN NO

@@ -2,7 +2,9 @@
 
 How to build, run and test the mod. To find your way in the code, read [ARCHITECTURE.md](ARCHITECTURE.md).
 
-The mod is All Rights Reserved: read [LICENSE](LICENSE) first, it also says what the author may do with a contribution. Open an issue before a large change.
+What is planned and where help is welcome: [ROADMAP.md](ROADMAP.md).
+
+The mod is All Rights Reserved, but you may fork it and change it to prepare a pull request. Read [LICENSE](LICENSE) first, it also says what the author may do with a contribution. Open an issue before a large change.
 
 ## Setup
 
@@ -81,9 +83,24 @@ profile=/path/to/the/game/folder
 2. Fork the project, make a branch, and send a pull request to `main`. One subject per pull request, as small as possible.
 3. Say what changes for the player.
 4. GitHub builds the mod and runs the server and game tests. The pictures and the log of the game tests are in the `game-tests` file of the run.
-5. Repit reviews and merges. All the commits of a pull request become one.
+5. Repit or a reviewer reads it, then it is merged. All the commits of a pull request become one.
+
+## Who decides
+
+- Repit decides on new features, the look of the mod, the license and the releases. Open an issue before you write a new feature.
+- A reviewer approves bug fixes, tests, translations, documentation and cleanups. There is no reviewer yet besides Repit.
+- After a few merged pull requests, Repit can invite you as a reviewer. You get write access to the repository and a line in `.github/CODEOWNERS`. Reviewers do not approve their own pull requests.
 
 ## For the person who merges
 
 - After a merge that changes `client/`, a texture, a model, a particle or a shader: `python3 tools/artist_pages/write.py --note "What changed, in one sentence"`, then push. It needs `pip install -r tools/artist_pages/requirements.txt`. The check "Wiki pages for artists" on `main` is red until then.
 - With `maintainer=true` in `local.properties`, `spotlessApply` writes these pages too, and `build` refuses them when they are behind.
+
+## Releases
+
+Only Repit publishes. A version that is out is never replaced: a fix gets a new number.
+
+1. The checks on `main` are green, and the points under "To try in the game" in [ROADMAP.md](ROADMAP.md) that the release touches have been played.
+2. Change `mod_version` in `gradle.properties` through a pull request.
+3. Publish a GitHub release named after the version (`v1.28.0`), with the jar and notes written for players.
+4. Start the workflow "Publish to CurseForge" by hand. A GitHub release does not start it.
