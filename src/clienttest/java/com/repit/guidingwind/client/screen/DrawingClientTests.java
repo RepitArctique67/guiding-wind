@@ -318,7 +318,24 @@ public final class DrawingClientTests {
                 "in the cave",
                 20,
                 () -> ctx.mc().player.getY() < 10 && ctx.mc().player.onGround());
+        // a busy server sends the blocks long after the player
+        ctx.await(
+                "the cave is there",
+                30,
+                () -> filled(ctx, Blocks.STONE, -32, 12, 0, 32, 19, 0)
+                        && filled(ctx, Blocks.STONE, -32, -8, 0, 32, 6, 0)
+                        && filled(ctx, Blocks.AIR, -19, 9, 0, 19, 11, 0)
+                        && filled(ctx, Blocks.WATER, 5, 7, 0, 9, 8, 0)
+                        && filled(ctx, Blocks.LAVA, -11, 7, 0, -7, 8, 0)
+                        && filled(ctx, Blocks.AIR, -4, 20, 0, 4, 24, 0));
         ctx.waitTicks(20);
+    }
+
+    /** What the game shows, not what the server knows. */
+    private static boolean filled(ClientTestContext ctx, Block block, int x0, int y0, int z0, int x1, int y1, int z1) {
+        for (BlockPos pos : BlockPos.betweenClosed(x0, y0, z0, x1, y1, z1))
+            if (!ctx.mc().level.getBlockState(pos).is(block)) return false;
+        return true;
     }
 
     private static void fill(ServerLevel level, Block block, int x0, int y0, int z0, int x1, int y1, int z1) {

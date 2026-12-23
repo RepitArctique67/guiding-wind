@@ -137,13 +137,13 @@ public final class WindClientTests {
         float d = ctx.onClient(LivingWindLink::windHeading);
         check(Math.abs(d - 270) < 45, "it does not blow east, toward the goal: " + d);
         var mc = ctx.mc();
-        ctx.onClient(() -> {
+        RobustnessClientTests.onceRead(ctx, () -> {
             mc.level.disconnect();
             mc.disconnect(new GenericMessageScreen(Component.literal("next world")));
         });
         ctx.await("world left", 30, () -> mc.level == null && mc.getSingleplayerServer() == null);
         check(!LivingWindLink.steering(), "still steered in the menu");
-        RobustnessClientTests.makeWorld(ctx, () -> {
+        RobustnessClientTests.onceRead(ctx, () -> {
             var s = new LevelSettings(
                     "clienttest-b-" + System.currentTimeMillis(),
                     GameType.CREATIVE,
