@@ -8,7 +8,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 
-/** Soul flask (M6): filled by kills made with the ritual knife, spent by the book to divine a player. */
+/** Soul flask: filled by kills made with the ritual knife, spent by the book to divine a player. */
 public class SoulFlaskItem extends Item {
     public SoulFlaskItem(Properties properties) {
         super(properties);

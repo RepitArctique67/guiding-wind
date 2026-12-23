@@ -256,7 +256,7 @@ public final class WindGuide {
         JourneyStyle.clear(); // chosen for that journey only
         arrivalTicks = tracks || led ? 0 : 80; // the whirl of wind only ends a wind guide
         if (tracks && Minecraft.getInstance().level != null)
-            HuntReveal.start(Minecraft.getInstance().level, pos.pos()); // M4: ring, crimson climb, glow
+            HuntReveal.start(Minecraft.getInstance().level, pos.pos()); // ring, crimson climb, glow
         if (dark) HuntReveal.darkRing(pos.pos()); // divination: a black line circling the sensed area
         tracks = false;
     }
@@ -445,7 +445,7 @@ public final class WindGuide {
         // Outdoors toward a buried structure: lead to its cave entrance first.
         BlockPos aim = entrance != null && !WindField.underground() ? entrance : target.pos();
         if (CommonConfig.ASTRONOMY.get() && !exitMode)
-            StarGuide.tick(level, player, aim, true); // M9: the guiding constellation
+            StarGuide.tick(level, player, aim, true); // the guiding constellation
         double dx = aim.getX() + 0.5 - player.getX();
         double dz = aim.getZ() + 0.5 - player.getZ();
         double h = Math.sqrt(dx * dx + dz * dz);

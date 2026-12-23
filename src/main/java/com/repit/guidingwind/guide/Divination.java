@@ -20,7 +20,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 
 /**
- * Divination (M6): a mob killed with the ritual knife fills a soul flask the killer carries, by the
+ * Divination: a mob killed with the ritual knife fills a soul flask the killer carries, by the
  * value of the mob (its Bestiary tracking price; bosses x {@link ServerConfig#BOSS_SOUL_MULTIPLIER}).
  * The book then spends ALL the soul carried to sense a player: the more soul, the smaller the circle
  * the black wind leads to. The coordinates are never shown. Test option: pigs count as players.

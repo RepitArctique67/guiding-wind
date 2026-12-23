@@ -41,6 +41,10 @@ import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
+/**
+ * Everything the mod adds to the game's registries: items, blocks, particles, sounds, item data.
+ * These names are saved in worlds: never rename one.
+ */
 public final class ModRegistry {
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(GuidingWind.MODID);
     private static final DeferredRegister<DataComponentType<?>> COMPONENTS =
@@ -48,7 +52,7 @@ public final class ModRegistry {
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(GuidingWind.MODID);
     private static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES =
             DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, GuidingWind.MODID);
-    /** Soul lantern post (M8, placeholder model). */
+    /** Soul lantern post (placeholder model). */
     public static final DeferredBlock<SoulLanternBlock> SOUL_LANTERN = BLOCKS.register(
             "soul_lantern_post",
             () -> new SoulLanternBlock(BlockBehaviour.Properties.of()
@@ -105,13 +109,13 @@ public final class ModRegistry {
     public static final DeferredHolder<RecipeSerializer<?>, CompassUpgradeRecipe.Serializer> COMPASS_UPGRADE =
             RECIPE_SERIALIZERS.register("compass_upgrade", CompassUpgradeRecipe.Serializer::new);
 
-    /** Soul held by a soul flask (divination, M6). */
+    /** Soul held by a soul flask (divination). */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> SOUL =
             COMPONENTS.register("soul", () -> DataComponentType.<Integer>builder()
                     .persistent(Codec.INT)
                     .networkSynchronized(ByteBufCodecs.VAR_INT)
                     .build());
-    /** Echo fragments kept on the compass (astronomy, M9). */
+    /** Echo fragments kept on the compass (astronomy). */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> ECHO =
             COMPONENTS.register("echo", () -> DataComponentType.<Integer>builder()
                     .persistent(Codec.INT)

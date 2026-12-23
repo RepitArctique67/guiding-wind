@@ -16,7 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Astronomy (M9), server side: echo fragments are earned by discovering the guiding constellation
+ * Astronomy, server side: echo fragments are earned by discovering the guiding constellation
  * (once per night) and kept on the compass; spending one sends the wind to a valuable place: one of
  * the five most valuable structures of this dimension (auto-pricing), found and guided for free.
  */

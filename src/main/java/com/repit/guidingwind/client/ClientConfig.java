@@ -11,6 +11,10 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.common.TranslatableEnum;
 
+/**
+ * The player's own settings: looks of the wind, the guide and the book. Never rename a key.
+ * Most guide settings are written by the book, not typed by hand.
+ */
 public final class ClientConfig {
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.BooleanValue AMBIENT;

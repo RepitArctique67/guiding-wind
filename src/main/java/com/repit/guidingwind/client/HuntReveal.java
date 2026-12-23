@@ -11,7 +11,7 @@ import net.minecraft.world.phys.AABB;
 import org.joml.Vector3f;
 
 /**
- * End of a Bestiary hunt (M4): the footprints close in a ring around the creature, the crimson climbs
+ * End of a Bestiary hunt: the footprints close in a ring around the creature, the crimson climbs
  * up its body for two seconds, then it glows through walls for {@link #GLOW_MS} with an outline the
  * colour of the footprints (HuntGlow + mixin/EntityGlowMixin). Client side only.
  */

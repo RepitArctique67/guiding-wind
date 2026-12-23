@@ -57,7 +57,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
- * M10, bridge with Create: Aeronautics (its Simulated core: the Navigation Table). No compile dependency: reflection,
+ * Bridge with Create: Aeronautics (its Simulated core: the Navigation Table). No compile dependency: reflection,
  * and the table's NavigationTarget interface implemented with a Proxy.
  * <ul>
  *   <li>The Guiding Compass is a navigation target: put in a Navigation Table, the table's redstone points to the place the

@@ -14,7 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.fml.ModList;
 
 /**
- * M1, bridge with Surveyor, the map framework behind Antique Atlas 4 (also Hoofprint, Dead Reckoning).
+ * Bridge with Surveyor, the map framework behind Antique Atlas 4 (also Hoofprint, Dead Reckoning).
  * No compile dependency (Surveyor is a Fabric mod, run on NeoForge through Connector): reflection on
  * folk.sisby.surveyor.*, methods looked up by name and arity, silent fallback if anything changed.
  * <ul>

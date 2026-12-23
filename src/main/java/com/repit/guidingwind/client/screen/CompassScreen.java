@@ -272,9 +272,9 @@ public class CompassScreen extends Screen {
     final Map<CompassTarget, Integer> tierOf = new HashMap<>();
     final Map<String, Integer> beastTier = new HashMap<>();
 
-    /** Divination (M6): soul carried, the circle it buys, who can be sensed. */
+    /** Divination: soul carried, the circle it buys, who can be sensed. */
     final OpenCompassPayload.DivinationInfo divination;
-    /** M1: the player's map landmarks (Antique Atlas / Surveyor). */
+    /** the player's map landmarks (Antique Atlas / Surveyor). */
     final List<OpenCompassPayload.AtlasMark> atlas;
 
     final OpenCompassPayload.Extra extra;
@@ -1143,7 +1143,7 @@ public class CompassScreen extends Screen {
         g.pose().popPose();
     }
 
-    // ------------------------------------------------------------------ the book as an object (M0)
+    // ------------------------------------------------------------------ the book as an object
 
     /** The book drifts a few pixels toward the mouse, smoothly: it feels held in the hands. Everything (drawing and clicks) follows. */
     private void followMouse(int mouseX, int mouseY) {

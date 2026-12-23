@@ -55,7 +55,7 @@ public final class Tiers {
     private static final String TAG = GuidingWind.MODID + ":tiers";
 
     public static boolean enabled() {
-        return false; // set aside on 20/12/2026: a bookmark opens its whole chapter. The rest of this class is kept as
+        return false; // not used: a bookmark opens its whole chapter. The rest of this class is kept as
         // a reference
     }
 

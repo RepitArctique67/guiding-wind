@@ -53,13 +53,17 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.slf4j.Logger;
 
+/**
+ * Entry point on both sides: registers items, configs and packets, starts the optional integrations,
+ * and calls the server parts every tick. Client code starts in {@code client/GuidingWindClient}.
+ */
 @Mod(GuidingWind.MODID)
 public final class GuidingWind {
     public static final String MODID = "guidingwind";
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public GuidingWind(IEventBus modBus, ModContainer container) {
-        AeronauticsCompat.init(modBus); // M10: Navigation Table of Create Aeronautics, if installed
+        AeronauticsCompat.init(modBus); // Navigation Table of Create Aeronautics, if installed
         ModRegistry.register(modBus);
         modBus.addListener(Network::register);
         modBus.addListener(GuidingWind::creativeTab);

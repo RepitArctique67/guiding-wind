@@ -9,9 +9,8 @@ import net.minecraft.world.level.Level;
 import net.neoforged.fml.ModList;
 
 /**
- * Upgrades of the Guiding Compass. There is one compass; each upgrade is added to it, in any order,
- * and they add up: Nether (8 blaze rods around it), Bestiary (8 rotten flesh around it), Caves
- * (a lantern in the anvil), Stars (a nether star in the anvil: the rune in the night sky, echo fragments). Stored on the stack as a bit mask ({@link ModRegistry#UPGRADES}).
+ * Chapters that a bookmark adds to the compass, in any order. Stored on the compass as a bit mask
+ * ({@link ModRegistry#UPGRADES}): the order of the constants is saved in worlds, so only add at the end.
  * See {@link CommonConfig} to switch a feature off, or to give every feature to every compass.
  */
 public enum CompassFeature {

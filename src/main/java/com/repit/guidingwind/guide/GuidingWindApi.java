@@ -150,7 +150,7 @@ public final class GuidingWindApi {
                         return;
                     }
                     GlobalPos gp = GlobalPos.of(level.dimension(), pos);
-                    SurveyorCompat.markFound(level, player, pos, name); // M1: on the Antique Atlas map
+                    SurveyorCompat.markFound(level, player, pos, name); // on the Antique Atlas map
                     updateCompasses(player, d -> new CompassData(target, CompassData.State.FOUND, Optional.of(gp)));
                     int dist = (int) Math.sqrt(player.distanceToSqr(pos.getX(), player.getY(), pos.getZ()));
                     player.displayClientMessage(Component.translatable("message.guidingwind.found", name, dist), true);

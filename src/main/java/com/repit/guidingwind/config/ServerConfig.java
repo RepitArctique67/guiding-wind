@@ -3,6 +3,10 @@ package com.repit.guidingwind.config;
 import java.util.List;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
+/**
+ * World rules, kept with each world and sent to the players: search, prices, guides, previews.
+ * Never rename a key: servers would lose their value. Names and explanations are in the lang files.
+ */
 public final class ServerConfig {
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.BooleanValue ASYNC_SEARCH;

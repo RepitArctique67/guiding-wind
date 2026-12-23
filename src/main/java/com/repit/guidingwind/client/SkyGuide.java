@@ -10,7 +10,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * Where the stars point (M9). The guiding direction is a point of the sky at the goal's bearing, 25
+ * Where the stars point. The guiding direction is a point of the sky at the goal's bearing, 25
  * degrees above the horizon. Drawn with the sky (stage AFTER_SKY: behind terrain, never cut by the
  * render distance, no trail): the Raido rune drawn with a few stars, Spyglass Astronomy or not.
  */

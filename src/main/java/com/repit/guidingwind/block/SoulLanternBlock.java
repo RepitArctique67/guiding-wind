@@ -18,7 +18,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Soul lantern post (M8): a stone base, a bent pole and a hanging cage (placeholder model until the
+ * Soul lantern post: a stone base, a bent pole and a hanging cage (placeholder model until the
  * real art). Placed, it draws a soul spiral on the ground and replays the ghostly passage of players
  * and notable mobs through the area, slowly draining the life of the players around it.
  */

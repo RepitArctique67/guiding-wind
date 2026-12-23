@@ -40,6 +40,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
+/**
+ * Registers every packet and says what happens when it arrives. A packet from a client is a request:
+ * check it again here (bookmark, price, dimension, server rules) before acting.
+ */
 public final class Network {
     private static final Map<UUID, Long> EXIT_REQUESTS = new ConcurrentHashMap<>();
 
@@ -157,7 +161,7 @@ public final class Network {
             if (!(ctx.player() instanceof ServerPlayer player) || !netherAllowed(player)) return;
             boolean craft = p.mark().startsWith(AeronauticsCompat.AIRCRAFT_MARK + "/");
             if (!bookmarked(player, craft ? CompassFeature.AIRCRAFT : CompassFeature.ATLAS)) return;
-            if (craft) { // M10: to a remembered aircraft
+            if (craft) { // to a remembered aircraft
                 AeronauticsCompat.guideToAircraft(player, p.mark());
                 return;
             }

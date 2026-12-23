@@ -9,7 +9,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * Astronomy (M9), every client tick while guiding: at night under an open sky, the stars show the way
+ * Astronomy, every client tick while guiding: at night under an open sky, the stars show the way
  * IN THE SKY (drawn with the sky, behind everything, at any distance; see {@link SkyGuide}):
  * with Spyglass Astronomy its own stars toward the goal shine brighter (mixin on its Star) and the
  * nearest of the player's constellations is selected; without it, a small constellation of ours.

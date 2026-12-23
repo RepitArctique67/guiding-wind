@@ -313,7 +313,7 @@ public final class WindField {
         if (!QUEUE.isEmpty() && PARENT.size() < MAX_NODES) return; // continue next tick
         // Rebuild the path origin -> best cell, and the flow map along it.
         searching = false;
-        // M5: stuck in a closed pocket (a tunnel dug by hand): all the air around was explored and none sees
+        // stuck in a closed pocket (a tunnel dug by hand): all the air around was explored and none sees
         // the sky. Then the guide points THROUGH the rock: toward the seed route, which runs through the
         // nearest caves to the best exit, or straight up without a route. That is where to dig.
         digMode = exit && QUEUE.isEmpty() && PARENT.size() < STUCK_NODES && !level.canSeeSky(BlockPos.of(bestCell));

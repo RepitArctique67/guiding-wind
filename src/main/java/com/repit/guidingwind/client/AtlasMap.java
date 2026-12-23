@@ -20,7 +20,7 @@ import net.minecraft.world.level.block.Block;
 import net.neoforged.fml.ModList;
 
 /**
- * M1, the Antique Atlas map inside the book: the terrain Surveyor already knows on the client (the chunks the
+ * The Antique Atlas map inside the book: the terrain Surveyor already knows on the client (the chunks the
  * player explored, the same data AA4 draws), painted once into a texture in the book's inks. No compile
  * dependency: reflection on folk.sisby.surveyor.* (a Fabric mod run through Connector); any failure hides the
  * map and the Atlas page falls back to its list of landmarks.

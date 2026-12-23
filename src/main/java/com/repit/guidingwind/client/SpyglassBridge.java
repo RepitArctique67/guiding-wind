@@ -16,7 +16,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * M9 with Spyglass Astronomy (client side, reflection, no compile dependency):
+ * With Spyglass Astronomy (client side, reflection, no compile dependency):
  * <ul>
  *   <li>while guiding at night, the player's own constellation closest to the direction of the target
  *       is selected (Spyglass Astronomy highlights it): the stars show the way;</li>

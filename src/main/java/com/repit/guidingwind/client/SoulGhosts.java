@@ -25,7 +25,7 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Spectrogram of a soul lantern (M8): the last passage through its zone drawn as a row of see-through,
+ * Spectrogram of a soul lantern: the last passage through its zone drawn as a row of see-through,
  * bluish 3D copies of whoever passed (a player with their own skin, or the mob), from the entry point to
  * the exit point. The oldest copy is the faintest, the most recent the clearest. Nothing is spawned in
  * the world: these are only drawn, cannot be touched, and fade if the lantern stops sending.

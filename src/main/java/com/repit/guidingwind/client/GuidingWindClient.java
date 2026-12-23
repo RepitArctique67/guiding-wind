@@ -38,6 +38,9 @@ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.LevelEvent;
 
+/**
+ * Client entry point: keys, particles, item colours, screens and client events.
+ */
 @Mod(value = GuidingWind.MODID, dist = Dist.CLIENT)
 public final class GuidingWindClient {
     private static boolean attackHeld;
