@@ -1,0 +1,75 @@
+name: Checks
+
+# Runs on each pull request, and on main after a merge.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and code style
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew build
+      - uses: actions/upload-artifact@v7
+        with: { name: guidingwind-jar, path: build/libs/*.jar }
+
+  server-tests:
+    name: Server tests (quest mods - ${{ matrix.quests }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        quests: [none, both]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew -Pquests=${{ matrix.quests }} runGameTestServer
+
+  game-tests:
+    name: Tests in the game
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+      - run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew clientTest
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: game-tests
+          path: |
+            build/clienttest/report.txt
+            build/screenshots
+            run/clienttest/logs/latest.log
+
+  # Red on main means: run ./gradlew artistPages and push the result.
+  wiki-pages:
+    name: Wiki pages for artists up to date
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew artistPagesCheck -PstrictPages

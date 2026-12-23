@@ -1,0 +1,21 @@
+// ./gradlew installInProfile puts the jar and the mods it works with in a game folder of yours, to try them in the real game.
+// The folder is yours to give in local.properties: profile=/path/to/the/game/folder
+
+tasks.register('installInProfile') {
+    group = 'guidingwind'
+    description = 'Copies the jar and the optional mods into the game folder given in local.properties'
+    dependsOn tasks.named('jar')
+    def jarFile = tasks.named('jar').flatMap { it.archiveFile }
+    def otherMods = [configurations.testMods, configurations.profileMods]
+    def folder = local.getProperty('profile')
+    def modId = project.mod_id
+    doLast {
+        if (!folder) throw new GradleException('No game folder: add a line "profile=/path/to/the/game/folder" to local.properties')
+        if (!new File(folder).isDirectory()) throw new GradleException("This game folder does not exist: ${folder}")
+        def mods = new File(folder, 'mods')
+        mods.mkdirs()
+        mods.listFiles()?.findAll { it.name.startsWith("${modId}-") }?.each { it.delete() }
+        project.copy { from jarFile; from otherMods; into mods }
+        println "Copied into ${mods}"
+    }
+}

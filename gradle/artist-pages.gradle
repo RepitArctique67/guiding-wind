@@ -1,10 +1,12 @@
 // The wiki pages about what the player sees: the "For artists" section, and "Interface and visual changes".
-// The author's script writes it; it is not in this repository. Where it is, ./gradlew spotlessApply runs it and ./gradlew build
-// refuses outdated pages. Elsewhere, build only warns: the author refreshes them.
+// tools/artist_pages writes them from the drawings and the client code. The person who merges runs it once per merge
+// (./gradlew artistPages), so that pull requests do not all change the same files: for the others, build only warns.
 
 import java.security.MessageDigest
 
-def script = file('../../_tools/textures_artistes.py')
+def script = file('tools/artist_pages/write.py')
+def maintainer = local.getProperty('maintainer') == 'true' || project.hasProperty('strictPages')
+def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
 def stamp = file('docs/artists/fingerprint.txt')
 def fingerprint = {
     def files = fileTree('src/main/java/com/repit/guidingwind/client') { include '**/*.java'; exclude '**/package-info.java' }.files +
@@ -19,9 +21,8 @@ def fingerprint = {
 
 def write = tasks.register('artistPages', Exec) {
     group = 'documentation'
-    description = 'Writes the wiki pages for artists and the list of visual changes, if the client code or a drawing changed'
-    onlyIf { script.exists() }
-    commandLine 'python3', script.path
+    description = 'Writes the wiki pages for artists and the list of visual changes (needs Python and Pillow)'
+    commandLine python, script.path
 }
 
 def verify = tasks.register('artistPagesCheck') {
@@ -31,11 +32,11 @@ def verify = tasks.register('artistPagesCheck') {
     doLast {
         if (stamp.exists() && stamp.text.trim() == fingerprint()) return
         def message = 'docs/artists: the client code or a drawing changed since the wiki pages were written'
-        if (script.exists()) throw new GradleException("${message}: run ./gradlew spotlessApply")
-        logger.warn("${message}. The author will refresh them.")
+        if (maintainer) throw new GradleException("${message}: run ./gradlew artistPages")
+        logger.warn("${message}. Nothing to do: they are written again when the pull request is merged.")
     }
 }
 
-tasks.named('spotlessApply') { finalizedBy write }
+if (maintainer) tasks.named('spotlessApply') { finalizedBy write }
 write.configure { mustRunAfter 'spotlessJavaApply' }
 tasks.named('check') { dependsOn verify }

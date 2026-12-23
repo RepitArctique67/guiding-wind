@@ -1,0 +1,20 @@
+name: Idea
+description: Something new, or a mod to support
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What is missing
+      description: What you wanted to do in the game, and what stopped you.
+    validations: { required: true }
+  - type: textarea
+    id: how
+    attributes:
+      label: How you see it
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Help
+      options:
+        - label: I would like to work on it
