@@ -1,0 +1,17 @@
+---
+# Written by the author's script: do not edit.
+title: "Interface and visual changes"
+hide_meta: true
+---
+
+What a player sees or clicks, and the code behind it: book, wind, guides, particles, textures. Newest first.
+Each file links to its history, with the exact lines changed.
+
+## 2026-12-23
+
+The code of the book is split into smaller files, one per role: ribbons, cover, menu, search suggestions, guides board, guide sheet. Drawing the book takes about eight times less time per frame. Nothing looks different.
+
+### Code
+
+- New: [WayShape.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/WayShape.java), [screen/BookCover.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/screen/BookCover.java), [screen/BookMenu.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/screen/BookMenu.java), [screen/PosterBoard.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/screen/PosterBoard.java), [screen/PosterSheet.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/screen/PosterSheet.java), [screen/Ribbons.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/screen/Ribbons.java), [screen/Suggestions.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/screen/Suggestions.java)
+- Changed: [ClientHooks.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/ClientHooks.java), [GuidePreview.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/GuidePreview.java), [MobGuide.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/MobGuide.java), [screen/Bookmark.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/screen/Bookmark.java), [screen/CavePage.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/screen/CavePage.java), [screen/CompassScreen.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/screen/CompassScreen.java), [screen/GuidesPage.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/screen/GuidesPage.java), [screen/Ink.java](https://github.com/RepitArctique67/guiding-wind/commits/main/src/main/java/com/repit/guidingwind/client/screen/Ink.java)

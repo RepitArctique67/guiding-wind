@@ -1,0 +1,26 @@
+[
+ {
+  "date": "2026-12-23",
+  "notes": [
+   "The code of the book is split into smaller files, one per role: ribbons, cover, menu, search suggestions, guides board, guide sheet. Drawing the book takes about eight times less time per frame. Nothing looks different."
+  ],
+  "drawings": {},
+  "files": {
+   "src/main/java/com/repit/guidingwind/client/WayShape.java": "new",
+   "src/main/java/com/repit/guidingwind/client/screen/BookCover.java": "new",
+   "src/main/java/com/repit/guidingwind/client/screen/BookMenu.java": "new",
+   "src/main/java/com/repit/guidingwind/client/screen/PosterBoard.java": "new",
+   "src/main/java/com/repit/guidingwind/client/screen/PosterSheet.java": "new",
+   "src/main/java/com/repit/guidingwind/client/screen/Ribbons.java": "new",
+   "src/main/java/com/repit/guidingwind/client/screen/Suggestions.java": "new",
+   "src/main/java/com/repit/guidingwind/client/ClientHooks.java": "changed",
+   "src/main/java/com/repit/guidingwind/client/GuidePreview.java": "changed",
+   "src/main/java/com/repit/guidingwind/client/MobGuide.java": "changed",
+   "src/main/java/com/repit/guidingwind/client/screen/Bookmark.java": "changed",
+   "src/main/java/com/repit/guidingwind/client/screen/CavePage.java": "changed",
+   "src/main/java/com/repit/guidingwind/client/screen/CompassScreen.java": "changed",
+   "src/main/java/com/repit/guidingwind/client/screen/GuidesPage.java": "changed",
+   "src/main/java/com/repit/guidingwind/client/screen/Ink.java": "changed"
+  }
+ }
+]

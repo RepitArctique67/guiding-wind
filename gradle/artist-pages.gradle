@@ -1,4 +1,4 @@
-// The "For artists" section of the wiki: one page per kind of drawing, with pictures and CSS.
+// The wiki pages about what the player sees: the "For artists" section, and "Interface and visual changes".
 // The author's script writes it; it is not in this repository. Where it is, ./gradlew spotlessApply runs it and ./gradlew build
 // refuses outdated pages. Elsewhere, build only warns: the author refreshes them.
 
@@ -6,12 +6,10 @@ import java.security.MessageDigest
 
 def script = file('../../_tools/textures_artistes.py')
 def stamp = file('docs/artists/fingerprint.txt')
-def screens = ['Ink', 'Bookmark', 'Leather', 'CompassScreen', 'BookCover', 'BookMenu', 'Suggestions', 'Ribbons', 'ListPage',
-               'SplitPage', 'PreviewView', 'PosterSheet', 'PosterBoard']
-
 def fingerprint = {
-    def files = fileTree('src/main/resources/assets/guidingwind/textures') { include '**/*.png' }.files +
-            screens.collect { file("src/main/java/com/repit/guidingwind/client/screen/${it}.java") } + file('branding/icon_1024.png')
+    def files = fileTree('src/main/java/com/repit/guidingwind/client') { include '**/*.java'; exclude '**/package-info.java' }.files +
+            fileTree('src/main/resources/assets/guidingwind') { include 'textures/**', 'models/**', 'particles/**', 'shaders/**'; exclude '**/.*' }.files +
+            file('branding/icon_1024.png')
     def sum = MessageDigest.getInstance('SHA-256')
     files.collectEntries { [(projectDir.toPath().relativize(it.toPath()).toString().replace('\\', '/')): it] }
             .sort { a, b -> a.key <=> b.key }
@@ -21,18 +19,18 @@ def fingerprint = {
 
 def write = tasks.register('artistPages', Exec) {
     group = 'documentation'
-    description = 'Writes the "For artists" section of the wiki, if a drawing changed'
+    description = 'Writes the wiki pages for artists and the list of visual changes, if the client code or a drawing changed'
     onlyIf { script.exists() }
     commandLine 'python3', script.path
 }
 
 def verify = tasks.register('artistPagesCheck') {
     group = 'verification'
-    description = 'Checks that the "For artists" section of the wiki matches the drawings'
+    description = 'Checks that the wiki pages for artists and the list of visual changes are up to date'
     mustRunAfter write
     doLast {
         if (stamp.exists() && stamp.text.trim() == fingerprint()) return
-        def message = 'docs/artists: a drawing changed since the wiki pages for artists were written'
+        def message = 'docs/artists: the client code or a drawing changed since the wiki pages were written'
         if (script.exists()) throw new GradleException("${message}: run ./gradlew spotlessApply")
         logger.warn("${message}. The author will refresh them.")
     }
