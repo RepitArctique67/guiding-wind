@@ -12,7 +12,7 @@ Players see no difference from this work.
 - [x] Shorter functions at startup: registration, network messages, commands
 - [x] `WindGuide`: what a journey knows is one object, replaced at its end
 - [x] `MobGuide`: the creature's way, its progress and its flight over an obstacle are three objects
-- [x] `WindGuide.tick` in named steps
+- [x] `WindGuide.tick` in named steps; where the wind appears is in its own file, `WindSource`
 - [x] Shorter functions in `MobGuide`, the cave search, the streaks, the sky rune and the Living Wind link: none is over 60 lines
 
 Please do not send large changes to these files until their line is ticked: they would conflict.

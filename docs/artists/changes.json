@@ -4,12 +4,13 @@
   "notes": [
    "The creature guide keeps its way, its progress and its flight over an obstacle in three objects. Nothing looks different.",
    "The wind guide's main function is cut into named steps. Nothing looks different.",
-   "The last long functions of the creature guide, the streaks and the sky rune are cut into named steps. Nothing looks different."
+   "The last long functions of the creature guide, the streaks and the sky rune are cut into named steps, and the wind around the player is made in WindSource. Nothing looks different."
   ],
   "drawings": {},
   "files": {
    "src/main/java/com/repit/guidingwind/client/MobGuide.java": "changed",
    "src/main/java/com/repit/guidingwind/client/WindGuide.java": "changed",
+   "src/main/java/com/repit/guidingwind/client/WindSource.java": "new",
    "src/main/java/com/repit/guidingwind/client/SkyGuide.java": "changed",
    "src/main/java/com/repit/guidingwind/client/WindField.java": "changed",
    "src/main/java/com/repit/guidingwind/client/WindSteer.java": "changed",

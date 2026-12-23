@@ -308,6 +308,7 @@ public final class RobustnessClientTests {
             StringBuilder out = new StringBuilder(" [player " + p.position() + ", holds " + p.getMainHandItem()
                     + ", screen " + ctx.mc().screen + ", chosen " + GuideDef.chosen());
             hold(MobGuide.class, null, out);
+            hold(WindSource.class, null, out);
             hold(WindGuide.class, null, out);
             for (Object part : List.of(
                     field(WindGuide.class, null, "journey"),
