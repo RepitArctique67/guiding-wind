@@ -20,6 +20,8 @@ jobs:
   curseforge:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+
       - name: Get the jar and notes of the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -27,6 +29,22 @@ jobs:
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "guidingwind-*.jar" --dir dist
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > changelog.md
+
+      # Stops before the upload when the jar declares an optional mod that the list below forgets.
+      - name: Check the list of dependencies
+        env:
+          NOT_LISTED: bountiful ftbquests geckolib simulated
+        shell: python
+        run: |
+          import glob, os, re, tomllib, zipfile
+          with zipfile.ZipFile(glob.glob("dist/*.jar")[0]) as jar:
+              mod = tomllib.loads(jar.read("META-INF/neoforge.mods.toml").decode())
+          with open(".github/workflows/curseforge.yml") as workflow:
+              listed = [slug.replace("-", "") for slug in re.findall(r"^ +([a-z0-9-]+)\((?:optional|required)\)$", workflow.read(), re.M)]
+          optional = [d["modId"] for d in mod["dependencies"]["guidingwind"] if d["type"] == "optional"]
+          missing = [m for m in optional if m not in os.environ["NOT_LISTED"].split() and not any(m.replace("_", "") in slug for slug in listed)]
+          if missing:
+              raise SystemExit("Add to the dependencies of curseforge.yml, or to NOT_LISTED: " + ", ".join(missing))
 
       - name: Upload to CurseForge
         uses: Kira-NT/mc-publish@v3
@@ -42,5 +60,14 @@ jobs:
           environment: client | server
           game-versions: 1.21.1
           java: 21
+          # CurseForge keeps these per file: a mod missing here disappears from the page.
           dependencies: |
+            windy(required)
+            antique-atlas-4(optional)
+            field-guide(optional)
+            living-wind(optional)
+            living-wind-client-edition(optional)
+            mc2-interactive-foliage(optional)
+            spyglass-astronomy-neoforge(optional)
+            surveyor-map-framework(optional)
             questlog(optional)
