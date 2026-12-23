@@ -116,20 +116,12 @@ public final class AutoPricing {
         ready = false;
         final int mine = RUN.incrementAndGet();
         BooleanSupplier wanted = () -> RUN.get() == mine;
-        String fingerprint;
+        String fingerprint = null;
         try {
             fingerprint = PriceCache.fingerprint(server);
-            PriceCache saved =
-                    useSaved && !Boolean.getBoolean("guidingwind.dumpPrices") ? PriceCache.read(server) : null;
+            PriceCache saved = useSaved && !DUMP ? PriceCache.read(server) : null;
             if (saved != null && fingerprint.equals(saved.fingerprint)) {
-                structures = saved.structures;
-                biomePrices = saved.biomePrices;
-                sampled = saved.sampled;
-                calibration = saved.calibration;
-                TargetCatalog.clear();
-                ready = true;
-                GuidingWind.LOGGER.info(
-                        "Guiding Wind auto-pricing loaded from the world save: {} structures", structures.size());
+                use(saved);
                 SearchScheduler.executor().execute(() -> RouteIndex.build(server, wanted));
                 return;
             }
@@ -137,165 +129,228 @@ public final class AutoPricing {
             GuidingWind.LOGGER.warn("Guiding Wind saved prices unreadable, recomputing", t);
             fingerprint = null;
         }
-        final String fp = fingerprint;
-        SearchScheduler.executor().execute(() -> {
-            long t0 = System.currentTimeMillis();
+        final String saveAs = fingerprint;
+        SearchScheduler.executor().execute(() -> compute(server, wanted, saveAs));
+    }
+
+    private static void use(PriceCache saved) {
+        structures = saved.structures;
+        biomePrices = saved.biomePrices;
+        sampled = saved.sampled;
+        calibration = saved.calibration;
+        TargetCatalog.clear();
+        ready = true;
+        GuidingWind.LOGGER.info(
+                "Guiding Wind auto-pricing loaded from the world save: {} structures", structures.size());
+    }
+
+    /** Everything, in the background. {@code saveAs}: the fingerprint the prices are saved under, or null. */
+    private static void compute(MinecraftServer server, BooleanSupplier wanted, @Nullable String saveAs) {
+        long t0 = System.currentTimeMillis();
+        try {
             try {
-                try {
-                    ItemValues.compute(server);
-                } catch (RuntimeException | LinkageError e) {
-                    GuidingWind.LOGGER.warn("Item values not computed, their rarity is used", e);
-                }
-                Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq = new HashMap<>();
-                for (ServerLevel level : server.getAllLevels()) {
-                    try {
-                        biomeFreq.put(level.dimension(), sampleBiomes(level));
-                    } catch (RuntimeException | LinkageError e) { // this dimension only
-                        GuidingWind.LOGGER.warn(
-                                "Biomes of {} not sampled", level.dimension().location(), e);
-                    }
-                }
-                Map<ResourceLocation, StructureInfo> found = computeStructures(server, biomeFreq);
-                if (!wanted.getAsBoolean()) return;
-                structures = found;
-                Map<ResourceKey<Level>, Map<ResourceLocation, Integer>> bp = new HashMap<>();
-                biomeFreq.forEach((dim, freq) -> {
-                    Map<ResourceLocation, Integer> prices = new HashMap<>();
-                    freq.forEach((b, f) -> prices.put(b, biomePrice(f)));
-                    bp.put(dim, prices);
-                });
-                biomePrices = bp;
-                Map<ResourceKey<Level>, Set<ResourceLocation>> seen = new HashMap<>();
-                biomeFreq.forEach((dim, freq) -> {
-                    Set<ResourceLocation> s = new HashSet<>();
-                    freq.forEach((b, f) -> {
-                        if (f > 0) s.add(b);
-                    });
-                    seen.put(dim, s);
-                });
-                sampled = seen;
-                TargetCatalog.clear(); // rebuild the board with the sampled biomes
-                ready = true;
-                if (fp != null) {
-                    var st = structures;
-                    var b = biomePrices;
-                    var sm = sampled;
-                    var cal = calibration;
-                    server.execute(() -> PriceCache.write(server, fp, cal, st, b, sm)); // saved with the world
-                }
-                GuidingWind.LOGGER.info(
-                        "Guiding Wind auto-pricing ready: {} structures, {} ms",
-                        structures.size(),
-                        System.currentTimeMillis() - t0);
-                RouteIndex.build(server, wanted); // mission routes by item, from the same loot tables
-                GuidingWind.LOGGER.info("Guiding Wind calibration: {}", calibration);
-                if (Boolean.getBoolean("guidingwind.dumpPrices")) { // dev calibration
-                    structures.entrySet().stream()
-                            .sorted(Map.Entry.comparingByKey())
-                            .forEach(e -> GuidingWind.LOGGER.info(
-                                    "[dump] {} price={} loot={} dist={} src={} tables={}",
-                                    e.getKey(),
-                                    e.getValue().price(),
-                                    Math.round(e.getValue().lootValue()),
-                                    Math.round(e.getValue().meanDistance()),
-                                    e.getValue().source(),
-                                    e.getValue().tables().size()));
-                    biomePrices.forEach((d, m) -> m.forEach(
-                            (b, p) -> GuidingWind.LOGGER.info("[dump-biome] {} {} price={}", d.location(), b, p)));
-                    var ow = server.overworld();
-                    var cat = TargetCatalog.get(ow).all();
-                    GuidingWind.LOGGER.info(
-                            "[dump-catalog] overworld targets={} biomes={} modded biomes={}",
-                            cat.size(),
-                            cat.stream()
-                                    .filter(t -> t.kind() == CompassTarget.Kind.BIOME)
-                                    .count(),
-                            cat.stream()
-                                    .filter(t -> t.kind() == CompassTarget.Kind.BIOME
-                                            && !t.id().getNamespace().equals("minecraft"))
-                                    .count());
-                }
-            } catch (Throwable t) {
-                GuidingWind.LOGGER.warn("Guiding Wind auto-pricing failed, using keyword prices", t);
-                // the missions do not need the prices
-                if (wanted.getAsBoolean() && !RouteIndex.ready()) RouteIndex.build(server, wanted);
+                ItemValues.compute(server);
+            } catch (RuntimeException | LinkageError e) {
+                GuidingWind.LOGGER.warn("Item values not computed, their rarity is used", e);
             }
+            Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq = sampleDimensions(server);
+            Map<ResourceLocation, StructureInfo> found = computeStructures(server, biomeFreq);
+            if (!wanted.getAsBoolean()) return;
+            structures = found;
+            publishBiomes(biomeFreq);
+            TargetCatalog.clear(); // rebuild the board with the sampled biomes
+            ready = true;
+            if (saveAs != null) save(server, saveAs);
+            GuidingWind.LOGGER.info(
+                    "Guiding Wind auto-pricing ready: {} structures, {} ms",
+                    structures.size(),
+                    System.currentTimeMillis() - t0);
+            RouteIndex.build(server, wanted); // mission routes by item, from the same loot tables
+            GuidingWind.LOGGER.info("Guiding Wind calibration: {}", calibration);
+            if (DUMP) dump(server);
+        } catch (Throwable t) {
+            GuidingWind.LOGGER.warn("Guiding Wind auto-pricing failed, using keyword prices", t);
+            // the missions do not need the prices
+            if (wanted.getAsBoolean() && !RouteIndex.ready()) RouteIndex.build(server, wanted);
+        }
+    }
+
+    /** How often each biome comes up, dimension by dimension. */
+    private static Map<ResourceKey<Level>, Map<ResourceLocation, Double>> sampleDimensions(MinecraftServer server) {
+        Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq = new HashMap<>();
+        for (ServerLevel level : server.getAllLevels()) {
+            try {
+                biomeFreq.put(level.dimension(), sampleBiomes(level));
+            } catch (RuntimeException | LinkageError e) { // this dimension only
+                GuidingWind.LOGGER.warn(
+                        "Biomes of {} not sampled", level.dimension().location(), e);
+            }
+        }
+        return biomeFreq;
+    }
+
+    private static void publishBiomes(Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq) {
+        Map<ResourceKey<Level>, Map<ResourceLocation, Integer>> prices = new HashMap<>();
+        Map<ResourceKey<Level>, Set<ResourceLocation>> seen = new HashMap<>();
+        biomeFreq.forEach((dim, freq) -> {
+            Map<ResourceLocation, Integer> priceOf = new HashMap<>();
+            Set<ResourceLocation> met = new HashSet<>();
+            freq.forEach((biome, f) -> {
+                priceOf.put(biome, biomePrice(f));
+                if (f > 0) met.add(biome);
+            });
+            prices.put(dim, priceOf);
+            seen.put(dim, met);
         });
+        biomePrices = prices;
+        sampled = seen;
+    }
+
+    /** Saved with the world, by the server thread. */
+    private static void save(MinecraftServer server, String fingerprint) {
+        var structurePrices = structures;
+        var pricesOfBiomes = biomePrices;
+        var met = sampled;
+        var scale = calibration;
+        server.execute(() -> PriceCache.write(server, fingerprint, scale, structurePrices, pricesOfBiomes, met));
+    }
+
+    /** Development only: every price in the log. */
+    private static final boolean DUMP = Boolean.getBoolean("guidingwind.dumpPrices");
+
+    private static void dump(MinecraftServer server) {
+        structures.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(e -> GuidingWind.LOGGER.info(
+                        "[dump] {} price={} loot={} dist={} src={} tables={}",
+                        e.getKey(),
+                        e.getValue().price(),
+                        Math.round(e.getValue().lootValue()),
+                        Math.round(e.getValue().meanDistance()),
+                        e.getValue().source(),
+                        e.getValue().tables().size()));
+        biomePrices.forEach((d, m) ->
+                m.forEach((b, p) -> GuidingWind.LOGGER.info("[dump-biome] {} {} price={}", d.location(), b, p)));
+        var targets = TargetCatalog.get(server.overworld()).all();
+        var biomes = targets.stream()
+                .filter(t -> t.kind() == CompassTarget.Kind.BIOME)
+                .toList();
+        GuidingWind.LOGGER.info(
+                "[dump-catalog] overworld targets={} biomes={} modded biomes={}",
+                targets.size(),
+                biomes.size(),
+                biomes.stream()
+                        .filter(t -> !t.id().getNamespace().equals("minecraft"))
+                        .count());
     }
 
     // ---------------------------------------------------------------- structures
 
     private static Map<ResourceLocation, StructureInfo> computeStructures(
             MinecraftServer server, Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq) {
-        var access = server.registryAccess();
-        var structureReg = access.registryOrThrow(Registries.STRUCTURE);
         LootValues loot = new LootValues(server);
         Collection<ResourceLocation> lootIds = server.reloadableRegistries().getKeys(Registries.LOOT_TABLE);
+        Map<ResourceLocation, Double> distances = meanDistances(server, biomeFreq);
+        Map<ResourceLocation, Measure> measures = new HashMap<>();
+        for (var structure : server.registryAccess()
+                .registryOrThrow(Registries.STRUCTURE)
+                .holders()
+                .toList()) {
+            ResourceLocation id = structure.key().location();
+            measures.put(id, measure(server, id, structure.value(), loot, lootIds, distances.getOrDefault(id, 512.0)));
+        }
+        Scale scale = fit(measures);
+        calibration = String.format(
+                "price = %.1f + %.2f ln(worth), %d vanilla points", scale.intercept(), scale.slope(), scale.points());
+        Map<ResourceLocation, StructureInfo> out = new HashMap<>();
+        measures.forEach((id, m) -> out.put(
+                id, new StructureInfo(m.lootValue(), m.meanDistance(), m.tables(), m.source(), scale.price(m))));
+        return out;
+    }
 
-        // Placement info per structure: spacing (chunks), frequency, share in its set.
-        Map<ResourceLocation, double[]> placement = new HashMap<>(); // {meanDistanceBlocks}
-        for (StructureSet set : access.registryOrThrow(Registries.STRUCTURE_SET)) {
+    /** Mean distance in blocks between two of the same structure: spacing, frequency, share in its set, biomes. */
+    private static Map<ResourceLocation, Double> meanDistances(
+            MinecraftServer server, Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq) {
+        Map<ResourceLocation, Double> distances = new HashMap<>();
+        for (StructureSet set : server.registryAccess().registryOrThrow(Registries.STRUCTURE_SET)) {
             int total = set.structures().stream()
                     .mapToInt(StructureSet.StructureSelectionEntry::weight)
                     .sum();
-            StructurePlacement placed = set.placement();
-            double area; // blocks² per occurrence of ANY structure of the set
-            if (placed instanceof RandomSpreadStructurePlacement rs) {
-                double freq = frequency(server, placed);
-                area = Math.pow(rs.spacing() * 16.0, 2) / Math.max(1.0E-4, freq);
-            } else if (placed instanceof ConcentricRingsStructurePlacement) {
-                area = Math.pow(1500, 2); // strongholds: ~1 per 1.5 km around spawn
-            } else {
-                area = Math.pow(32 * 16.0, 2);
-            }
+            double area = areaPerPlace(server, set.placement());
             for (var e : set.structures()) {
                 ResourceLocation id =
                         e.structure().unwrapKey().map(ResourceKey::location).orElse(null);
                 if (id == null) continue;
                 double share = total > 0 ? e.weight() / (double) total : 1;
                 double cover = biomeCoverage(e.structure().value(), biomeFreq);
-                double a = area / Math.max(1.0E-4, share) / Math.max(0.01, cover);
-                placement.merge(id, new double[] {Math.sqrt(a)}, (x, y) -> x[0] < y[0] ? x : y);
+                double own = area / Math.max(1.0E-4, share) / Math.max(0.01, cover);
+                distances.merge(id, Math.sqrt(own), Math::min);
             }
         }
+        return distances;
+    }
 
-        Map<ResourceLocation, double[]> raw = new HashMap<>(); // id -> {lootValue, meanDistance}
-        Map<ResourceLocation, List<ResourceLocation>> tablesOf = new HashMap<>();
-        Map<ResourceLocation, String> sourceOf = new HashMap<>();
-        for (var structure : structureReg.holders().toList()) {
-            ResourceLocation id = structure.key().location();
-            Set<ResourceLocation> tables = new LinkedHashSet<>();
-            String source = "templates";
-            try {
-                scanJigsaw(server, structure.value(), tables);
-            } catch (Exception e) {
-                GuidingWind.LOGGER.debug("The loot of a structure could not be read: {}", e.toString());
-            }
-            if (tables.isEmpty()) {
-                source = "names";
-                matchByName(id, lootIds, tables);
-            }
-            if (tables.isEmpty()) source = "none";
-            double value = 0;
-            try {
-                value = lootValue(loot, tables);
-            } catch (RuntimeException | LinkageError e) { // this structure only
-                GuidingWind.LOGGER.warn("Loot of {} unreadable", id, e);
-            }
-            double dist = placement.containsKey(id) ? placement.get(id)[0] : 512;
-            raw.put(id, new double[] {value, dist});
-            tablesOf.put(id, List.copyOf(tables));
-            sourceOf.put(id, source);
+    /** Blocks² for one occurrence of ANY structure of the set. */
+    private static double areaPerPlace(MinecraftServer server, StructurePlacement placement) {
+        if (placement instanceof RandomSpreadStructurePlacement spread)
+            return Math.pow(spread.spacing() * 16.0, 2) / Math.max(1.0E-4, frequency(server, placement));
+        // strongholds: ~1 per 1.5 km around spawn
+        if (placement instanceof ConcentricRingsStructurePlacement) return Math.pow(1500, 2);
+        return Math.pow(32 * 16.0, 2);
+    }
+
+    /** What the price of a structure is made from. Source: where its loot tables were found. */
+    private record Measure(double lootValue, double meanDistance, List<ResourceLocation> tables, String source) {}
+
+    private static Measure measure(
+            MinecraftServer server,
+            ResourceLocation id,
+            Structure structure,
+            LootValues loot,
+            Collection<ResourceLocation> lootIds,
+            double meanDistance) {
+        Set<ResourceLocation> tables = new LinkedHashSet<>();
+        String source = "templates";
+        try {
+            scanJigsaw(server, structure, tables);
+        } catch (Exception e) {
+            GuidingWind.LOGGER.debug("The loot of a structure could not be read: {}", e.toString());
         }
+        if (tables.isEmpty()) {
+            source = "names";
+            matchByName(id, lootIds, tables);
+        }
+        if (tables.isEmpty()) source = "none";
+        double value = 0;
+        try {
+            value = lootValue(loot, tables);
+        } catch (RuntimeException | LinkageError e) { // this structure only
+            GuidingWind.LOGGER.warn("Loot of {} unreadable", id, e);
+        }
+        return new Measure(value, meanDistance, List.copyOf(tables), source);
+    }
 
-        // Calibration: fit  price = a + b·ln(worth) (mean + spread matching)  on the hand-made vanilla table,
-        // so modded structures land on the scale the player approved.
+    /** price = intercept + slope·ln(worth), between 1 and 40; 0 for a structure without loot. */
+    private record Scale(double intercept, double slope, int points) {
+        int price(Measure measure) {
+            double worth = worth(measure);
+            if (worth <= 0) return 0;
+            int price = (int) Math.round(intercept + slope * Math.log(worth));
+            return Math.max(1, Math.min(40, price));
+        }
+    }
+
+    /**
+     * The scale that gives the vanilla structures the same mean and spread as the hand-made table (a plain regression would
+     * squash the range), so modded structures land on the scale the player approved.
+     */
+    private static Scale fit(Map<ResourceLocation, Measure> measures) {
         double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
         int n = 0;
-        for (var entry : raw.entrySet()) {
-            if (!entry.getKey().getNamespace().equals("minecraft")) continue;
-            double w = worth(entry.getValue());
-            Integer ref = vanillaPrice(entry.getKey().getPath());
+        for (var measured : measures.entrySet()) {
+            if (!measured.getKey().getNamespace().equals("minecraft")) continue;
+            double w = worth(measured.getValue());
+            Integer ref = vanillaPrice(measured.getKey().getPath());
             if (w <= 0 || ref == null) continue;
             double x = Math.log(w);
             sx += x;
@@ -305,33 +360,10 @@ public final class AutoPricing {
             sxy += x * ref;
             n++;
         }
-        // Same mean and spread as the hand-made table (a plain regression would squash the range).
         double vx = n * sxx - sx * sx, vy = n * syy - sy * sy, cov = n * sxy - sx * sy;
         double slope = n >= 4 && vx > 0 && cov > 0 ? Math.sqrt(vy / vx) : 0;
-        double intercept = n >= 4 ? (sy - slope * sx) / n : 0;
-        if (!(slope > 0)) { // fallback scale
-            slope = 6;
-            intercept = -30;
-        }
-        calibration = String.format("price = %.1f + %.2f ln(worth), %d vanilla points", intercept, slope, n);
-        Map<ResourceLocation, StructureInfo> out = new HashMap<>();
-        for (var measured : raw.entrySet()) {
-            double w = worth(measured.getValue());
-            int price = 0;
-            if (w > 0) {
-                price = (int) Math.round(intercept + slope * Math.log(w));
-                price = Math.max(1, Math.min(40, price));
-            }
-            out.put(
-                    measured.getKey(),
-                    new StructureInfo(
-                            measured.getValue()[0],
-                            measured.getValue()[1],
-                            tablesOf.get(measured.getKey()),
-                            sourceOf.get(measured.getKey()),
-                            price));
-        }
-        return out;
+        if (!(slope > 0)) return new Scale(-30, 6, n); // too few vanilla structures to compare with
+        return new Scale((sy - slope * sx) / n, slope, n);
     }
 
     public static volatile String calibration = "";
@@ -342,9 +374,9 @@ public final class AutoPricing {
     }
 
     /** Loot value scaled by rarity (√ of mean distance relative to 1 km): rare places are worth more. */
-    private static double worth(@Nullable double[] r) {
-        if (r == null || r[0] <= 0) return 0;
-        return r[0] * Math.pow(Math.max(64, r[1]) / 1000.0, 0.25);
+    private static double worth(Measure measure) {
+        if (measure.lootValue() <= 0) return 0;
+        return measure.lootValue() * Math.pow(Math.max(64, measure.meanDistance()) / 1000.0, 0.25);
     }
 
     /** Best chest dominates, the others add a little (a village has many poor chests). */

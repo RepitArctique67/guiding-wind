@@ -2,6 +2,7 @@ package com.repit.guidingwind.value;
 
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.*;
 import java.util.function.Function;
@@ -115,109 +116,135 @@ final class PreviewLevel {
             Function<BlockPos, BlockState> ground,
             IntBinaryOperator height,
             Map<Long, ProtoChunk> chunks) {
-        RandomSource rnd = RandomSource.create(SEED);
-        // One scratch chunk answers getChunk (pieces mark fences and stairs there for later shape updates: nothing to
-        // do here).
-        ProtoChunk scratch = new ProtoChunk(
-                ChunkPos.ZERO,
-                UpgradeData.EMPTY,
-                real,
-                server.registryAccess().registryOrThrow(Registries.BIOME),
-                null);
-        InvocationHandler h = (proxy, method, args) -> {
+        return (WorldGenLevel) Proxy.newProxyInstance(
+                WorldGenLevel.class.getClassLoader(),
+                new Class<?>[] {WorldGenLevel.class},
+                new FakeWorld(server, real, blocks, biome, ground, height, chunks));
+    }
+
+    /** Answers every call made to the fake world. */
+    private static final class FakeWorld implements InvocationHandler {
+        /** The question is not about this. Null is a real answer. */
+        private static final Object UNANSWERED = new Object();
+
+        private final MinecraftServer server;
+        private final ServerLevel real;
+        private final Map<BlockPos, BlockState> blocks;
+        private final Holder<Biome> biome;
+        private final Function<BlockPos, BlockState> ground;
+        private final IntBinaryOperator height;
+        private final Map<Long, ProtoChunk> chunks;
+        private final RandomSource random = RandomSource.create(SEED);
+        /**
+         * One scratch chunk answers getChunk when {@code chunks} is null (pieces mark fences and stairs there for later
+         * shape updates: nothing to do here).
+         */
+        private final ProtoChunk scratch;
+
+        FakeWorld(
+                MinecraftServer server,
+                ServerLevel real,
+                Map<BlockPos, BlockState> blocks,
+                Holder<Biome> biome,
+                Function<BlockPos, BlockState> ground,
+                IntBinaryOperator height,
+                Map<Long, ProtoChunk> chunks) {
+            this.server = server;
+            this.real = real;
+            this.blocks = blocks;
+            this.biome = biome;
+            this.ground = ground;
+            this.height = height;
+            this.chunks = chunks;
+            scratch = emptyChunk(ChunkPos.ZERO);
+        }
+
+        @Override
+        public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
             if (StructurePreview.late()) throw new IllegalStateException("structure preview: out of time");
-            switch (method.getName()) {
-                case "setBlock": {
-                    blocks.put(((BlockPos) args[0]).immutable(), (BlockState) args[1]);
-                    return true;
-                }
-                case "getBlockState":
-                    return ground.apply((BlockPos) args[0]);
-                case "getFluidState":
-                    return ground.apply((BlockPos) args[0]).getFluidState();
-                case "removeBlock":
-                case "destroyBlock": {
-                    blocks.put(((BlockPos) args[0]).immutable(), Blocks.AIR.defaultBlockState());
-                    return true;
-                }
-                case "isStateAtPosition":
-                    return ((Predicate<BlockState>) args[1]).test(ground.apply((BlockPos) args[0]));
-                case "isFluidAtPosition":
-                    return ((Predicate<FluidState>) args[1])
-                            .test(ground.apply((BlockPos) args[0]).getFluidState());
-                case "getHeight":
-                    if (args != null && args.length == 3)
-                        return surface(ground, height, (Heightmap.Types) args[0], (Integer) args[1], (Integer) args[2]);
-                    return real.getHeight();
-                case "getHeightmapPos": {
-                    BlockPos p = (BlockPos) args[1];
-                    return new BlockPos(
-                            p.getX(), surface(ground, height, (Heightmap.Types) args[0], p.getX(), p.getZ()), p.getZ());
-                }
-                case "getChunk": {
-                    if (chunks == null) return scratch;
-                    int cx, cz;
-                    if (args[0] instanceof BlockPos bp) {
-                        cx = bp.getX() >> 4;
-                        cz = bp.getZ() >> 4;
-                    } else {
-                        cx = (Integer) args[0];
-                        cz = (Integer) args[1];
-                    }
-                    return chunks.computeIfAbsent(
-                            ChunkPos.asLong(cx, cz),
-                            k -> new ProtoChunk(
-                                    new ChunkPos(cx, cz),
-                                    UpgradeData.EMPTY,
-                                    real,
-                                    server.registryAccess().registryOrThrow(Registries.BIOME),
-                                    null));
-                }
-                case "getLevel":
-                    return real; // read only in practice: the seed, the server, the registries
-                case "getLevelData":
-                    return real.getLevelData();
-                case "getMinBuildHeight":
-                    return real.getMinBuildHeight();
-                case "getSeaLevel":
-                    return real.getSeaLevel();
-                case "getBrightness":
-                    return args[0] == LightLayer.SKY ? 15 : 0; // no light engine: open sky, no torches
-                case "getRawBrightness":
-                    return 15;
-                case "getRandom":
-                    return rnd;
-                case "getSeed":
-                    return SEED;
-                case "getBiome":
-                case "getUncachedNoiseBiome":
-                case "getNoiseBiome":
-                    return biome;
-                case "registryAccess":
-                    return server.registryAccess();
-                case "enabledFeatures":
-                    return real.enabledFeatures();
-                case "dimensionType":
-                    return real.dimensionType();
-                case "getServer":
-                    return server;
-                case "getWorldBorder":
-                    return new WorldBorder();
-                case "getBlockTicks":
-                case "getFluidTicks":
-                    return BlackholeTickAccess.emptyLevelList();
-                case "isClientSide":
-                    return false;
-                case "hashCode":
-                    return System.identityHashCode(proxy);
-                case "equals":
-                    return proxy == args[0];
-                case "toString":
-                    return "GuidingWindPreviewLevel";
-                default:
-            }
+            Object answer = blocks(method.getName(), args);
+            if (answer == UNANSWERED) answer = world(method.getName(), args);
+            if (answer == UNANSWERED) answer = itself(proxy, method.getName(), args);
+            if (answer != UNANSWERED) return answer;
             if (method.isDefault()) return InvocationHandler.invokeDefault(proxy, method, args);
-            Class<?> type = method.getReturnType();
+            return neutral(method.getReturnType());
+        }
+
+        /** Blocks set and read, heights, chunks. */
+        private Object blocks(String question, Object[] args) {
+            return switch (question) {
+                case "setBlock" -> set((BlockPos) args[0], (BlockState) args[1]);
+                case "removeBlock", "destroyBlock" -> set((BlockPos) args[0], Blocks.AIR.defaultBlockState());
+                case "getBlockState" -> ground.apply((BlockPos) args[0]);
+                case "getFluidState" -> ground.apply((BlockPos) args[0]).getFluidState();
+                case "isStateAtPosition" -> ((Predicate<BlockState>) args[1]).test(ground.apply((BlockPos) args[0]));
+                case "isFluidAtPosition" -> ((Predicate<FluidState>) args[1])
+                        .test(ground.apply((BlockPos) args[0]).getFluidState());
+                case "getHeight" -> args != null && args.length == 3
+                        ? surface(ground, height, (Heightmap.Types) args[0], (Integer) args[1], (Integer) args[2])
+                        : real.getHeight();
+                case "getHeightmapPos" -> {
+                    BlockPos p = (BlockPos) args[1];
+                    yield p.atY(surface(ground, height, (Heightmap.Types) args[0], p.getX(), p.getZ()));
+                }
+                case "getChunk" -> chunk(args);
+                default -> UNANSWERED;
+            };
+        }
+
+        /** What does not depend on the blocks: light, seed, biome, registries... */
+        private Object world(String question, Object[] args) {
+            return switch (question) {
+                case "getLevel" -> real; // read only in practice: the seed, the server, the registries
+                case "getLevelData" -> real.getLevelData();
+                case "getMinBuildHeight" -> real.getMinBuildHeight();
+                case "getSeaLevel" -> real.getSeaLevel();
+                case "getBrightness" -> args[0] == LightLayer.SKY ? 15 : 0; // no light engine: open sky, no torches
+                case "getRawBrightness" -> 15;
+                case "getRandom" -> random;
+                case "getSeed" -> SEED;
+                case "getBiome", "getUncachedNoiseBiome", "getNoiseBiome" -> biome;
+                case "registryAccess" -> server.registryAccess();
+                case "enabledFeatures" -> real.enabledFeatures();
+                case "dimensionType" -> real.dimensionType();
+                case "getServer" -> server;
+                case "getWorldBorder" -> new WorldBorder();
+                case "getBlockTicks", "getFluidTicks" -> BlackholeTickAccess.emptyLevelList();
+                case "isClientSide" -> false;
+                default -> UNANSWERED;
+            };
+        }
+
+        private static Object itself(Object proxy, String question, Object[] args) {
+            return switch (question) {
+                case "hashCode" -> System.identityHashCode(proxy);
+                case "equals" -> proxy == args[0];
+                case "toString" -> "GuidingWindPreviewLevel";
+                default -> UNANSWERED;
+            };
+        }
+
+        private boolean set(BlockPos pos, BlockState state) {
+            blocks.put(pos.immutable(), state);
+            return true;
+        }
+
+        /** Asked with a position in blocks, or with the two numbers of the chunk. */
+        private ProtoChunk chunk(Object[] args) {
+            if (chunks == null) return scratch;
+            ChunkPos at = args[0] instanceof BlockPos pos
+                    ? new ChunkPos(pos)
+                    : new ChunkPos((Integer) args[0], (Integer) args[1]);
+            return chunks.computeIfAbsent(at.toLong(), k -> emptyChunk(at));
+        }
+
+        private ProtoChunk emptyChunk(ChunkPos at) {
+            return new ProtoChunk(
+                    at, UpgradeData.EMPTY, real, server.registryAccess().registryOrThrow(Registries.BIOME), null);
+        }
+
+        /** Zero, false or nothing, for every question not listed above. */
+        private static Object neutral(Class<?> type) {
             if (type == boolean.class) return false;
             if (type == int.class) return 0;
             if (type == long.class) return 0L;
@@ -227,9 +254,7 @@ final class PreviewLevel {
             if (type == byte.class) return (byte) 0;
             if (type == char.class) return (char) 0;
             return null;
-        };
-        return (WorldGenLevel)
-                Proxy.newProxyInstance(WorldGenLevel.class.getClassLoader(), new Class<?>[] {WorldGenLevel.class}, h);
+        }
     }
 
     /** First free y of a column; the ocean-floor heightmaps look through water (kelp and seagrass grow on the floor). */
