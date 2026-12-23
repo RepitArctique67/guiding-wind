@@ -1,11 +1,13 @@
 package com.repit.guidingwind.value;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.Holder;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -14,6 +16,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 
 /**
@@ -121,65 +124,77 @@ public final class ItemValues {
 
     /** Computes every value. Call off the server thread. */
     static void compute(MinecraftServer server) {
-        Map<Item, Double> worth = new HashMap<>();
-        // 1. Bases. Specific items override tag values; first tag listed wins among tags.
-        for (var e : BASE.entrySet()) {
-            String k = e.getKey();
-            if (k.startsWith("#")) {
-                TagKey<Item> tag = TagKey.create(Registries.ITEM, ResourceLocation.parse(k.substring(1)));
-                for (Holder<Item> h : BuiltInRegistries.ITEM.getTagOrEmpty(tag))
-                    worth.putIfAbsent(h.value(), e.getValue());
-            }
-        }
-        for (var e : BASE.entrySet()) {
-            if (!e.getKey().startsWith("#")) {
-                BuiltInRegistries.ITEM
-                        .getOptional(ResourceLocation.parse(e.getKey()))
-                        .ifPresent(i -> worth.put(i, e.getValue()));
-            }
-        }
-        Map<Item, Double> base = new HashMap<>(worth);
-        // 2. Recipes, fixed point (cheapest recipe wins, base values are never overwritten).
-        var access = server.registryAccess();
+        Map<Item, Double> base = baseValues();
+        Map<Item, Double> worth = new HashMap<>(base);
         var recipes = server.getRecipeManager().getRecipes();
         Set<Object> unreadable = new HashSet<>(); // a mod's recipe that fails: left out
-        for (int pass = 0; pass < 8; pass++) {
-            boolean changed = false;
-            for (RecipeHolder<?> rh : recipes) {
-                if (unreadable.contains(rh.id())) continue;
-                try {
-                    ItemStack out = rh.value().getResultItem(access);
-                    if (out.isEmpty() || base.containsKey(out.getItem())) continue;
-                    double sum = 0;
-                    boolean known = true;
-                    for (Ingredient ing : rh.value().getIngredients()) {
-                        if (ing.isEmpty()) continue;
-                        double best = Double.MAX_VALUE;
-                        for (ItemStack s : ing.getItems()) {
-                            Double iv = worth.get(s.getItem());
-                            best = Math.min(best, iv != null ? iv : rarityValue(s));
-                        }
-                        if (best == Double.MAX_VALUE) {
-                            known = false;
-                            break;
-                        }
-                        sum += best;
-                    }
-                    if (!known || sum <= 0) continue;
-                    double val = sum / Math.max(1, out.getCount());
-                    Double old = worth.get(out.getItem());
-                    if (old == null || val < old - 1.0E-6) {
-                        worth.put(out.getItem(), val);
-                        changed = true;
-                    }
-                } catch (RuntimeException | LinkageError e) {
-                    // listed in the log with the others, once all recipes are read
-                    unreadable.add(rh.id());
-                }
-            }
-            if (!changed) break;
-        }
+        for (int pass = 0; pass < 8; pass++)
+            if (!readRecipes(server.registryAccess(), recipes, base, worth, unreadable)) break;
         values = worth;
+    }
+
+    /** {@link #BASE}, item by item. Specific items override tag values; first tag listed wins among tags. */
+    private static Map<Item, Double> baseValues() {
+        Map<Item, Double> base = new HashMap<>();
+        for (var e : BASE.entrySet()) {
+            String key = e.getKey();
+            if (!key.startsWith("#")) continue;
+            TagKey<Item> tag = TagKey.create(Registries.ITEM, ResourceLocation.parse(key.substring(1)));
+            for (Holder<Item> item : BuiltInRegistries.ITEM.getTagOrEmpty(tag))
+                base.putIfAbsent(item.value(), e.getValue());
+        }
+        for (var e : BASE.entrySet()) {
+            if (e.getKey().startsWith("#")) continue;
+            BuiltInRegistries.ITEM
+                    .getOptional(ResourceLocation.parse(e.getKey()))
+                    .ifPresent(item -> base.put(item, e.getValue()));
+        }
+        return base;
+    }
+
+    /** One pass over every recipe: the cheapest wins, base values are never overwritten. False once nothing changes. */
+    private static boolean readRecipes(
+            RegistryAccess access,
+            Collection<RecipeHolder<?>> recipes,
+            Map<Item, Double> base,
+            Map<Item, Double> worth,
+            Set<Object> unreadable) {
+        boolean changed = false;
+        for (RecipeHolder<?> recipe : recipes) {
+            if (unreadable.contains(recipe.id())) continue;
+            try {
+                ItemStack out = recipe.value().getResultItem(access);
+                if (out.isEmpty() || base.containsKey(out.getItem())) continue;
+                double sum = ingredientsWorth(recipe.value(), worth);
+                if (sum <= 0) continue;
+                double value = sum / Math.max(1, out.getCount());
+                Double old = worth.get(out.getItem());
+                if (old == null || value < old - 1.0E-6) {
+                    worth.put(out.getItem(), value);
+                    changed = true;
+                }
+            } catch (RuntimeException | LinkageError e) {
+                // listed in the log with the others, once all recipes are read
+                unreadable.add(recipe.id());
+            }
+        }
+        return changed;
+    }
+
+    /** The cheapest choice of each ingredient, added up; 0 if an ingredient has no item. */
+    private static double ingredientsWorth(Recipe<?> recipe, Map<Item, Double> worth) {
+        double sum = 0;
+        for (Ingredient ingredient : recipe.getIngredients()) {
+            if (ingredient.isEmpty()) continue;
+            double best = Double.MAX_VALUE;
+            for (ItemStack choice : ingredient.getItems()) {
+                Double known = worth.get(choice.getItem());
+                best = Math.min(best, known != null ? known : rarityValue(choice));
+            }
+            if (best == Double.MAX_VALUE) return 0;
+            sum += best;
+        }
+        return sum;
     }
 
     private ItemValues() {}

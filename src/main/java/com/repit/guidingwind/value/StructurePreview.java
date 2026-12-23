@@ -23,6 +23,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.block.Block;
@@ -36,6 +37,8 @@ import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * 3D preview of any structure (automatic, every mod): the whole structure generated in a fake world (see generateFull); failing that, its jigsaw start piece, read from the structure
@@ -176,13 +179,15 @@ public final class StructurePreview {
         return out;
     }
 
+    /** The whole structure, else its first template piece. */
     private static List<Long> buildBlocks(MinecraftServer server, String structureId) {
         try {
-            var access = server.registryAccess();
-            ResourceLocation sid = ResourceLocation.tryParse(structureId);
-            Structure structure = sid == null
+            ResourceLocation id = ResourceLocation.tryParse(structureId);
+            Structure structure = id == null
                     ? null
-                    : access.registryOrThrow(Registries.STRUCTURE).get(sid);
+                    : server.registryAccess()
+                            .registryOrThrow(Registries.STRUCTURE)
+                            .get(id);
             if (structure == null) return List.of();
             long t0 = System.nanoTime();
             deadline(t0 + STRUCTURE_BUDGET_NS);
@@ -196,57 +201,75 @@ public final class StructurePreview {
                 if (!full.isEmpty()) return Voxels.pack(full);
             } catch (RuntimeException | LinkageError ignored) { // fall back to the start piece
             }
-            var ops = access.createSerializationContext(JsonOps.INSTANCE);
-            JsonElement sj =
-                    Structure.DIRECT_CODEC.encodeStart(ops, structure).result().orElse(null);
-            if (sj == null || !sj.isJsonObject() || !sj.getAsJsonObject().has("start_pool")) return List.of();
-            ResourceLocation poolId = ResourceLocation.tryParse(
-                    sj.getAsJsonObject().get("start_pool").getAsString());
-            StructureTemplatePool pool = poolId == null
-                    ? null
-                    : access.registryOrThrow(Registries.TEMPLATE_POOL).get(poolId);
-            if (pool == null) return List.of();
-            JsonElement pj = StructureTemplatePool.DIRECT_CODEC
-                    .encodeStart(ops, pool)
-                    .result()
-                    .orElse(null);
-            String location = firstLocation(pj);
-            if (location == null) return List.of();
-            var template = server.getStructureManager()
-                    .get(ResourceLocation.parse(location))
-                    .orElse(null);
-            if (template == null) return List.of();
-            CompoundTag nbt = template.save(new CompoundTag());
-            ListTag palette = nbt.getList("palette", Tag.TAG_COMPOUND);
-            if (palette.isEmpty() && nbt.contains("palettes"))
-                palette = nbt.getList("palettes", Tag.TAG_LIST).getList(0);
-            int[] colors = new int[palette.size()]; // here: the global block-state id (the same on the client)
-            for (int i = 0; i < palette.size(); i++) {
-                var state = NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), palette.getCompound(i));
-                Block b = state.getBlock();
-                boolean skip = state.isAir()
-                        || b == Blocks.STRUCTURE_VOID
-                        || b == Blocks.JIGSAW
-                        || b == Blocks.STRUCTURE_BLOCK;
-                colors[i] = skip ? -1 : Block.getId(state);
-            }
-            ListTag blocks = nbt.getList("blocks", Tag.TAG_COMPOUND);
-            int step = Math.max(1, blocks.size() / Voxels.MAX + 1);
-            List<Long> out = new ArrayList<>();
-            for (int i = 0; i < blocks.size(); i += step) {
-                CompoundTag b = blocks.getCompound(i);
-                int s = b.getInt("state");
-                if (s < 0 || s >= colors.length || colors[s] < 0) continue;
-                ListTag p = b.getList("pos", Tag.TAG_INT);
-                int x = p.getInt(0), y = p.getInt(1), z = p.getInt(2);
-                if (x > 255 || y > 255 || z > 255) continue;
-                out.add((long) x | (long) y << 8 | (long) z << 16 | (long) colors[s] << 24);
-            }
-            return out;
+            StructureTemplate piece = startPiece(server, structure);
+            return piece == null ? List.of() : templateBlocks(piece);
         } catch (Exception e) {
             // a damaged or unusual file: no preview from it
             return List.of();
         }
+    }
+
+    /** The first template of a jigsaw structure's start pool; null if it has none. */
+    private static @Nullable StructureTemplate startPiece(MinecraftServer server, Structure structure) {
+        var access = server.registryAccess();
+        var ops = access.createSerializationContext(JsonOps.INSTANCE);
+        JsonElement json =
+                Structure.DIRECT_CODEC.encodeStart(ops, structure).result().orElse(null);
+        if (json == null || !json.isJsonObject() || !json.getAsJsonObject().has("start_pool")) return null;
+        ResourceLocation poolId = ResourceLocation.tryParse(
+                json.getAsJsonObject().get("start_pool").getAsString());
+        StructureTemplatePool pool = poolId == null
+                ? null
+                : access.registryOrThrow(Registries.TEMPLATE_POOL).get(poolId);
+        if (pool == null) return null;
+        String location = firstLocation(StructureTemplatePool.DIRECT_CODEC
+                .encodeStart(ops, pool)
+                .result()
+                .orElse(null));
+        if (location == null) return null;
+        return server.getStructureManager()
+                .get(ResourceLocation.parse(location))
+                .orElse(null);
+    }
+
+    /** A template's blocks as voxels, read from its NBT. A big one is thinned out. */
+    private static List<Long> templateBlocks(StructureTemplate template) {
+        CompoundTag nbt = template.save(new CompoundTag());
+        int[] states = paletteStates(nbt);
+        ListTag blocks = nbt.getList("blocks", Tag.TAG_COMPOUND);
+        int step = Math.max(1, blocks.size() / Voxels.MAX + 1);
+        List<Long> out = new ArrayList<>();
+        for (int i = 0; i < blocks.size(); i += step) {
+            CompoundTag block = blocks.getCompound(i);
+            int s = block.getInt("state");
+            if (s < 0 || s >= states.length || states[s] < 0) continue;
+            ListTag pos = block.getList("pos", Tag.TAG_INT);
+            int x = pos.getInt(0), y = pos.getInt(1), z = pos.getInt(2);
+            if (x > 255 || y > 255 || z > 255) continue;
+            out.add((long) x | (long) y << 8 | (long) z << 16 | (long) states[s] << 24);
+        }
+        return out;
+    }
+
+    /** The template's palette as global block-state ids (the same on the client); -1 for what is not drawn. */
+    private static int[] paletteStates(CompoundTag template) {
+        ListTag palette = template.getList("palette", Tag.TAG_COMPOUND);
+        if (palette.isEmpty() && template.contains("palettes"))
+            palette = template.getList("palettes", Tag.TAG_LIST).getList(0);
+        int[] states = new int[palette.size()];
+        for (int i = 0; i < states.length; i++) {
+            BlockState state = NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), palette.getCompound(i));
+            states[i] = notDrawn(state) ? -1 : Block.getId(state);
+        }
+        return states;
+    }
+
+    /** Air, and the blocks that only serve to build structures. */
+    private static boolean notDrawn(BlockState state) {
+        return state.isAir()
+                || state.is(Blocks.STRUCTURE_VOID)
+                || state.is(Blocks.JIGSAW)
+                || state.is(Blocks.STRUCTURE_BLOCK);
     }
 
     /** First template location found in a pool's JSON (single or legacy elements, nested lists). */
@@ -272,24 +295,23 @@ public final class StructurePreview {
     // ------------------------------------------------------------------ full structure, generated in a fake world
 
     /** Chunks tried in turn when a structure refuses a spot (terrain too low, water...). */
-    private static final int[][] SPOTS = {
-        {0, 0},
-        {40, 12},
-        {-31, 57},
-        {97, -64},
-        {-120, -88},
-        {200, 150},
-        {-260, 310},
-        {415, -190},
-        {-530, -470},
-        {640, 520},
-        {-90, 800},
-        {900, 60},
-        {-1100, 240},
-        {300, -1250},
-        {1500, 1500},
-        {-1800, -900}
-    };
+    private static final List<ChunkPos> FIXED_SPOTS = List.of(
+            new ChunkPos(0, 0),
+            new ChunkPos(40, 12),
+            new ChunkPos(-31, 57),
+            new ChunkPos(97, -64),
+            new ChunkPos(-120, -88),
+            new ChunkPos(200, 150),
+            new ChunkPos(-260, 310),
+            new ChunkPos(415, -190),
+            new ChunkPos(-530, -470),
+            new ChunkPos(640, 520),
+            new ChunkPos(-90, 800),
+            new ChunkPos(900, 60),
+            new ChunkPos(-1100, 240),
+            new ChunkPos(300, -1250),
+            new ChunkPos(1500, 1500),
+            new ChunkPos(-1800, -900));
 
     /** Why the last full generation gave nothing (for the logs and the diagnostic test). */
     private static final ThreadLocal<String> WHY = ThreadLocal.withInitial(() -> "");
@@ -328,120 +350,34 @@ public final class StructurePreview {
     /** Fast mode only gets this much of a structure's budget, so the careful mode still has time. */
     private static final long FAST_BUDGET_NS = 3_000_000_000L;
 
+    /**
+     * The blocks of the first start that places some; empty if none does. Careful: where the game itself would place it (its
+     * spacing rules, checked on the world's noise, no chunk loaded), so every condition of a structure that checks its own
+     * spot (biome from its config, flat dry ground, height) holds. Otherwise at fixed spots, for structures with no
+     * placement of their own.
+     */
     private static Map<BlockPos, BlockState> attempt(MinecraftServer server, Structure structure, boolean careful) {
-        int starts = 0;
-        var access = server.registryAccess();
-        Holder<Biome> plains = access.registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS);
         List<ServerLevel> levels = new ArrayList<>();
         levels.add(server.overworld());
-        server.getAllLevels().forEach(l -> {
-            if (l != server.overworld()) levels.add(l);
-        });
+        for (ServerLevel level : server.getAllLevels()) if (level != server.overworld()) levels.add(level);
         // First the real biomes; then, for structures that check the biomes around them (ocean monument...), a world
-        // made
-        // entirely of one of the structure's own biomes.
+        // made entirely of one of the structure's own biomes.
         List<Holder<Biome>> own = new ArrayList<>();
         structure.biomes().forEach(own::add);
         for (int pass = 0; pass <= (careful ? 0 : Math.min(3, own.size())); pass++) {
-            var forced = pass == 0 ? null : new FixedBiomeSource(own.get(pass - 1));
+            BiomeSource forced = pass == 0 ? null : new FixedBiomeSource(own.get(pass - 1));
             for (ServerLevel level : levels) {
-                var source = level.getChunkSource();
-                var gen = source.getGenerator();
-                // First where the game itself would place it (its spacing rules, checked on the world's noise, no chunk
-                // loaded): there every condition of a structure that checks its own spot (biome from its config, flat
-                // dry
-                // ground, height) holds. Then fixed spots, for structures with no placement of their own.
-                List<ChunkPos> spots = new ArrayList<>();
-                if (careful) spots.addAll(realSpots(level, structure, 3));
-                int real = spots.size();
-                if (!careful) for (int[] s : SPOTS) spots.add(new ChunkPos(s[0], s[1]));
-                for (int si = 0; si < spots.size(); si++) {
+                List<ChunkPos> spots = careful ? realSpots(level, structure, 3) : FIXED_SPOTS;
+                for (ChunkPos spot : spots) {
                     if (late()) {
                         WHY.set("out of time (" + WHY.get() + ")");
                         return Map.of();
                     }
-                    if (careful && si >= real) break;
-                    StructureStart start;
-                    try {
-                        start = structure.generate(
-                                access,
-                                gen,
-                                forced != null ? forced : gen.getBiomeSource(),
-                                source.randomState(),
-                                server.getStructureManager(),
-                                si < real ? level.getSeed() : PreviewLevel.SEED,
-                                spots.get(si),
-                                0,
-                                level,
-                                h -> true);
-                    } catch (RuntimeException e) {
-                        WHY.set("generate() threw " + e);
-                        continue;
-                    }
-                    if (start == null || !start.isValid() || start.getPieces().isEmpty()) continue;
-                    starts++;
+                    StructureStart start =
+                            startAt(structure, level, forced, careful ? level.getSeed() : PreviewLevel.SEED, spot);
+                    if (start == null) continue;
                     if (START.get() == null) START.set(start);
-                    Map<BlockPos, BlockState> blocks = new HashMap<>();
-                    Map<Long, ProtoChunk> chunks = new HashMap<>();
-                    WorldGenLevel fake = careful
-                            ? PreviewLevel.reliefLevel(server, level, blocks, plains, chunks)
-                            : PreviewLevel.fakeLevel(server, level, blocks, plains, chunks);
-                    // Full height (and a margin): pieces that settle on the ground while placing (shipwrecks, buried
-                    // treasure,
-                    // trail ruins...) move away from the height they were generated at, and must not be clipped.
-                    BoundingBox sb = start.getBoundingBox();
-                    BoundingBox box = new BoundingBox(
-                            sb.minX() - 32,
-                            level.getMinBuildHeight(),
-                            sb.minZ() - 32,
-                            sb.maxX() + 32,
-                            level.getMaxBuildHeight(),
-                            sb.maxZ() + 32);
-                    BoundingBox first = start.getPieces().get(0).getBoundingBox();
-                    BlockPos pivot = new BlockPos(
-                            first.getCenter().getX(),
-                            first.minY(),
-                            first.getCenter().getZ());
-                    RandomSource random = RandomSource.create(PreviewLevel.SEED);
-                    // Each piece once, in one big box (fast). If the whole structure placed nothing that way, its
-                    // pieces only draw
-                    // the chunk they are given (terrain shapes: plateaus): it is placed again chunk by chunk, as the
-                    // game does.
-                    for (StructurePiece piece : start.getPieces()) {
-                        if (late()) break;
-                        try {
-                            piece.postProcess(
-                                    fake, level.structureManager(), gen, random, box, new ChunkPos(pivot), pivot);
-                        } catch (RuntimeException | LinkageError e) {
-                            WHY.set("piece " + piece.getClass().getSimpleName() + " threw " + e);
-                        }
-                    }
-                    if (blocks.isEmpty() && chunks.isEmpty())
-                        for (StructurePiece piece : start.getPieces()) {
-                            BoundingBox pb = piece.getBoundingBox();
-                            for (int cx = (pb.minX() - 8) >> 4; cx <= (pb.maxX() + 8) >> 4 && !late(); cx++)
-                                for (int cz = (pb.minZ() - 8) >> 4; cz <= (pb.maxZ() + 8) >> 4 && !late(); cz++) {
-                                    ChunkPos cp = new ChunkPos(cx, cz);
-                                    BoundingBox cb = new BoundingBox(
-                                            cp.getMinBlockX(),
-                                            box.minY(),
-                                            cp.getMinBlockZ(),
-                                            cp.getMaxBlockX(),
-                                            box.maxY(),
-                                            cp.getMaxBlockZ());
-                                    try {
-                                        piece.postProcess(fake, level.structureManager(), gen, random, cb, cp, pivot);
-                                    } catch (RuntimeException | LinkageError e) {
-                                        WHY.set("piece " + piece.getClass().getSimpleName() + " threw " + e);
-                                    }
-                                }
-                        }
-                    harvest(chunks, blocks);
-                    blocks.values()
-                            .removeIf(st -> st.isAir()
-                                    || st.is(Blocks.STRUCTURE_VOID)
-                                    || st.is(Blocks.JIGSAW)
-                                    || st.is(Blocks.STRUCTURE_BLOCK));
+                    Map<BlockPos, BlockState> blocks = place(start, level, careful);
                     if (!blocks.isEmpty()) return blocks;
                     if (WHY.get().startsWith("no valid"))
                         WHY.set("start found, its pieces placed nothing ("
@@ -451,6 +387,99 @@ public final class StructurePreview {
             }
         }
         return Map.of();
+    }
+
+    /** The structure's pieces at that chunk; null if it refuses the spot. {@code forced}: the only biome there is, or null. */
+    private static @Nullable StructureStart startAt(
+            Structure structure, ServerLevel level, @Nullable BiomeSource forced, long seed, ChunkPos spot) {
+        var source = level.getChunkSource();
+        try {
+            StructureStart start = structure.generate(
+                    level.registryAccess(),
+                    source.getGenerator(),
+                    forced != null ? forced : source.getGenerator().getBiomeSource(),
+                    source.randomState(),
+                    level.getServer().getStructureManager(),
+                    seed,
+                    spot,
+                    0,
+                    level,
+                    biome -> true);
+            return start == null || !start.isValid() || start.getPieces().isEmpty() ? null : start;
+        } catch (RuntimeException e) {
+            WHY.set("generate() threw " + e);
+            return null;
+        }
+    }
+
+    /** Builds the pieces in a fake world and gives the blocks to draw. */
+    private static Map<BlockPos, BlockState> place(StructureStart start, ServerLevel level, boolean careful) {
+        MinecraftServer server = level.getServer();
+        Holder<Biome> plains =
+                server.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.PLAINS);
+        Map<BlockPos, BlockState> blocks = new HashMap<>();
+        Map<Long, ProtoChunk> chunks = new HashMap<>();
+        WorldGenLevel fake = careful
+                ? PreviewLevel.reliefLevel(server, level, blocks, plains, chunks)
+                : PreviewLevel.fakeLevel(server, level, blocks, plains, chunks);
+        BoundingBox first = start.getPieces().get(0).getBoundingBox();
+        BlockPos pivot = first.getCenter().atY(first.minY());
+        Site site = new Site(fake, level, RandomSource.create(PreviewLevel.SEED), pivot);
+        // Each piece once, in one big box (fast). If the whole structure placed nothing that way, its pieces only draw
+        // the chunk they are given (terrain shapes: plateaus): it is placed again chunk by chunk, as the game does.
+        site.placeWhole(start);
+        if (blocks.isEmpty() && chunks.isEmpty()) site.placeByChunk(start);
+        harvest(chunks, blocks);
+        blocks.values().removeIf(StructurePreview::notDrawn);
+        return blocks;
+    }
+
+    /** Where a structure is being built: the fake world, and what each piece asks for. */
+    private record Site(WorldGenLevel fake, ServerLevel level, RandomSource random, BlockPos pivot) {
+        void placeWhole(StructureStart start) {
+            // Full height (and a margin): pieces that settle on the ground while placing (shipwrecks, buried treasure,
+            // trail ruins...) move away from the height they were generated at, and must not be clipped.
+            BoundingBox all = start.getBoundingBox();
+            BoundingBox area = new BoundingBox(
+                    all.minX() - 32,
+                    level.getMinBuildHeight(),
+                    all.minZ() - 32,
+                    all.maxX() + 32,
+                    level.getMaxBuildHeight(),
+                    all.maxZ() + 32);
+            for (StructurePiece piece : start.getPieces()) {
+                if (late()) break;
+                place(piece, area, new ChunkPos(pivot));
+            }
+        }
+
+        void placeByChunk(StructureStart start) {
+            for (StructurePiece piece : start.getPieces()) {
+                BoundingBox box = piece.getBoundingBox();
+                for (int cx = (box.minX() - 8) >> 4; cx <= (box.maxX() + 8) >> 4 && !late(); cx++)
+                    for (int cz = (box.minZ() - 8) >> 4; cz <= (box.maxZ() + 8) >> 4 && !late(); cz++) {
+                        ChunkPos chunk = new ChunkPos(cx, cz);
+                        BoundingBox area = new BoundingBox(
+                                chunk.getMinBlockX(),
+                                level.getMinBuildHeight(),
+                                chunk.getMinBlockZ(),
+                                chunk.getMaxBlockX(),
+                                level.getMaxBuildHeight(),
+                                chunk.getMaxBlockZ());
+                        place(piece, area, chunk);
+                    }
+            }
+        }
+
+        /** A piece that needs more than the fake world can give is skipped: the blocks it has set so far are kept. */
+        private void place(StructurePiece piece, BoundingBox area, ChunkPos chunk) {
+            try {
+                var generator = level.getChunkSource().getGenerator();
+                piece.postProcess(fake, level.structureManager(), generator, random, area, chunk, pivot);
+            } catch (RuntimeException | LinkageError e) {
+                WHY.set("piece " + piece.getClass().getSimpleName() + " threw " + e);
+            }
+        }
     }
 
     /**

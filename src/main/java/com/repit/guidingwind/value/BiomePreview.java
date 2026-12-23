@@ -72,8 +72,8 @@ public final class BiomePreview {
     private static final TagKey<Biome> CAVE = TagKey.create(Registries.BIOME, ResourceLocation.parse("c:is_cave"));
     private static final TagKey<Biome> AQUATIC =
             TagKey.create(Registries.BIOME, ResourceLocation.parse("c:is_aquatic"));
-    /** The sea slice: x from -SLICE_W/2, z from 0 to 15 generated, the 3 layers around z 7 kept. */
-    private static final int SLICE_W = 64, SLICE_Z = 6;
+    /** The sea slice: x from SLICE_X, z from 0 to 15 generated, the 3 layers around z 7 kept. */
+    private static final int SLICE_W = 64, SLICE_X = -SLICE_W / 2, SLICE_Z = 6;
 
     /** The preview's blocks, and what the generation reads. */
     static final class Island {
@@ -227,7 +227,22 @@ public final class BiomePreview {
         is.ox = spot[0];
         is.oz = spot[1];
         is.top = spot[2];
-        SimplexNoise noise = new SimplexNoise(rnd);
+        Map<Long, Integer> topAt = halfSphere(is, new SimplexNoise(rnd), stone);
+        spikes(is, rnd, stone);
+        if (!IslandGround.surface(is)) IslandGround.guessGround(is.biome, is, topAt, stone);
+        IslandGround.ores(is, is.gen, rnd);
+        topAt.forEach((c, y) -> {
+            BlockPos above = new BlockPos((int) (c >> 32), y + 1, c.intValue());
+            if (is.at(above).isAir() && !is.at(above.below()).isAir()) is.land.add(above);
+        });
+        smallStructure(is.server, is.level, is.biome, is, rnd);
+        grow(is, rnd);
+        is.blocks.values().removeIf(BlockState::isAir);
+        return is.blocks;
+    }
+
+    /** The bare rock of the island, its rim broken; gives the height of the ground of each column. */
+    private static Map<Long, Integer> halfSphere(Island is, SimplexNoise noise, BlockState stone) {
         Map<Long, Integer> topAt = new HashMap<>();
         for (int x = -R - 3; x <= R + 3; x++)
             for (int z = -R - 3; z <= R + 3; z++) {
@@ -246,7 +261,12 @@ public final class BiomePreview {
                     is.blocks.put(new BlockPos(x, y, z), stone);
                 topAt.put(col(x, z), top);
             }
-        for (int i = 0; i < 6; i++) { // rock spikes hanging under the island
+        return topAt;
+    }
+
+    /** Rock spikes hanging under the island. */
+    private static void spikes(Island is, RandomSource rnd, BlockState stone) {
+        for (int i = 0; i < 6; i++) {
             int x = rnd.nextInt(R) - R / 2, z = rnd.nextInt(R) - R / 2;
             int y = lowest(is, x, z);
             if (y == Integer.MAX_VALUE) continue;
@@ -256,13 +276,10 @@ public final class BiomePreview {
                 if (k <= len / 2) is.blocks.put(new BlockPos(x + (k % 2), y - k, z + ((k + 1) % 2)), stone);
             }
         }
-        if (!IslandGround.surface(is)) IslandGround.guessGround(is.biome, is, topAt, stone);
-        IslandGround.ores(is, is.gen, rnd);
-        topAt.forEach((c, y) -> {
-            BlockPos above = new BlockPos((int) (c >> 32), y + 1, c.intValue());
-            if (is.at(above).isAir() && !is.at(above.below()).isAir()) is.land.add(above);
-        });
-        smallStructure(is.server, is.level, is.biome, is, rnd);
+    }
+
+    /** What the biome puts on its ground: rocks, trees, plants, then its top layer (snow, ice). */
+    private static void grow(Island is, RandomSource rnd) {
         Map<PlacedFeature, IslandPlants.Kind> kinds = IslandPlants.kinds(is, rnd);
         Set<BlockPos> ground = new HashSet<>(is.blocks.keySet());
         // The biome's own generation, at its real density (trees and plants twice, plus tufts of flowers below: a small
@@ -288,8 +305,6 @@ public final class BiomePreview {
                 .keySet()
                 .removeIf(p -> !ground.contains(p)
                         && (p.getY() < is.top - 3 || p.getX() * p.getX() + p.getZ() * p.getZ() > (R + 5) * (R + 5)));
-        is.blocks.values().removeIf(BlockState::isAir);
-        return is.blocks;
     }
 
     /** Cave biomes: a bubble of rock deep down, a wide window in its side, its own cave life inside (four times over). */
@@ -334,29 +349,8 @@ public final class BiomePreview {
         is.oz = spot[1];
         int floor = spot[2], bottom = floor - 7;
         is.top = sea;
-        SimplexNoise noise = new SimplexNoise(rnd);
-        BlockState stone = IslandGround.stone(is), water = Blocks.WATER.defaultBlockState();
-        int x0 = -SLICE_W / 2;
-        for (int x = x0; x < x0 + SLICE_W; x++)
-            for (int z = 0; z < 16; z++) {
-                int f = floor
-                        + (int) Math.round(
-                                noise.getValue(x * 0.07, z * 0.07) * 2.5 + noise.getValue(x * 0.25, z * 0.25) * 0.8);
-                for (int y = bottom; y <= sea; y++) is.blocks.put(new BlockPos(x, y, z), y <= f ? stone : water);
-            }
-        if (!IslandGround.surface(is)) // no surface rules: a sandy floor
-        for (int x = x0; x < x0 + SLICE_W; x++)
-                for (int z = 0; z < 16; z++) {
-                    int y = is.height(x, z);
-                    for (int k = 0;
-                            k < 64
-                                    && !is.at(new BlockPos(x, y - 1, z))
-                                            .getFluidState()
-                                            .isEmpty();
-                            k++) y--;
-                    for (int k = 1; k <= 3; k++)
-                        is.blocks.put(new BlockPos(x, y - k, z), Blocks.SAND.defaultBlockState());
-                }
+        seaFloor(is, new SimplexNoise(rnd), floor, bottom);
+        if (!IslandGround.surface(is)) sandyFloor(is); // no surface rules
         IslandGround.ores(is, is.gen, rnd);
         generate(
                 is,
@@ -365,52 +359,9 @@ public final class BiomePreview {
                 GenerationStep.Decoration.LOCAL_MODIFICATIONS,
                 GenerationStep.Decoration.VEGETAL_DECORATION,
                 GenerationStep.Decoration.TOP_LAYER_MODIFICATION);
-        // The creatures: the biome's own water mobs (any mod), picked by their spawn weight.
-        List<MobSpawnSettings.SpawnerData> mobs = new ArrayList<>();
-        var settings = is.biome.value().getMobSettings();
-        for (var cat : new MobCategory[] {
-            MobCategory.WATER_AMBIENT,
-            MobCategory.WATER_CREATURE,
-            MobCategory.UNDERGROUND_WATER_CREATURE,
-            MobCategory.AXOLOTLS
-        }) mobs.addAll(settings.getMobs(cat).unwrap());
-        var pool = WeightedRandomList.create(mobs);
-        for (int i = 0, tries = 0; i < 16 && tries < 80 && !mobs.isEmpty(); tries++) {
-            var data = pool.getRandom(rnd).orElse(null);
-            if (data == null) break;
-            int x = x0 + 3 + rnd.nextInt(SLICE_W - 6), y = floor + 2 + rnd.nextInt(Math.max(1, sea - floor - 3));
-            // A small school, as the game spawns them (its group size, at most 4), close together.
-            int group = Math.max(
-                    1, Math.min(4, data.minCount + rnd.nextInt(Math.max(1, data.maxCount - data.minCount + 1))));
-            for (int g = 0; g < group && i < 16; g++) {
-                int gx = x + (g == 0 ? 0 : rnd.nextInt(5) - 2), gy = y + (g == 0 ? 0 : rnd.nextInt(3) - 1);
-                if (!is.at(new BlockPos(gx, gy, SLICE_Z + 1)).is(Blocks.WATER)) continue;
-                creatures.add(new long[] {BuiltInRegistries.ENTITY_TYPE.getId(data.type), gx, gy, SLICE_Z + 1});
-                i++;
-            }
-        }
-        // Keep the three middle layers, without their water (the book paints the sea behind).
-        Map<BlockPos, BlockState> out = new HashMap<>();
-        is.blocks.forEach((pos, st) -> {
-            if (pos.getZ() >= SLICE_Z
-                    && pos.getZ() <= SLICE_Z + 2
-                    && !st.isAir()
-                    && !(st.getBlock() instanceof LiquidBlock)) out.put(pos, st);
-        });
-        // The frame's bottom is the sea floor's low level: the floor's top layer (sand, gravel...) shows with its
-        // rises,
-        // not the rock below. Taken low but not at the very deepest column, so one deep drop does not pull up the rock.
-        List<Integer> tops = new ArrayList<>();
-        for (int x = x0; x < x0 + SLICE_W; x++)
-            for (int y = sea; y >= bottom; y--) {
-                BlockState st = out.get(new BlockPos(x, y, SLICE_Z + 1));
-                if (st != null && st.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) {
-                    tops.add(y);
-                    break;
-                }
-            }
-        Collections.sort(tops);
-        int base = tops.isEmpty() ? bottom : tops.get(tops.size() / 8);
+        swimmers(is, rnd, floor, creatures);
+        Map<BlockPos, BlockState> out = middleLayers(is);
+        int base = floorLevel(out, bottom, sea);
         out.keySet().removeIf(p -> p.getY() < base);
         min[0] = Integer.MAX_VALUE;
         min[1] = Integer.MAX_VALUE;
@@ -422,6 +373,89 @@ public final class BiomePreview {
         }
         creatures.removeIf(c -> c[2] < base || c[1] < min[0]);
         return out;
+    }
+
+    /** Rock up to a wavy floor, water above it up to the sea level. */
+    private static void seaFloor(Island is, SimplexNoise noise, int floor, int bottom) {
+        BlockState stone = IslandGround.stone(is), water = Blocks.WATER.defaultBlockState();
+        for (int x = SLICE_X; x < SLICE_X + SLICE_W; x++)
+            for (int z = 0; z < 16; z++) {
+                int f = floor
+                        + (int) Math.round(
+                                noise.getValue(x * 0.07, z * 0.07) * 2.5 + noise.getValue(x * 0.25, z * 0.25) * 0.8);
+                for (int y = bottom; y <= is.top; y++) is.blocks.put(new BlockPos(x, y, z), y <= f ? stone : water);
+            }
+    }
+
+    private static void sandyFloor(Island is) {
+        for (int x = SLICE_X; x < SLICE_X + SLICE_W; x++)
+            for (int z = 0; z < 16; z++) {
+                int y = is.height(x, z);
+                for (int k = 0; k < 64 && isFluid(is, x, y - 1, z); k++) y--;
+                for (int k = 1; k <= 3; k++) is.blocks.put(new BlockPos(x, y - k, z), Blocks.SAND.defaultBlockState());
+            }
+    }
+
+    private static boolean isFluid(Island is, int x, int y, int z) {
+        return !is.at(new BlockPos(x, y, z)).getFluidState().isEmpty();
+    }
+
+    /** The biome's own water mobs (any mod), picked by their spawn weight, 16 at most. Each: type id, x, y, z. */
+    private static void swimmers(Island is, RandomSource rnd, int floor, List<long[]> creatures) {
+        List<MobSpawnSettings.SpawnerData> mobs = new ArrayList<>();
+        var settings = is.biome.value().getMobSettings();
+        for (var category : new MobCategory[] {
+            MobCategory.WATER_AMBIENT,
+            MobCategory.WATER_CREATURE,
+            MobCategory.UNDERGROUND_WATER_CREATURE,
+            MobCategory.AXOLOTLS
+        }) mobs.addAll(settings.getMobs(category).unwrap());
+        var pool = WeightedRandomList.create(mobs);
+        for (int i = 0, tries = 0; i < 16 && tries < 80 && !mobs.isEmpty(); tries++) {
+            var data = pool.getRandom(rnd).orElse(null);
+            if (data == null) break;
+            int x = SLICE_X + 3 + rnd.nextInt(SLICE_W - 6);
+            int y = floor + 2 + rnd.nextInt(Math.max(1, is.top - floor - 3));
+            // A small school, as the game spawns them (its group size, at most 4), close together.
+            int group = Math.max(
+                    1, Math.min(4, data.minCount + rnd.nextInt(Math.max(1, data.maxCount - data.minCount + 1))));
+            for (int g = 0; g < group && i < 16; g++) {
+                int gx = x + (g == 0 ? 0 : rnd.nextInt(5) - 2), gy = y + (g == 0 ? 0 : rnd.nextInt(3) - 1);
+                if (!is.at(new BlockPos(gx, gy, SLICE_Z + 1)).is(Blocks.WATER)) continue;
+                creatures.add(new long[] {BuiltInRegistries.ENTITY_TYPE.getId(data.type), gx, gy, SLICE_Z + 1});
+                i++;
+            }
+        }
+    }
+
+    /** The three layers that are drawn, without their water (the book paints the sea behind). */
+    private static Map<BlockPos, BlockState> middleLayers(Island is) {
+        Map<BlockPos, BlockState> out = new HashMap<>();
+        is.blocks.forEach((pos, st) -> {
+            if (pos.getZ() >= SLICE_Z
+                    && pos.getZ() <= SLICE_Z + 2
+                    && !st.isAir()
+                    && !(st.getBlock() instanceof LiquidBlock)) out.put(pos, st);
+        });
+        return out;
+    }
+
+    /**
+     * The bottom of the frame, the sea floor's low level: the floor's top layer (sand, gravel...) shows with its rises, not
+     * the rock below. Taken low but not at the very deepest column, so one deep drop does not pull up the rock.
+     */
+    private static int floorLevel(Map<BlockPos, BlockState> layers, int bottom, int sea) {
+        List<Integer> tops = new ArrayList<>();
+        for (int x = SLICE_X; x < SLICE_X + SLICE_W; x++)
+            for (int y = sea; y >= bottom; y--) {
+                BlockState st = layers.get(new BlockPos(x, y, SLICE_Z + 1));
+                if (st != null && st.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO)) {
+                    tops.add(y);
+                    break;
+                }
+            }
+        Collections.sort(tops);
+        return tops.isEmpty() ? bottom : tops.get(tops.size() / 8);
     }
 
     /**
