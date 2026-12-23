@@ -44,3 +44,27 @@ jobs:
           java: 21
           dependencies: |
             questlog(optional)
+
+      # The upload is already done here: a Discord error must not turn the job red,
+      # or a re-run would upload the same version twice.
+      - name: Announce on Discord
+        continue-on-error: true
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -z "$WEBHOOK" ]; then
+            echo "::warning::The DISCORD_WEBHOOK secret is missing: nothing announced"
+            exit 0
+          fi
+          jq -n --arg version "$VERSION" --rawfile notes changelog.md '{
+            username: "Guiding Wind",
+            allowed_mentions: {parse: []},
+            embeds: [{
+              title: "Guiding Wind \($version) is out on CurseForge",
+              url: "https://www.curseforge.com/minecraft/mc-mods/guiding-wind/files",
+              description: (if ($notes | length) > 3500 then $notes[0:3500] + "…" else $notes end),
+              color: 5230847
+            }]
+          }' > discord.json
+          curl --fail-with-body -sS --max-time 30 -H "Content-Type: application/json" --data-binary @discord.json "$WEBHOOK"
