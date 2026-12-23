@@ -1,9 +1,15 @@
 package com.repit.guidingwind.search;
 
 import com.repit.guidingwind.GuidingWind;
+import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.SectionPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -15,9 +21,6 @@ import net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStr
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.*;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Finds the nearest structure among a set (one structure or a whole tag), like vanilla /locate:
@@ -39,7 +42,8 @@ public final class StructureSearchJob implements SearchJob {
     private BlockPos best;
     private Structure lastHit, bestStructure;
 
-    public StructureSearchJob(ServerLevel level, BlockPos origin, Collection<Holder<Structure>> structures, int maxRadius) {
+    public StructureSearchJob(
+            ServerLevel level, BlockPos origin, Collection<Holder<Structure>> structures, int maxRadius) {
         this.level = level;
         this.origin = origin;
         this.maxRadius = maxRadius;
@@ -59,8 +63,10 @@ public final class StructureSearchJob implements SearchJob {
             if (placement instanceof RandomSpreadStructurePlacement rs) {
                 int spacing = rs.spacing();
                 strategies.add(new RingStrategy(placement, list, spacing) {
-                    @Override ChunkPos candidate(int dx, int dz) {
-                        return rs.getPotentialStructureChunk(seed, originChunkX + spacing * dx, originChunkZ + spacing * dz);
+                    @Override
+                    ChunkPos candidate(int dx, int dz) {
+                        return rs.getPotentialStructureChunk(
+                                seed, originChunkX + spacing * dx, originChunkZ + spacing * dz);
                     }
                 });
             } else if (placement instanceof ConcentricRingsStructurePlacement cr) {
@@ -68,9 +74,13 @@ public final class StructureSearchJob implements SearchJob {
                 if (ring != null && !ring.isEmpty()) strategies.add(new SortedStrategy(placement, list, ring));
             } else {
                 strategies.add(new RingStrategy(placement, list, 1) {
-                    @Override @Nullable ChunkPos candidate(int dx, int dz) {
+                    @Override
+                    @Nullable
+                    ChunkPos candidate(int dx, int dz) {
                         int cx = originChunkX + dx, cz = originChunkZ + dz;
-                        return placement.isStructureChunk(genState, cx, cz) ? new ChunkPos(cx, cz) : null; // a mod's own placement: only it knows where
+                        return placement.isStructureChunk(genState, cx, cz)
+                                ? new ChunkPos(cx, cz)
+                                : null; // a mod's own placement: only it knows where
                     }
                 });
             }
@@ -96,9 +106,13 @@ public final class StructureSearchJob implements SearchJob {
     }
 
     /** Which structure the result is (to look up its real bounding box later), or null. */
-    public @Nullable net.minecraft.resources.ResourceKey<Structure> resultKey() {
-        return bestStructure == null ? null
-                : level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE).getResourceKey(bestStructure).orElse(null);
+    public @Nullable ResourceKey<Structure> resultKey() {
+        return bestStructure == null
+                ? null
+                : level.registryAccess()
+                        .registryOrThrow(Registries.STRUCTURE)
+                        .getResourceKey(bestStructure)
+                        .orElse(null);
     }
 
     @Override
@@ -127,7 +141,7 @@ public final class StructureSearchJob implements SearchJob {
     }
 
     /** Generation-point checks per world and structure, shared by every search (like vanilla's featureChecks). */
-    private static final Map<ServerLevel, Map<Structure, it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap>> FEATURE_CHECKS = new HashMap<>();
+    private static final Map<ServerLevel, Map<Structure, Long2BooleanOpenHashMap>> FEATURE_CHECKS = new HashMap<>();
 
     /** Server stopping: forget every world's checks. */
     public static void clearCache() {
@@ -138,24 +152,36 @@ public final class StructureSearchJob implements SearchJob {
 
     /** Could this structure start in this chunk (biome, terrain, jigsaw fit)? Same test as vanilla StructureCheck. */
     /** Off-thread presence test: true where vanilla StructureCheck would answer START_PRESENT or CHUNK_LOAD_NEEDED for an unknown chunk. */
-    public static boolean presumedPresent(ServerLevel level, ChunkPos chunk, Structure structure, StructurePlacement placement) {
-        return placement.applyAdditionalChunkRestrictions(chunk.x, chunk.z, level.getSeed()) && canCreate(level, chunk, structure);
+    public static boolean presumedPresent(
+            ServerLevel level, ChunkPos chunk, Structure structure, StructurePlacement placement) {
+        return placement.applyAdditionalChunkRestrictions(chunk.x, chunk.z, level.getSeed())
+                && canCreate(level, chunk, structure);
     }
 
     private static boolean canCreate(ServerLevel level, ChunkPos chunk, Structure structure) {
-        it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap map;
+        Long2BooleanOpenHashMap map;
         synchronized (FEATURE_CHECKS) {
-            map = FEATURE_CHECKS.computeIfAbsent(level, l -> new HashMap<>())
-                    .computeIfAbsent(structure, s -> new it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap());
+            map = FEATURE_CHECKS
+                    .computeIfAbsent(level, l -> new HashMap<>())
+                    .computeIfAbsent(structure, s -> new Long2BooleanOpenHashMap());
         }
         long key = chunk.toLong();
         synchronized (map) {
             if (map.containsKey(key)) return map.get(key);
         }
         var gen = level.getChunkSource().getGenerator();
-        boolean ok = structure.findValidGenerationPoint(new Structure.GenerationContext(level.registryAccess(), gen, gen.getBiomeSource(),
-                level.getChunkSource().randomState(), level.getStructureManager(), level.getSeed(), chunk, level,
-                structure.biomes()::contains)).isPresent();
+        boolean ok = structure
+                .findValidGenerationPoint(new Structure.GenerationContext(
+                        level.registryAccess(),
+                        gen,
+                        gen.getBiomeSource(),
+                        level.getChunkSource().randomState(),
+                        level.getStructureManager(),
+                        level.getSeed(),
+                        chunk,
+                        level,
+                        structure.biomes()::contains))
+                .isPresent();
         synchronized (map) {
             if (map.size() > 100_000) map.clear();
             map.put(key, ok);
@@ -167,13 +193,18 @@ public final class StructureSearchJob implements SearchJob {
     private @Nullable BlockPos probe(@Nullable ChunkPos chunk, StructurePlacement placement, List<Structure> list) {
         if (chunk == null) return null;
         BlockPos at = placement.getLocatePos(chunk);
-        if (distSq(at) >= bestDistSq || !level.getWorldBorder().isWithinBounds(at)) return null; // no nearer than what was found, or out of reach
+        if (distSq(at) >= bestDistSq || !level.getWorldBorder().isWithinBounds(at))
+            return null; // no nearer than what was found, or out of reach
         boolean serverThread = level.getServer().isSameThread();
         for (Structure structure : list) {
             if (serverThread) { // tick mode: vanilla's cached check, as /locate does
-                StructureCheckResult r = level.structureManager().checkStructurePresence(chunk, structure, placement, false);
+                StructureCheckResult r =
+                        level.structureManager().checkStructurePresence(chunk, structure, placement, false);
                 if (r == StructureCheckResult.START_NOT_PRESENT) continue;
-                if (r == StructureCheckResult.START_PRESENT) { lastHit = structure; return placement.getLocatePos(chunk); }
+                if (r == StructureCheckResult.START_PRESENT) {
+                    lastHit = structure;
+                    return placement.getLocatePos(chunk);
+                }
             } else {
                 // Background thread: never touch vanilla's StructureCheck, whose maps are not thread-safe and
                 // are written by the server thread as chunks load. Same test it runs for unknown chunks
@@ -182,15 +213,19 @@ public final class StructureSearchJob implements SearchJob {
             }
             BlockPos loaded = onServerThread(() -> {
                 ChunkAccess access = level.getChunk(chunk.x, chunk.z, ChunkStatus.STRUCTURE_STARTS);
-                StructureStart start = level.structureManager().getStartForStructure(SectionPos.bottomOf(access), structure, access);
+                StructureStart start =
+                        level.structureManager().getStartForStructure(SectionPos.bottomOf(access), structure, access);
                 return start != null && start.isValid() ? placement.getLocatePos(start.getChunkPos()) : null;
             });
-            if (loaded != null) { lastHit = structure; return loaded; }
+            if (loaded != null) {
+                lastHit = structure;
+                return loaded;
+            }
         }
         return null;
     }
 
-    private <T> @Nullable T onServerThread(java.util.function.Supplier<T> task) {
+    private <T> @Nullable T onServerThread(Supplier<T> task) {
         var server = level.getServer();
         if (server.isSameThread()) return task.get();
         try {
@@ -211,6 +246,7 @@ public final class StructureSearchJob implements SearchJob {
         }
 
         abstract void step();
+
         abstract boolean exhausted();
         /** No result of this strategy can be closer than this (blocks). */
         abstract int lowerBound();
@@ -228,7 +264,8 @@ public final class StructureSearchJob implements SearchJob {
 
         abstract @Nullable ChunkPos candidate(int dx, int dz);
 
-        @Override void step() {
+        @Override
+        void step() {
             if (ring == 0 || Math.abs(x) == ring || Math.abs(z) == ring) {
                 BlockPos hit = probe(candidate(x, z), placement, structures);
                 if (hit != null) offer(hit);
@@ -242,11 +279,13 @@ public final class StructureSearchJob implements SearchJob {
             }
         }
 
-        @Override boolean exhausted() {
+        @Override
+        boolean exhausted() {
             return cannotBeat(lowerBound());
         }
 
-        @Override int lowerBound() {
+        @Override
+        int lowerBound() {
             return Math.max(0, ring - 1) * spacing * 16;
         }
     }
@@ -268,7 +307,8 @@ public final class StructureSearchJob implements SearchJob {
             return dx * dx + dz * dz;
         }
 
-        @Override void step() {
+        @Override
+        void step() {
             BlockPos hit = probe(positions.get(index++), placement, structures);
             if (hit != null) {
                 offer(hit);
@@ -276,11 +316,13 @@ public final class StructureSearchJob implements SearchJob {
             }
         }
 
-        @Override boolean exhausted() {
+        @Override
+        boolean exhausted() {
             return found || index >= positions.size() || cannotBeat(lowerBound());
         }
 
-        @Override int lowerBound() {
+        @Override
+        int lowerBound() {
             return index < positions.size() ? (int) Math.sqrt(distSq(positions.get(index))) : Integer.MAX_VALUE;
         }
     }

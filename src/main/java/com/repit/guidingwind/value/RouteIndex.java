@@ -3,8 +3,12 @@ package com.repit.guidingwind.value;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.repit.guidingwind.GuidingWind;
 import com.mojang.serialization.JsonOps;
+import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.search.TargetCatalog;
+import com.repit.guidingwind.target.CompassTarget;
+import java.util.*;
+import java.util.function.BooleanSupplier;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -18,8 +22,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.storage.loot.LootTable;
-
-import java.util.*;
+import net.neoforged.neoforge.common.Tags;
 
 /**
  * Where to find a mob or an item, deduced from the game's own data (works for any mod):
@@ -63,12 +66,16 @@ public final class RouteIndex {
     /** Biomes of this level where the mob spawns naturally. */
     public static List<Holder<Biome>> biomesWithMob(ServerLevel level, EntityType<?> type) {
         List<Holder<Biome>> out = new ArrayList<>();
-        var catalog = com.repit.guidingwind.search.TargetCatalog.get(level); // what the server hides stays hidden
-        for (Holder<Biome> b : level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes()) {
-            if (!catalog.contains(com.repit.guidingwind.target.CompassTarget.Kind.BIOME, b)) continue;
+        var catalog = TargetCatalog.get(level); // what the server hides stays hidden
+        for (Holder<Biome> b :
+                level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes()) {
+            if (!catalog.contains(CompassTarget.Kind.BIOME, b)) continue;
             var settings = b.value().getMobSettings();
             for (MobCategory c : MobCategory.values()) {
-                if (settings.getMobs(c).unwrap().stream().anyMatch(d -> d.type == type)) { out.add(b); break; }
+                if (settings.getMobs(c).unwrap().stream().anyMatch(d -> d.type == type)) {
+                    out.add(b);
+                    break;
+                }
             }
         }
         return out;
@@ -77,12 +84,15 @@ public final class RouteIndex {
     /** Structures of this level whose spawn overrides list the mob. */
     public static List<Holder<Structure>> structuresWithMob(ServerLevel level, EntityType<?> type) {
         List<Holder<Structure>> out = new ArrayList<>();
-        var catalog = com.repit.guidingwind.search.TargetCatalog.get(level);
+        var catalog = TargetCatalog.get(level);
         for (var set : level.getChunkSource().getGeneratorState().possibleStructureSets()) {
             for (var entry : set.value().structures()) {
                 var overrides = entry.structure().value().spawnOverrides();
-                if (overrides.values().stream().anyMatch(o -> o.spawns().unwrap().stream().anyMatch(d -> d.type == type))
-                        && !out.contains(entry.structure()) && catalog.contains(com.repit.guidingwind.target.CompassTarget.Kind.STRUCTURE, entry.structure())) out.add(entry.structure());
+                if (overrides.values().stream()
+                                .anyMatch(o -> o.spawns().unwrap().stream().anyMatch(d -> d.type == type))
+                        && !out.contains(entry.structure())
+                        && catalog.contains(CompassTarget.Kind.STRUCTURE, entry.structure()))
+                    out.add(entry.structure());
             }
         }
         return out;
@@ -94,6 +104,7 @@ public final class RouteIndex {
     private static volatile Map<EntityType<?>, Double> mobWorth = Map.of();
     /** Worth of a "basic animal": the median of the passive mobs that drop something. Costs half a heart. */
     private static volatile double basicWorth = 1;
+
     public static final int MIN_HP = 1, MAX_HP = 19, BOSS_HP = 12;
 
     /**
@@ -111,11 +122,11 @@ public final class RouteIndex {
     }
 
     public static boolean isBoss(EntityType<?> type) {
-        return type.is(net.neoforged.neoforge.common.Tags.EntityTypes.BOSSES);
+        return type.is(Tags.EntityTypes.BOSSES);
     }
 
     /** Background thread, after auto-pricing: reads the chest tables of every priced structure and every mob's drops. */
-    static void build(MinecraftServer server, java.util.function.BooleanSupplier wanted) {
+    static void build(MinecraftServer server, BooleanSupplier wanted) {
         try {
             long t0 = System.currentTimeMillis();
             if (!ItemValues.ready()) ItemValues.compute(server); // prices loaded from the world save skip it
@@ -143,21 +154,26 @@ public final class RouteIndex {
             Map<Item, Set<ResourceLocation>> byItem = new HashMap<>();
             AutoPricing.structures().forEach((id, info) -> {
                 for (ResourceLocation table : info.tables()) {
-                    for (Item item : w.items(table)) byItem.computeIfAbsent(item, k -> new HashSet<>()).add(id);
+                    for (Item item : w.items(table))
+                        byItem.computeIfAbsent(item, k -> new HashSet<>()).add(id);
                 }
             });
             Map<Item, Set<EntityType<?>>> byMob = new HashMap<>();
             for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
                 ResourceKey<LootTable> key = type.getDefaultLootTable();
                 if (key == null) continue;
-                for (Item item : w.items(key.location())) byMob.computeIfAbsent(item, k -> new HashSet<>()).add(type);
+                for (Item item : w.items(key.location()))
+                    byMob.computeIfAbsent(item, k -> new HashSet<>()).add(type);
             }
             if (!wanted.getAsBoolean()) return;
             itemStructures = byItem;
             itemMobs = byMob;
             ready = true;
-            GuidingWind.LOGGER.info("Guiding Wind route index ready: {} items in structure chests, {} in mob drops, {} ms",
-                    byItem.size(), byMob.size(), System.currentTimeMillis() - t0);
+            GuidingWind.LOGGER.info(
+                    "Guiding Wind route index ready: {} items in structure chests, {} in mob drops, {} ms",
+                    byItem.size(),
+                    byMob.size(),
+                    System.currentTimeMillis() - t0);
         } catch (Throwable t) {
             GuidingWind.LOGGER.warn("Guiding Wind route index failed (mission routes by item disabled)", t);
         }
@@ -183,10 +199,13 @@ public final class RouteIndex {
             cache.put(id, Set.of()); // loop guard
             Set<Item> out = new HashSet<>();
             try {
-                LootTable table = server.reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
+                LootTable table =
+                        server.reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
                 if (table != LootTable.EMPTY) {
-                    JsonElement json = LootTable.DIRECT_CODEC.encodeStart(server.registryAccess().createSerializationContext(JsonOps.INSTANCE), table)
-                            .result().orElse(null);
+                    JsonElement json = LootTable.DIRECT_CODEC
+                            .encodeStart(server.registryAccess().createSerializationContext(JsonOps.INSTANCE), table)
+                            .result()
+                            .orElse(null);
                     if (json != null) walk(json, out, depth);
                 }
             } catch (Exception ignored) {
@@ -200,9 +219,12 @@ public final class RouteIndex {
                 for (JsonElement c : (JsonArray) e) walk(c, out, depth);
             } else if (e.isJsonObject()) {
                 JsonObject o = e.getAsJsonObject();
-                String type = o.has("type") && o.get("type").isJsonPrimitive() ? o.get("type").getAsString() : "";
+                String type = o.has("type") && o.get("type").isJsonPrimitive()
+                        ? o.get("type").getAsString()
+                        : "";
                 if (type.endsWith("item") && o.has("name") && o.get("name").isJsonPrimitive()) {
-                    ResourceLocation rl = ResourceLocation.tryParse(o.get("name").getAsString());
+                    ResourceLocation rl =
+                            ResourceLocation.tryParse(o.get("name").getAsString());
                     if (rl != null) BuiltInRegistries.ITEM.getOptional(rl).ifPresent(out::add);
                 } else if (type.endsWith("loot_table") && o.has("value")) {
                     JsonElement v = o.get("value");
@@ -214,7 +236,9 @@ public final class RouteIndex {
                     }
                 }
                 for (Map.Entry<String, JsonElement> c : o.entrySet()) {
-                    if (c.getKey().equals("entries") || c.getKey().equals("pools") || c.getKey().equals("children")) walk(c.getValue(), out, depth);
+                    if (c.getKey().equals("entries")
+                            || c.getKey().equals("pools")
+                            || c.getKey().equals("children")) walk(c.getValue(), out, depth);
                 }
             }
         }

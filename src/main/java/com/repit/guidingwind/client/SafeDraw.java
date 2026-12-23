@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.repit.guidingwind.GuidingWind;
 import java.util.HashSet;
 import java.util.Set;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
@@ -22,7 +23,9 @@ public final class SafeDraw {
             return true;
         } catch (RuntimeException | LinkageError e) {
             fail(what, e);
-            net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().setRenderShadow(true); // screens turn it off while they draw
+            Minecraft.getInstance()
+                    .getEntityRenderDispatcher()
+                    .setRenderShadow(true); // screens turn it off while they draw
             return false;
         } finally {
             unwind(pose, before);

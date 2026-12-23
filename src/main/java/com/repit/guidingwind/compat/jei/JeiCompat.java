@@ -5,10 +5,12 @@ import com.repit.guidingwind.item.CompassUpgradeRecipe;
 import com.repit.guidingwind.registry.ModRegistry;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.RecipeTypes;
 import mezz.jei.api.registration.IRecipeRegistration;
+import mezz.jei.api.registration.ISubtypeRegistration;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.NonNullList;
 import net.minecraft.resources.ResourceLocation;
@@ -35,8 +37,9 @@ public final class JeiCompat implements IModPlugin {
 
     /** Each bookmark is a thing of its own, with its own recipe. */
     @Override
-    public void registerItemSubtypes(mezz.jei.api.registration.ISubtypeRegistration registration) {
-        registration.registerSubtypeInterpreter(ModRegistry.BOOKMARK.get(), (stack, context) -> stack.getOrDefault(ModRegistry.CHAPTER.get(), ""));
+    public void registerItemSubtypes(ISubtypeRegistration registration) {
+        registration.registerSubtypeInterpreter(
+                ModRegistry.BOOKMARK.get(), (stack, context) -> stack.getOrDefault(ModRegistry.CHAPTER.get(), ""));
     }
 
     @Override
@@ -51,7 +54,10 @@ public final class JeiCompat implements IModPlugin {
                 if (!(holder.value() instanceof CompassUpgradeRecipe r)) continue;
                 NonNullList<Ingredient> grid = NonNullList.withSize(9, r.ring());
                 grid.set(4, Ingredient.of(compass));
-                var shown = new ShapedRecipe("", CraftingBookCategory.EQUIPMENT, new ShapedRecipePattern(3, 3, grid, java.util.Optional.empty()),
+                var shown = new ShapedRecipe(
+                        "",
+                        CraftingBookCategory.EQUIPMENT,
+                        new ShapedRecipePattern(3, 3, grid, Optional.empty()),
                         r.getResultItem(level.registryAccess()));
                 rings.add(new RecipeHolder<>(holder.id(), shown));
             }

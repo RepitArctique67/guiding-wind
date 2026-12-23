@@ -2,6 +2,7 @@ package com.repit.guidingwind.test;
 
 import com.repit.guidingwind.GuidingWind;
 import com.repit.guidingwind.guide.GuidePath;
+import com.repit.guidingwind.guide.GuideScene;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -30,7 +31,9 @@ public final class GuidePathTest {
         }
 
         void fill(int x0, int y0, int z0, int x1, int y1, int z1, Block b) {
-            for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) blocks.put(new BlockPos(x, y, z), b.defaultBlockState());
+            for (int x = x0; x <= x1; x++)
+                for (int y = y0; y <= y1; y++)
+                    for (int z = z0; z <= z1; z++) blocks.put(new BlockPos(x, y, z), b.defaultBlockState());
         }
 
         void door(Block b, boolean open) {
@@ -43,16 +46,43 @@ public final class GuidePathTest {
         GuidePath.Can can = GuidePath.Can.SWIM;
 
         GuidePath go() {
-            var p = new GuidePath(this, (x, z) -> x >= 0 && x < 24 && z >= 0 && z < 9, new BlockPos(1, 5, 4), new BlockPos(22, 1, 4), true, 4000, can);
-            for (int i = 0; i < 100 && !p.work(100, Long.MAX_VALUE); i++) ;
+            var p = new GuidePath(
+                    this,
+                    (x, z) -> x >= 0 && x < 24 && z >= 0 && z < 9,
+                    new BlockPos(1, 5, 4),
+                    new BlockPos(22, 1, 4),
+                    true,
+                    4000,
+                    can);
+            for (int i = 0; i < 100 && !p.work(100, Long.MAX_VALUE); i++)
+                ;
             return p;
         }
 
-        @Override public BlockEntity getBlockEntity(BlockPos p) { return null; }
-        @Override public BlockState getBlockState(BlockPos p) { return blocks.getOrDefault(p, Blocks.AIR.defaultBlockState()); }
-        @Override public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
-        @Override public int getHeight() { return 64; }
-        @Override public int getMinBuildHeight() { return -32; }
+        @Override
+        public BlockEntity getBlockEntity(BlockPos p) {
+            return null;
+        }
+
+        @Override
+        public BlockState getBlockState(BlockPos p) {
+            return blocks.getOrDefault(p, Blocks.AIR.defaultBlockState());
+        }
+
+        @Override
+        public FluidState getFluidState(BlockPos p) {
+            return getBlockState(p).getFluidState();
+        }
+
+        @Override
+        public int getHeight() {
+            return 64;
+        }
+
+        @Override
+        public int getMinBuildHeight() {
+            return -32;
+        }
     }
 
     private static void check(GameTestHelper h, String what, boolean expected, Scene s) {
@@ -66,7 +96,8 @@ public final class GuidePathTest {
         var wall = new Scene();
         wall.fill(12, 1, 0, 12, 3, 7, Blocks.STONE);
         check(h, "around a wall", true, wall);
-        for (var st : wall.go().steps()) if (!wall.getBlockState(st.pos()).isAir()) h.fail("the way goes through the wall");
+        for (var st : wall.go().steps())
+            if (!wall.getBlockState(st.pos()).isAir()) h.fail("the way goes through the wall");
         wall.fill(12, 1, 8, 12, 3, 8, Blocks.STONE);
         check(h, "closed by a wall", false, wall);
         var step = new Scene();
@@ -120,10 +151,11 @@ public final class GuidePathTest {
 
     @GameTest(template = "empty")
     public static void guideCrossesThePreviewScenes(GameTestHelper h) {
-        for (String name : com.repit.guidingwind.guide.GuideScene.NAMES) {
+        for (String name : GuideScene.NAMES) {
             boolean lava = name.equals("lava");
-            if (!com.repit.guidingwind.guide.GuideScene.of(name).path(new GuidePath.Can(true, false, lava)).reached()) h.fail("no way through the scene " + name);
-            if (lava && com.repit.guidingwind.guide.GuideScene.of(name).path(GuidePath.Can.SWIM).reached()) h.fail("the lava should stop it");
+            if (!GuideScene.of(name).path(new GuidePath.Can(true, false, lava)).reached())
+                h.fail("no way through the scene " + name);
+            if (lava && GuideScene.of(name).path(GuidePath.Can.SWIM).reached()) h.fail("the lava should stop it");
         }
         h.succeed();
     }

@@ -6,6 +6,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.repit.guidingwind.GuidingWind;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -19,6 +21,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
+import net.neoforged.fml.loading.FMLPaths;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -52,11 +55,12 @@ public final class JourneyFiles extends SimpleJsonResourceReloadListener {
         Map<ResourceLocation, List<JsonObject>> quests = new HashMap<>();
         all.forEach((id, o) -> {
             Journey.parse(o, id.toString()); // its mistakes are told when it is read, not in the middle of a game
-            for (String k : List.of("quest", "quests")) for (String q : names(o.get(k))) {
-                ResourceLocation quest = quest(q);
-                if (quest == null) Journey.once(id.toString(), "\"" + q + "\" is not a quest id");
-                else quests.computeIfAbsent(quest, x -> new ArrayList<>()).add(o);
-            }
+            for (String k : List.of("quest", "quests"))
+                for (String q : names(o.get(k))) {
+                    ResourceLocation quest = quest(q);
+                    if (quest == null) Journey.once(id.toString(), "\"" + q + "\" is not a quest id");
+                    else quests.computeIfAbsent(quest, x -> new ArrayList<>()).add(o);
+                }
         });
         files = Map.copyOf(all);
         byQuest = Map.copyOf(quests);
@@ -72,7 +76,11 @@ public final class JourneyFiles extends SimpleJsonResourceReloadListener {
 
     /** The only file with this name, whatever its namespace (for places where ":" cannot be written). */
     static @Nullable JsonObject named(String path) {
-        return files.entrySet().stream().filter(e -> e.getKey().getPath().replaceAll("[^a-z0-9]", "_").equals(path)).map(Map.Entry::getValue).findFirst().orElse(null);
+        return files.entrySet().stream()
+                .filter(e -> e.getKey().getPath().replaceAll("[^a-z0-9]", "_").equals(path))
+                .map(Map.Entry::getValue)
+                .findFirst()
+                .orElse(null);
     }
 
     /** What the files say of this quest ({@code step} "": the whole quest), or null. */
@@ -92,26 +100,32 @@ public final class JourneyFiles extends SimpleJsonResourceReloadListener {
     /** "questlog:name", "ftbquests:1a2b..." or the bare id FTB Quests copies ("1A2B..."). */
     static @Nullable ResourceLocation quest(String raw) {
         String s = raw.trim().toLowerCase(Locale.ROOT);
-        return ResourceLocation.tryParse(s.matches("[0-9a-f]{16}") ? "ftbquests:" + s : s.contains(":") ? s : "questlog:" + s);
+        return ResourceLocation.tryParse(
+                s.matches("[0-9a-f]{16}") ? "ftbquests:" + s : s.contains(":") ? s : "questlog:" + s);
     }
 
     private static List<String> names(@Nullable JsonElement e) {
         List<String> out = new ArrayList<>();
-        if (e instanceof JsonArray a) a.forEach(x -> { if (x.isJsonPrimitive()) out.add(x.getAsString()); });
+        if (e instanceof JsonArray a)
+            a.forEach(x -> {
+                if (x.isJsonPrimitive()) out.add(x.getAsString());
+            });
         else if (e != null && e.isJsonPrimitive()) out.add(e.getAsString());
         return out;
     }
 
     private static Map<ResourceLocation, JsonObject> config() {
         Map<ResourceLocation, JsonObject> out = new HashMap<>();
-        Path dir = net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("guidingwind/quests");
+        Path dir = FMLPaths.CONFIGDIR.get().resolve("guidingwind/quests");
         if (!Files.isDirectory(dir)) return out;
         try (var walk = Files.walk(dir)) {
-            for (Path p : walk.filter(f -> f.toString().endsWith(".json")).sorted().toList()) {
+            for (Path p :
+                    walk.filter(f -> f.toString().endsWith(".json")).sorted().toList()) {
                 String name = dir.relativize(p).toString().replace('\\', '/');
                 ResourceLocation id = ResourceLocation.tryBuild("config", name.substring(0, name.length() - 5));
                 if (id == null) {
-                    GuidingWind.LOGGER.warn("Quest journey {}: use only small letters, digits, _ - . in the file name, skipped", name);
+                    GuidingWind.LOGGER.warn(
+                            "Quest journey {}: use only small letters, digits, _ - . in the file name, skipped", name);
                     continue;
                 }
                 try {
@@ -120,7 +134,7 @@ public final class JourneyFiles extends SimpleJsonResourceReloadListener {
                     GuidingWind.LOGGER.warn("Quest journey {}: unreadable, skipped ({})", name, e.toString());
                 }
             }
-        } catch (java.io.IOException | java.io.UncheckedIOException e) {
+        } catch (IOException | UncheckedIOException e) {
             GuidingWind.LOGGER.warn("Quest journeys of the config folder could not be read", e);
         }
         return out;

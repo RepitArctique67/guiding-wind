@@ -1,17 +1,17 @@
 package com.repit.guidingwind.compat.surveyor;
 
+import com.google.common.collect.Table;
 import com.repit.guidingwind.GuidingWind;
 import com.repit.guidingwind.config.CommonConfig;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.UnaryOperator;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.fml.ModList;
-
-import java.lang.reflect.Method;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.function.UnaryOperator;
 
 /**
  * M1, bridge with Surveyor, the map framework behind Antique Atlas 4 (also Hoofprint, Dead Reckoning).
@@ -39,8 +39,11 @@ public final class SurveyorCompat {
             Object landmarks = worldLandmarks(level);
             Class<?> landmarkClass = Class.forName("folk.sisby.surveyor.landmark.Landmark");
             Class<?> types = Class.forName("folk.sisby.surveyor.landmark.component.LandmarkComponentTypes");
-            Object posType = types.getField("POS").get(null), nameType = types.getField("NAME").get(null), colorType = types.getField("COLOR").get(null);
-            Method add = method(Class.forName("folk.sisby.surveyor.landmark.component.LandmarkComponentMap$Builder"), "add", 2);
+            Object posType = types.getField("POS").get(null),
+                    nameType = types.getField("NAME").get(null),
+                    colorType = types.getField("COLOR").get(null);
+            Method add = method(
+                    Class.forName("folk.sisby.surveyor.landmark.component.LandmarkComponentMap$Builder"), "add", 2);
             UnaryOperator<Object> components = b -> {
                 try {
                     add.invoke(b, posType, pos);
@@ -52,9 +55,13 @@ public final class SurveyorCompat {
                 return b;
             };
             String path = "found/" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ();
-            Object landmark = method(landmarkClass, "create", 3).invoke(null, player.getUUID(), GuidingWind.id(path), components);
+            Object landmark =
+                    method(landmarkClass, "create", 3).invoke(null, player.getUUID(), GuidingWind.id(path), components);
             for (Method m : landmarks.getClass().getMethods()) {
-                if (m.getName().equals("put") && m.getParameterCount() == 1) { m.invoke(landmarks, landmark); return; }
+                if (m.getName().equals("put") && m.getParameterCount() == 1) {
+                    m.invoke(landmarks, landmark);
+                    return;
+                }
             }
         } catch (Throwable t) {
             fail(t);
@@ -70,16 +77,23 @@ public final class SurveyorCompat {
             Class<?> exploration = Class.forName("folk.sisby.surveyor.SurveyorExploration");
             Object exp = null;
             for (Method m : exploration.getMethods()) {
-                if (m.getName().equals("ofShared") && m.getParameterCount() == 1) { exp = m.invoke(null, player); break; }
+                if (m.getName().equals("ofShared") && m.getParameterCount() == 1) {
+                    exp = m.invoke(null, player);
+                    break;
+                }
             }
             if (exp == null) return out;
             Object table = null;
             for (Method m : landmarks.getClass().getMethods()) {
-                if (m.getName().equals("asMap") && m.getParameterCount() == 1) { table = m.invoke(landmarks, exp); break; }
+                if (m.getName().equals("asMap") && m.getParameterCount() == 1) {
+                    table = m.invoke(landmarks, exp);
+                    break;
+                }
             }
-            if (!(table instanceof com.google.common.collect.Table<?, ?, ?> t)) return out;
+            if (!(table instanceof Table<?, ?, ?> t)) return out;
             Class<?> types = Class.forName("folk.sisby.surveyor.landmark.component.LandmarkComponentTypes");
-            Object posType = types.getField("POS").get(null), nameType = types.getField("NAME").get(null);
+            Object posType = types.getField("POS").get(null),
+                    nameType = types.getField("NAME").get(null);
             for (var cell : t.cellSet()) {
                 Object lm = cell.getValue();
                 Method get = method(lm.getClass(), "get", 1);

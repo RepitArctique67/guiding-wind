@@ -1,14 +1,17 @@
 package com.repit.guidingwind.client;
 
-import com.repit.guidingwind.network.SoulTrailsPayload;
 import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import com.repit.guidingwind.network.SoulTrailsPayload;
+import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
@@ -20,8 +23,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.List;
 
 /**
  * Spectrogram of a soul lantern (M8): the last passage through its zone drawn as a row of see-through,
@@ -42,8 +43,11 @@ public final class SoulGhosts {
         var player = Minecraft.getInstance().player;
         String key = p == null ? "" : p.uuid() + "@" + p.frames().get(p.frames().size() - 1);
         if (player != null && !key.equals(lastKey)) { // a new capture (or none any more)
-            player.displayClientMessage(p == null ? Component.translatable("message.guidingwind.lantern_none")
-                    : Component.translatable("message.guidingwind.lantern_capture", p.name()), true);
+            player.displayClientMessage(
+                    p == null
+                            ? Component.translatable("message.guidingwind.lantern_none")
+                            : Component.translatable("message.guidingwind.lantern_capture", p.name()),
+                    true);
         }
         lastKey = key;
         passage = p;
@@ -64,13 +68,18 @@ public final class SoulGhosts {
         var p = passage;
         var mc = Minecraft.getInstance();
         if (p == null || mc.level == null || p.frames().isEmpty()) return;
-        if (System.currentTimeMillis() - receivedAt > 10_000) { passage = null; return; } // the lantern went quiet
+        if (System.currentTimeMillis() - receivedAt > 10_000) {
+            passage = null;
+            return;
+        } // the lantern went quiet
         LivingEntity ghost = body(mc.level, p);
-        if (ghost == null || !(mc.getEntityRenderDispatcher().getRenderer(ghost) instanceof LivingEntityRenderer<?, ?> renderer)) return;
+        if (ghost == null
+                || !(mc.getEntityRenderDispatcher().getRenderer(ghost) instanceof LivingEntityRenderer<?, ?> renderer))
+            return;
         @SuppressWarnings({"unchecked", "rawtypes"})
-        var model = (net.minecraft.client.model.EntityModel) renderer.getModel();
+        var model = (EntityModel) renderer.getModel();
         @SuppressWarnings({"unchecked", "rawtypes"})
-        ResourceLocation tex = ((net.minecraft.client.renderer.entity.EntityRenderer) renderer).getTextureLocation(ghost);
+        ResourceLocation tex = ((EntityRenderer) renderer).getTextureLocation(ghost);
         Vec3 cam = e.getCamera().getPosition();
         PoseStack pose = e.getPoseStack();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
@@ -94,7 +103,7 @@ public final class SoulGhosts {
 
     /** A different walking step on each frame, so the row reads as a movement. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static void setupPose(net.minecraft.client.model.EntityModel model, LivingEntity ghost, int i) {
+    private static void setupPose(EntityModel model, LivingEntity ghost, int i) {
         float swing = i * 1.7f;
         model.prepareMobModel(ghost, swing, 0.7f, 0);
         model.setupAnim(ghost, swing, 0.7f, i * 4f, 0, 0);
@@ -110,7 +119,9 @@ public final class SoulGhosts {
             if (p.type().equals("minecraft:player")) {
                 body = new RemotePlayer(level, new GameProfile(p.uuid(), p.name()));
             } else {
-                EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(ResourceLocation.tryParse(p.type())).orElse(null);
+                EntityType<?> type = BuiltInRegistries.ENTITY_TYPE
+                        .getOptional(ResourceLocation.tryParse(p.type()))
+                        .orElse(null);
                 if (type != null && type.create(level) instanceof LivingEntity le) body = le;
             }
         } catch (RuntimeException ignored) {

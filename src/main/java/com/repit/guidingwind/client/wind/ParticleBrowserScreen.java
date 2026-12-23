@@ -1,9 +1,12 @@
 package com.repit.guidingwind.client.wind;
 
+import com.repit.guidingwind.client.screen.Leather;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -46,10 +49,11 @@ public class ParticleBrowserScreen extends Screen {
         shown.clear();
         for (var e : BuiltInRegistries.PARTICLE_TYPE.entrySet()) {
             ResourceLocation id = e.getKey().location();
-            boolean relevant = WindParticles.options(id.toString()) != null && !WindPreview3D.framesOf(id).isEmpty();
+            boolean relevant = WindParticles.options(id.toString()) != null
+                    && !WindPreview3D.framesOf(id).isEmpty();
             if ((all || relevant) && (!favouritesOnly || ParticleFavourites.is(id.toString()))) shown.add(id);
         }
-        shown.sort(java.util.Comparator.comparing(ResourceLocation::toString));
+        shown.sort(Comparator.comparing(ResourceLocation::toString));
         for (String s : picked) { // of a mod that is gone: shown first, so that it can be taken out of the mix
             ResourceLocation id = WindParticles.id(s);
             if (id != null && !BuiltInRegistries.PARTICLE_TYPE.containsKey(id) && !shown.contains(id)) shown.add(0, id);
@@ -70,43 +74,75 @@ public class ParticleBrowserScreen extends Screen {
     protected void init() {
         refill();
         int x = 10;
-        addRenderableWidget(Button.builder(Component.translatable(all ? "screen.guidingwind.particles.all" : "screen.guidingwind.particles.relevant"), b -> { all = !all; rebuildWidgets(); }).bounds(x, 24, 110, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
-        addRenderableWidget(Button.builder(Component.translatable(favouritesOnly ? "screen.guidingwind.particles.favs_on" : "screen.guidingwind.particles.favs_off"), b -> { favouritesOnly = !favouritesOnly; rebuildWidgets(); }).bounds(x + 114, 24, 100, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
-        addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.particles.use", picked.size()), b -> {
-            if (fresh && picked.isEmpty()) { onClose(); return; } // nothing chosen: nothing made
-            WindPacks.tweak(WindPacks.raw(parent.style()).withParticles(new ArrayList<>(picked)));
-            WindPacks.save();
-            minecraft.setScreen(parent);
-        }).bounds(x + 218, 24, 110, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
-        addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose()).bounds(width - 70, 24, 60, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(
+                        Component.translatable(
+                                all ? "screen.guidingwind.particles.all" : "screen.guidingwind.particles.relevant"),
+                        b -> {
+                            all = !all;
+                            rebuildWidgets();
+                        })
+                .bounds(x, 24, 110, 18)
+                .build(Leather.Strip::new));
+        addRenderableWidget(Button.builder(
+                        Component.translatable(
+                                favouritesOnly
+                                        ? "screen.guidingwind.particles.favs_on"
+                                        : "screen.guidingwind.particles.favs_off"),
+                        b -> {
+                            favouritesOnly = !favouritesOnly;
+                            rebuildWidgets();
+                        })
+                .bounds(x + 114, 24, 100, 18)
+                .build(Leather.Strip::new));
+        addRenderableWidget(
+                Button.builder(Component.translatable("screen.guidingwind.particles.use", picked.size()), b -> {
+                            if (fresh && picked.isEmpty()) {
+                                onClose();
+                                return;
+                            } // nothing chosen: nothing made
+                            WindPacks.tweak(WindPacks.raw(parent.style()).withParticles(new ArrayList<>(picked)));
+                            WindPacks.save();
+                            minecraft.setScreen(parent);
+                        })
+                        .bounds(x + 218, 24, 110, 18)
+                        .build(Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose())
+                .bounds(width - 70, 24, 60, 18)
+                .build(Leather.Strip::new));
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         g.drawString(font, title, 10, 10, 0xFFFFFFFF, false);
-        var atlas = minecraft.getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES) instanceof TextureAtlas a ? a : null;
+        var atlas = minecraft.getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES) instanceof TextureAtlas a
+                ? a
+                : null;
         int top = 50, cols = cols();
         long frame = System.currentTimeMillis() / 100;
         ResourceLocation hover = null;
         g.enableScissor(0, top, width, height);
-        int first = Math.max(0, scroll / CELL * cols), last = Math.min(shown.size(), ((scroll + height - top) / CELL + 1) * cols);
+        int first = Math.max(0, scroll / CELL * cols),
+                last = Math.min(shown.size(), ((scroll + height - top) / CELL + 1) * cols);
         for (int i = first; i < last; i++) { // only the visible rows: only they are drawn and animated
             int cx = 10 + (i % cols) * CELL, cy = top + (i / cols) * CELL - scroll;
             ResourceLocation id = shown.get(i);
-            boolean sel = picked(id) != null, over = mouseX >= cx && mouseX < cx + CELL - 2 && mouseY >= cy && mouseY < cy + CELL - 2;
+            boolean sel = picked(id) != null,
+                    over = mouseX >= cx && mouseX < cx + CELL - 2 && mouseY >= cy && mouseY < cy + CELL - 2;
             g.fill(cx, cy, cx + CELL - 2, cy + CELL - 2, sel ? 0xA0507030 : over ? 0x60FFFFFF : 0x40000000);
             var fr = WindPreview3D.framesOf(id);
-            if (atlas != null && !fr.isEmpty()) g.blit(cx + 1, cy + 1, 0, CELL - 4, CELL - 4, atlas.getSprite(fr.get((int) ((frame + i) % fr.size()))));
+            if (atlas != null && !fr.isEmpty())
+                g.blit(cx + 1, cy + 1, 0, CELL - 4, CELL - 4, atlas.getSprite(fr.get((int) ((frame + i) % fr.size()))));
             else g.drawCenteredString(font, "?", cx + CELL / 2 - 1, cy + CELL / 2 - 5, 0xFF888888);
-            if (ParticleFavourites.is(id.toString())) g.drawString(font, "★", cx + CELL - 10, cy + 1, 0xFFFFD040, false);
+            if (ParticleFavourites.is(id.toString()))
+                g.drawString(font, "★", cx + CELL - 10, cy + 1, 0xFFFFD040, false);
             if (over) hover = id;
         }
         g.disableScissor();
         if (hover != null) { // its id, and why it cannot be used if so
             var lines = new ArrayList<>(font.split(Component.literal(hover.toString()), 260));
             Component why = WindParticles.problem(hover.toString());
-            if (why != null) lines.addAll(font.split(why.copy().withStyle(net.minecraft.ChatFormatting.RED), 260));
+            if (why != null) lines.addAll(font.split(why.copy().withStyle(ChatFormatting.RED), 260));
             g.renderTooltip(font, lines, mouseX, mouseY);
         }
     }
@@ -153,7 +189,7 @@ public class ParticleBrowserScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(net.minecraft.client.gui.GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        com.repit.guidingwind.client.screen.Leather.panel(g, 0, 0, width, height);
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        Leather.panel(g, 0, 0, width, height);
     }
 }

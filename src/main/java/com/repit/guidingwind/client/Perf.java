@@ -12,15 +12,22 @@ final class Perf {
     private static long fieldNs, particleNs;
     private static int ticks;
 
-    static void field(long ns) { fieldNs += ns; }
+    static void field(long ns) {
+        fieldNs += ns;
+    }
 
-    static void particle(long ns) { particleNs += ns; }
+    static void particle(long ns) {
+        particleNs += ns;
+    }
 
     /** Once per client tick. */
     static void tick() {
         if (++ticks < 200) return;
-        GuidingWind.LOGGER.info("[perf] cave search {} us/tick, particles {} us/tick, live particles {}",
-                fieldNs / 1000 / ticks, particleNs / 1000 / ticks, WindStreakParticle.live());
+        GuidingWind.LOGGER.info(
+                "[perf] cave search {} us/tick, particles {} us/tick, live particles {}",
+                fieldNs / 1000 / ticks,
+                particleNs / 1000 / ticks,
+                WindStreakParticle.live());
         fieldNs = particleNs = 0;
         ticks = 0;
     }

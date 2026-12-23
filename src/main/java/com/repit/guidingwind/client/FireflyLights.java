@@ -1,5 +1,9 @@
 package com.repit.guidingwind.client;
 
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -8,11 +12,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
 
 /**
  * The fireflies light up the cave around them. Cheap on purpose: on the client only, at most {@link #MAX} invisible
@@ -25,6 +24,7 @@ final class FireflyLights {
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE; // no neighbour updates
     /** Light block position, and the state it replaced. */
     private static final Map<BlockPos, BlockState> PLACED = new HashMap<>();
+
     private static int timer;
     /** The guide's light level, or 0 for the fireflies' own. */
     private static int bright;
@@ -40,7 +40,9 @@ final class FireflyLights {
         Set<BlockPos> want = new HashSet<>();
         BlockPos lamp = glow > 0 ? MobGuide.lamp() : null;
         if (lamp != null) { // in its own block, else just above
-            for (BlockPos b : new BlockPos[]{lamp, lamp.above(), lamp.below()}) if (want.isEmpty() && (PLACED.containsKey(b) || level.getBlockState(b).isAir())) want.add(b);
+            for (BlockPos b : new BlockPos[] {lamp, lamp.above(), lamp.below()})
+                if (want.isEmpty()
+                        && (PLACED.containsKey(b) || level.getBlockState(b).isAir())) want.add(b);
             put(level, want);
             return;
         }
@@ -65,7 +67,8 @@ final class FireflyLights {
         for (BlockPos b : want) {
             if (PLACED.containsKey(b)) continue;
             PLACED.put(b, level.getBlockState(b));
-            level.setBlock(b, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, bright > 0 ? bright : LEVEL), FLAGS);
+            level.setBlock(
+                    b, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, bright > 0 ? bright : LEVEL), FLAGS);
         }
         PLACED.entrySet().removeIf(e -> {
             if (want.contains(e.getKey())) return false;
@@ -76,7 +79,9 @@ final class FireflyLights {
 
     /** Only while fireflies are what shows the way here: not for a creature that guides, nor for another wind. */
     private static boolean on(ClientLevel level) {
-        if (!ClientConfig.FIREFLY_LIGHT.get() || !WindGuide.active() || level.dimensionType().hasCeiling()) return false;
+        if (!ClientConfig.FIREFLY_LIGHT.get()
+                || !WindGuide.active()
+                || level.dimensionType().hasCeiling()) return false;
         return !MobGuide.leads() && WindGuide.styleNow(level).equals("firefly");
     }
 

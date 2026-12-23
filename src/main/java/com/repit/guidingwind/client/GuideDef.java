@@ -1,11 +1,15 @@
 package com.repit.guidingwind.client;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+import com.repit.guidingwind.GuidingWind;
 import com.repit.guidingwind.client.wind.WindDef;
 import com.repit.guidingwind.client.wind.WindObjects;
 import com.repit.guidingwind.client.wind.WindPacks;
 import com.repit.guidingwind.client.wind.WindRules;
+import com.repit.guidingwind.quest.Journey;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,6 +18,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -27,8 +35,20 @@ import org.jetbrains.annotations.Nullable;
  * @param animations for an animated model, the animation of each motion (walk, run, swim, glide, water_walk, lava_walk, jump, idle)
  * @param effects    the particles of each motion, written like those of a wind
  */
-public record GuideDef(String subject, List<String> moves, double nearest, double farthest, double faster, double liveliness, double size,
-                       boolean ghost, boolean across, int light, String holds, Map<String, String> animations, Map<String, List<String>> effects) {
+public record GuideDef(
+        String subject,
+        List<String> moves,
+        double nearest,
+        double farthest,
+        double faster,
+        double liveliness,
+        double size,
+        boolean ghost,
+        boolean across,
+        int light,
+        String holds,
+        Map<String, String> animations,
+        Map<String, List<String>> effects) {
     public static final List<String> MOVES = List.of("swim", "water_walk", "lava_walk", "glide");
     /** Set by the server for one journey (a quest): who guides, instead of the player's choice; null: the player's choice. */
     static @Nullable String imposed;
@@ -58,7 +78,8 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
         StringBuilder sb = new StringBuilder();
         for (String p : WindPacks.PLACES) {
             String g = p.equals(place) ? guide : chosenFor(p);
-            if (!g.isEmpty()) sb.append(sb.isEmpty() ? "" : ",").append(p).append('=').append(g);
+            if (!g.isEmpty())
+                sb.append(sb.isEmpty() ? "" : ",").append(p).append('=').append(g);
         }
         ClientConfig.GUIDE_PLACES.set(sb.toString());
         ClientConfig.SPEC.save();
@@ -75,15 +96,20 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
         var poster = GuideAccess.poster(choice);
         ResourceLocation id = ResourceLocation.tryParse(choice);
         WindDef pack = poster != null || id == null ? null : WindPacks.all().get(id);
-        GuideDef d = poster != null ? poster(poster) : pack != null && pack.guide() != null ? parse(pack.subject(), pack.guide()) : mine(choice);
-        if (!choice.equals(imposed) && !GuideAccess.allowed(choice)) return null; // in survival: earned first (a quest's own guide always comes)
+        GuideDef d = poster != null
+                ? poster(poster)
+                : pack != null && pack.guide() != null ? parse(pack.subject(), pack.guide()) : mine(choice);
+        if (!choice.equals(imposed) && !GuideAccess.allowed(choice))
+            return null; // in survival: earned first (a quest's own guide always comes)
         return banned(choice) || d.usable() == null || banned(d.usable()) ? null : d;
     }
 
     /** The creature or model of a guide written whole. */
     public static String subject(String choice) {
         JsonObject whole = JourneyStyle.written(choice);
-        return whole == null ? choice : JourneyStyle.text(whole, "subject").split("\\|")[0].trim();
+        return whole == null
+                ? choice
+                : JourneyStyle.text(whole, "subject").split("\\|")[0].trim();
     }
 
     /** The server's banned winds also name guides: by id, or "guide" for all of them. */
@@ -98,7 +124,20 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
     }
 
     GuideDef with(Map<String, String> animations, Map<String, List<String>> effects) {
-        return new GuideDef(subject, moves, nearest, farthest, faster, liveliness, size, ghost, across, light, holds, animations, effects);
+        return new GuideDef(
+                subject,
+                moves,
+                nearest,
+                farthest,
+                faster,
+                liveliness,
+                size,
+                ghost,
+                across,
+                light,
+                holds,
+                animations,
+                effects);
     }
 
     /** Its settings become the player's, to be changed on the page. */
@@ -118,38 +157,70 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
     /** A creature or a model with the player's own settings. */
     public static GuideDef mine(String subject) {
         List<String> moves = new ArrayList<>();
-        for (String m : ClientConfig.GUIDE_MOVES.get().split(",")) if (!m.isBlank()) moves.add(m.trim()); 
-        return new GuideDef(subject, moves, ClientConfig.GUIDE_NEAREST.get(), ClientConfig.GUIDE_FARTHEST.get(), ClientConfig.GUIDE_FASTER.get(), ClientConfig.GUIDE_LIVELINESS.get(),
-                ClientConfig.GUIDE_SIZE.get(), ClientConfig.GUIDE_GHOST.get(), ClientConfig.GUIDE_ACROSS.get(), ClientConfig.GUIDE_LIGHT.get(), ClientConfig.GUIDE_HOLDS.get().trim(), Map.of(), Map.of());
+        for (String m : ClientConfig.GUIDE_MOVES.get().split(",")) if (!m.isBlank()) moves.add(m.trim());
+        return new GuideDef(
+                subject,
+                moves,
+                ClientConfig.GUIDE_NEAREST.get(),
+                ClientConfig.GUIDE_FARTHEST.get(),
+                ClientConfig.GUIDE_FASTER.get(),
+                ClientConfig.GUIDE_LIVELINESS.get(),
+                ClientConfig.GUIDE_SIZE.get(),
+                ClientConfig.GUIDE_GHOST.get(),
+                ClientConfig.GUIDE_ACROSS.get(),
+                ClientConfig.GUIDE_LIGHT.get(),
+                ClientConfig.GUIDE_HOLDS.get().trim(),
+                Map.of(),
+                Map.of());
     }
 
     public static GuideDef parse(String subject, JsonObject j) {
         List<String> moves = new ArrayList<>();
         for (String m : strings(j.get("moves"))) {
             if (MOVES.contains(m) || m.equals("walk")) moves.add(m); // "walk" alone: nothing else
-            else com.repit.guidingwind.GuidingWind.LOGGER.warn("Guide {}: unknown move {}, ignored", subject, m);
+            else GuidingWind.LOGGER.warn("Guide {}: unknown move {}, ignored", subject, m);
         }
         Map<String, String> animations = new LinkedHashMap<>();
-        if (j.get("animations") instanceof JsonObject a) a.entrySet().forEach(e -> strings(e.getValue()).stream().findFirst().ifPresent(v -> animations.put(e.getKey(), v)));
+        if (j.get("animations") instanceof JsonObject a)
+            a.entrySet()
+                    .forEach(e ->
+                            strings(e.getValue()).stream().findFirst().ifPresent(v -> animations.put(e.getKey(), v)));
         Map<String, List<String>> effects = new LinkedHashMap<>();
-        if (j.get("effects") instanceof JsonObject a) a.entrySet().forEach(e -> effects.put(e.getKey(), strings(e.getValue())));
+        if (j.get("effects") instanceof JsonObject a)
+            a.entrySet().forEach(e -> effects.put(e.getKey(), strings(e.getValue())));
         double near = num(j, "nearest", 4, 1.5, 32);
-        return new GuideDef(subject, moves, near, Math.max(near + 2, num(j, "farthest", 12, 4, 64)), num(j, "faster", 1.1, 1, 3), num(j, "liveliness", 1, 0, 2), num(j, "size", 1, 0.1, 5),
-                yes(j, "ghost"), yes(j, "across"), (int) num(j, "light", -1, -1, 15), String.join("", strings(j.get("holds"))).trim(), animations, effects);
+        return new GuideDef(
+                subject,
+                moves,
+                near,
+                Math.max(near + 2, num(j, "farthest", 12, 4, 64)),
+                num(j, "faster", 1.1, 1, 3),
+                num(j, "liveliness", 1, 0, 2),
+                num(j, "size", 1, 0.1, 5),
+                yes(j, "ghost"),
+                yes(j, "across"),
+                (int) num(j, "light", -1, -1, 15),
+                String.join("", strings(j.get("holds"))).trim(),
+                animations,
+                effects);
     }
 
-    // A guide may come from a pack written by hand or from another player: what is not of the right kind counts as absent.
+    // A guide may come from a pack written by hand or from another player: what is not of the right kind counts as
+    // absent.
 
     /** The texts of a list, or a single one; anything else is left out. */
-    static List<String> strings(@Nullable com.google.gson.JsonElement e) {
+    static List<String> strings(@Nullable JsonElement e) {
         List<String> out = new ArrayList<>();
-        if (e instanceof JsonArray l) l.forEach(x -> { if (x.isJsonPrimitive()) out.add(x.getAsString()); });
+        if (e instanceof JsonArray l)
+            l.forEach(x -> {
+                if (x.isJsonPrimitive()) out.add(x.getAsString());
+            });
         else if (e != null && e.isJsonPrimitive()) out.add(e.getAsString());
         return out;
     }
 
     private static boolean yes(JsonObject j, String k) {
-        return j.get(k) instanceof com.google.gson.JsonPrimitive p && p.isBoolean() && p.getAsBoolean();
+        return j.get(k) instanceof JsonPrimitive p && p.isBoolean() && p.getAsBoolean();
     }
 
     public JsonObject toJson() {
@@ -184,14 +255,14 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
     }
 
     /** The item it holds (empty: none, or not installed). */
-    net.minecraft.world.item.ItemStack held() {
+    ItemStack held() {
         ResourceLocation id = holds.isEmpty() ? null : ResourceLocation.tryParse(holds);
-        return id == null ? net.minecraft.world.item.ItemStack.EMPTY : new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.get(id));
+        return id == null ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.get(id));
     }
 
     /** How much light an item gives once placed (lamps, torches... of any mod). */
-    public static int shines(net.minecraft.world.item.Item item) {
-        return item instanceof net.minecraft.world.item.BlockItem b ? b.getBlock().defaultBlockState().getLightEmission() : 0;
+    public static int shines(Item item) {
+        return item instanceof BlockItem b ? b.getBlock().defaultBlockState().getLightEmission() : 0;
     }
 
     /** The light around it now: softer than the lamp itself. */
@@ -200,7 +271,7 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
     }
 
     private static double num(JsonObject j, String k, double d, double min, double max) {
-        if (!(j.get(k) instanceof com.google.gson.JsonPrimitive p) || !p.isNumber()) return d;
+        if (!(j.get(k) instanceof JsonPrimitive p) || !p.isNumber()) return d;
         double v = p.getAsDouble();
         return Double.isFinite(v) ? Math.max(min, Math.min(max, v)) : d;
     }
@@ -219,24 +290,46 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
 
     public static @Nullable EntityType<?> creature(String id) {
         ResourceLocation rl = id.isEmpty() ? null : ResourceLocation.tryParse(id);
-        return rl != null && BuiltInRegistries.ENTITY_TYPE.containsKey(rl) && creature(BuiltInRegistries.ENTITY_TYPE.get(rl)) ? BuiltInRegistries.ENTITY_TYPE.get(rl) : null;
+        return rl != null
+                        && BuiltInRegistries.ENTITY_TYPE.containsKey(rl)
+                        && creature(BuiltInRegistries.ENTITY_TYPE.get(rl))
+                ? BuiltInRegistries.ENTITY_TYPE.get(rl)
+                : null;
     }
 
     public static boolean creature(EntityType<?> t) {
-        return t != EntityType.PLAYER && t != EntityType.ARMOR_STAND && net.minecraft.world.entity.ai.attributes.DefaultAttributes.hasSupplier(t);
+        return t != EntityType.PLAYER && t != EntityType.ARMOR_STAND && DefaultAttributes.hasSupplier(t);
     }
 
     /** How to call this choice in the notebook. */
     /** A poster's guide: its settings, the item it holds. */
     static GuideDef poster(GuideAccess.Poster p) {
         GuideDef d = parse(p.subject(), p.settings());
-        String held = p.held().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(p.held().getItem()).toString();
-        return new GuideDef(d.subject(), d.moves(), d.nearest(), d.farthest(), d.faster(), d.liveliness(), d.size(), d.ghost(), d.across(), d.light(), held, d.animations(), d.effects());
+        String held = p.held().isEmpty()
+                ? ""
+                : BuiltInRegistries.ITEM.getKey(p.held().getItem()).toString();
+        return new GuideDef(
+                d.subject(),
+                d.moves(),
+                d.nearest(),
+                d.farthest(),
+                d.faster(),
+                d.liveliness(),
+                d.size(),
+                d.ghost(),
+                d.across(),
+                d.light(),
+                held,
+                d.animations(),
+                d.effects());
     }
 
     public static Component name(String choice) {
         JsonObject whole = JourneyStyle.written(choice);
-        if (whole != null) return JourneyStyle.text(whole, "name").isBlank() ? name(JourneyStyle.text(whole, "subject")) : com.repit.guidingwind.quest.Journey.say(JourneyStyle.text(whole, "name"));
+        if (whole != null)
+            return JourneyStyle.text(whole, "name").isBlank()
+                    ? name(JourneyStyle.text(whole, "subject"))
+                    : Journey.say(JourneyStyle.text(whole, "name"));
         var poster = GuideAccess.poster(choice);
         if (poster != null) return poster.name().isEmpty() ? name(poster.subject()) : Component.literal(poster.name());
         if (choice.startsWith(GuideAccess.POSTER)) return Component.translatable("screen.guidingwind.guides.gone");
@@ -245,6 +338,9 @@ public record GuideDef(String subject, List<String> moves, double nearest, doubl
         if (pack != null && pack.guide() != null) return Component.literal(pack.name());
         if (choice.isEmpty() || choice.equals("wind")) return Component.translatable("guidingwind.wind.own");
         var t = creature(choice.split("\\|")[0].trim());
-        return t != null ? t.getDescription() : Component.literal(choice.substring(choice.lastIndexOf('/') + 1).replaceFirst(".*:", ""));
+        return t != null
+                ? t.getDescription()
+                : Component.literal(
+                        choice.substring(choice.lastIndexOf('/') + 1).replaceFirst(".*:", ""));
     }
 }

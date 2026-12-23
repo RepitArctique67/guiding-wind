@@ -1,8 +1,12 @@
 package com.repit.guidingwind.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
@@ -14,15 +18,31 @@ public final class SkyGuide {
     private static final double ELEVATION = Math.toRadians(25);
     private static final double DIST = 120;
     /** The Raido rune (R), the compass's sign, drawn with 11 stars: (right, up) in degrees around its centre. */
-    private static final float[][] STARS = {{0, 6}, {0, 3}, {0, 0}, {0, -3}, {0, -6}, {1.5f, 4.5f}, {3, 3}, {1.5f, 1.6f}, {1.3f, -1.4f}, {2.4f, -3.7f}, {3.5f, -6}};
+    private static final float[][] STARS = {
+        {0, 6},
+        {0, 3},
+        {0, 0},
+        {0, -3},
+        {0, -6},
+        {1.5f, 4.5f},
+        {3, 3},
+        {1.5f, 1.6f},
+        {1.3f, -1.4f},
+        {2.4f, -3.7f},
+        {3.5f, -6}
+    };
     /** Faint lines between the stars, like a constellation drawing. */
-    private static final int[][] LINES = {{0, 1}, {1, 2}, {2, 3}, {3, 4}, {0, 5}, {5, 6}, {6, 7}, {7, 2}, {2, 8}, {8, 9}, {9, 10}};
+    private static final int[][] LINES = {
+        {0, 1}, {1, 2}, {2, 3}, {3, 4}, {0, 5}, {5, 6}, {6, 7}, {7, 2}, {2, 8}, {8, 9}, {9, 10}
+    };
+
     private static boolean active;
     private static Vec3 dir = new Vec3(1, 0, 0);
     private static Vec3 shown;
     private static float fade;
     private static long lastNanos;
     private static final float FADE_S = 0.8f;
+
     static void point(double dx, double dz) {
         dir = new Vec3(dx * Math.cos(ELEVATION), Math.sin(ELEVATION), dz * Math.cos(ELEVATION));
         active = true;
@@ -65,10 +85,11 @@ public final class SkyGuide {
         Vec3 dir = shown; // the direction being drawn (it lags behind a change, while fading)
         var cam = e.getCamera();
         Vector3f left = cam.getLeftVector(), up = cam.getUpVector();
-        Vec3 right = new Vec3(-dir.z, 0, dir.x).normalize(), skyUp = dir.cross(right).normalize().scale(-1);
+        Vec3 right = new Vec3(-dir.z, 0, dir.x).normalize(),
+                skyUp = dir.cross(right).normalize().scale(-1);
         var pose = e.getPoseStack().last().pose();
-        var buffers = net.minecraft.client.Minecraft.getInstance().renderBuffers().bufferSource();
-        var buf = buffers.getBuffer(net.minecraft.client.renderer.RenderType.lightning()); // additive glow, position + colour
+        var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
+        var buf = buffers.getBuffer(RenderType.lightning()); // additive glow, position + colour
         // Crisp and readable: the rune is drawn larger (1.8 deg per unit), with thin solid lines and small
         // sharp square stars like vanilla's, no soft halo (it blurred the shape).
         double unit = Math.toRadians(0.225) * DIST; // 75 % smaller than the first version
@@ -78,37 +99,58 @@ public final class SkyGuide {
             Vec3 b = dir.scale(DIST).add(right.scale(STARS[l[1]][0] * unit)).add(skyUp.scale(STARS[l[1]][1] * unit));
             Vec3 side = b.subtract(a).cross(dir).normalize().scale(0.045);
             int la = (int) (110 * twinkle);
-            buf.addVertex(pose, (float) (a.x - side.x), (float) (a.y - side.y), (float) (a.z - side.z)).setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (b.x - side.x), (float) (b.y - side.y), (float) (b.z - side.z)).setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (b.x + side.x), (float) (b.y + side.y), (float) (b.z + side.z)).setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (a.x + side.x), (float) (a.y + side.y), (float) (a.z + side.z)).setColor(200, 215, 255, la);
+            buf.addVertex(pose, (float) (a.x - side.x), (float) (a.y - side.y), (float) (a.z - side.z))
+                    .setColor(200, 215, 255, la);
+            buf.addVertex(pose, (float) (b.x - side.x), (float) (b.y - side.y), (float) (b.z - side.z))
+                    .setColor(200, 215, 255, la);
+            buf.addVertex(pose, (float) (b.x + side.x), (float) (b.y + side.y), (float) (b.z + side.z))
+                    .setColor(200, 215, 255, la);
+            buf.addVertex(pose, (float) (a.x + side.x), (float) (a.y + side.y), (float) (a.z + side.z))
+                    .setColor(200, 215, 255, la);
             // the same quad the other way round: the render type culls back faces, and a line can face either way
-            buf.addVertex(pose, (float) (a.x + side.x), (float) (a.y + side.y), (float) (a.z + side.z)).setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (b.x + side.x), (float) (b.y + side.y), (float) (b.z + side.z)).setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (b.x - side.x), (float) (b.y - side.y), (float) (b.z - side.z)).setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (a.x - side.x), (float) (a.y - side.y), (float) (a.z - side.z)).setColor(200, 215, 255, la);
+            buf.addVertex(pose, (float) (a.x + side.x), (float) (a.y + side.y), (float) (a.z + side.z))
+                    .setColor(200, 215, 255, la);
+            buf.addVertex(pose, (float) (b.x + side.x), (float) (b.y + side.y), (float) (b.z + side.z))
+                    .setColor(200, 215, 255, la);
+            buf.addVertex(pose, (float) (b.x - side.x), (float) (b.y - side.y), (float) (b.z - side.z))
+                    .setColor(200, 215, 255, la);
+            buf.addVertex(pose, (float) (a.x - side.x), (float) (a.y - side.y), (float) (a.z - side.z))
+                    .setColor(200, 215, 255, la);
         }
         for (float[] s : STARS) {
             Vec3 c = dir.scale(DIST).add(right.scale(s[0] * unit)).add(skyUp.scale(s[1] * unit));
             star(buf, pose, left, up, c, 0.2f, (int) (255 * twinkle)); // a sharp bright point
         }
         // No fog on the rune: terrain fog is cylindrical, so its lower stars (farther horizontally) faded out.
-        float fogStart = com.mojang.blaze3d.systems.RenderSystem.getShaderFogStart();
-        com.mojang.blaze3d.systems.RenderSystem.setShaderFogStart(Float.MAX_VALUE);
-        buffers.endBatch(net.minecraft.client.renderer.RenderType.lightning());
-        com.mojang.blaze3d.systems.RenderSystem.setShaderFogStart(fogStart);
+        float fogStart = RenderSystem.getShaderFogStart();
+        RenderSystem.setShaderFogStart(Float.MAX_VALUE);
+        buffers.endBatch(RenderType.lightning());
+        RenderSystem.setShaderFogStart(fogStart);
     }
 
-    private static void star(com.mojang.blaze3d.vertex.VertexConsumer buf, org.joml.Matrix4f pose, Vector3f left, Vector3f up, Vec3 c, float size, int a) {
-        float lx = left.x() * size, ly = left.y() * size, lz = left.z() * size, ux = up.x() * size, uy = up.y() * size, uz = up.z() * size;
-        buf.addVertex(pose, (float) c.x + lx - ux, (float) c.y + ly - uy, (float) c.z + lz - uz).setColor(255, 245, 210, a);
-        buf.addVertex(pose, (float) c.x - lx - ux, (float) c.y - ly - uy, (float) c.z - lz - uz).setColor(255, 245, 210, a);
-        buf.addVertex(pose, (float) c.x - lx + ux, (float) c.y - ly + uy, (float) c.z - lz + uz).setColor(255, 245, 210, a);
-        buf.addVertex(pose, (float) c.x + lx + ux, (float) c.y + ly + uy, (float) c.z + lz + uz).setColor(255, 245, 210, a);
-        buf.addVertex(pose, (float) c.x + lx + ux, (float) c.y + ly + uy, (float) c.z + lz + uz).setColor(255, 245, 210, a); // back face too
-        buf.addVertex(pose, (float) c.x - lx + ux, (float) c.y - ly + uy, (float) c.z - lz + uz).setColor(255, 245, 210, a);
-        buf.addVertex(pose, (float) c.x - lx - ux, (float) c.y - ly - uy, (float) c.z - lz - uz).setColor(255, 245, 210, a);
-        buf.addVertex(pose, (float) c.x + lx - ux, (float) c.y + ly - uy, (float) c.z + lz - uz).setColor(255, 245, 210, a);
+    private static void star(VertexConsumer buf, Matrix4f pose, Vector3f left, Vector3f up, Vec3 c, float size, int a) {
+        float lx = left.x() * size,
+                ly = left.y() * size,
+                lz = left.z() * size,
+                ux = up.x() * size,
+                uy = up.y() * size,
+                uz = up.z() * size;
+        buf.addVertex(pose, (float) c.x + lx - ux, (float) c.y + ly - uy, (float) c.z + lz - uz)
+                .setColor(255, 245, 210, a);
+        buf.addVertex(pose, (float) c.x - lx - ux, (float) c.y - ly - uy, (float) c.z - lz - uz)
+                .setColor(255, 245, 210, a);
+        buf.addVertex(pose, (float) c.x - lx + ux, (float) c.y - ly + uy, (float) c.z - lz + uz)
+                .setColor(255, 245, 210, a);
+        buf.addVertex(pose, (float) c.x + lx + ux, (float) c.y + ly + uy, (float) c.z + lz + uz)
+                .setColor(255, 245, 210, a);
+        buf.addVertex(pose, (float) c.x + lx + ux, (float) c.y + ly + uy, (float) c.z + lz + uz)
+                .setColor(255, 245, 210, a); // back face too
+        buf.addVertex(pose, (float) c.x - lx + ux, (float) c.y - ly + uy, (float) c.z - lz + uz)
+                .setColor(255, 245, 210, a);
+        buf.addVertex(pose, (float) c.x - lx - ux, (float) c.y - ly - uy, (float) c.z - lz - uz)
+                .setColor(255, 245, 210, a);
+        buf.addVertex(pose, (float) c.x + lx - ux, (float) c.y + ly - uy, (float) c.z + lz - uz)
+                .setColor(255, 245, 210, a);
     }
 
     private SkyGuide() {}

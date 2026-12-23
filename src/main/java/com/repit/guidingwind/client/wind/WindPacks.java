@@ -1,13 +1,29 @@
 package com.repit.guidingwind.client.wind;
 
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.client.ClientConfig;
+import com.repit.guidingwind.client.JourneyStyle;
+import com.repit.guidingwind.client.SafeFile;
+import com.repit.guidingwind.client.WindGuide;
 import java.io.Reader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
+import net.neoforged.fml.loading.FMLPaths;
 
 /**
  * Wind packs: every {@code guidingwind/winds/*.json} of every active resource pack (the mod's own built-in winds first,
@@ -33,30 +49,37 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
 
     /** The wind that draws a built-in style (the pack's version if one defines it, else the unchanged look). */
     public static WindDef of(String style) {
-        WindDef quest = com.repit.guidingwind.client.JourneyStyle.wind();
-        WindDef d = quest != null && WindSkin.base(quest.style()).equals(WindSkin.base(style)) ? quest.as(style) : raw(style);
+        WindDef quest = JourneyStyle.wind();
+        WindDef d = quest != null && WindSkin.base(quest.style()).equals(WindSkin.base(style))
+                ? quest.as(style)
+                : raw(style);
         double cap = WindRules.maxDensity; // the server's density cap
-        return d.density() > cap ? d.with(d.length(), d.lifetime(), cap, d.speed(), d.opacity(), d.tint(), d.light()) : d;
+        return d.density() > cap
+                ? d.with(d.length(), d.lifetime(), cap, d.speed(), d.opacity(), d.tint(), d.light())
+                : d;
     }
 
     /** Reads the winds and the guides again, and nothing else: no full reload of the game's resources. */
     public static void refresh() {
-        var mc = net.minecraft.client.Minecraft.getInstance();
-        INSTANCE.apply(INSTANCE.prepare(mc.getResourceManager(), mc.getProfiler()), mc.getResourceManager(), mc.getProfiler());
+        var mc = Minecraft.getInstance();
+        INSTANCE.apply(
+                INSTANCE.prepare(mc.getResourceManager(), mc.getProfiler()), mc.getResourceManager(), mc.getProfiler());
     }
 
     @Override
     protected Map<ResourceLocation, WindDef> prepare(ResourceManager manager, ProfilerFiller profiler) {
         Map<ResourceLocation, WindDef> out = new HashMap<>();
-        manager.listResources("guidingwind/winds", p -> p.getPath().endsWith(".json")).forEach((file, res) -> {
-            String path = file.getPath();
-            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(file.getNamespace(), path.substring("guidingwind/winds/".length(), path.length() - 5));
-            try (Reader r = res.openAsReader()) {
-                out.put(id, WindDef.parse(id, JsonParser.parseReader(r).getAsJsonObject()));
-            } catch (Exception e) {
-                com.repit.guidingwind.GuidingWind.LOGGER.warn("Wind pack {}: unreadable, skipped ({})", file, e.toString());
-            }
-        });
+        manager.listResources("guidingwind/winds", p -> p.getPath().endsWith(".json"))
+                .forEach((file, res) -> {
+                    String path = file.getPath();
+                    ResourceLocation id = ResourceLocation.fromNamespaceAndPath(
+                            file.getNamespace(), path.substring("guidingwind/winds/".length(), path.length() - 5));
+                    try (Reader r = res.openAsReader()) {
+                        out.put(id, WindDef.parse(id, JsonParser.parseReader(r).getAsJsonObject()));
+                    } catch (Exception e) {
+                        GuidingWind.LOGGER.warn("Wind pack {}: unreadable, skipped ({})", file, e.toString());
+                    }
+                });
         return out;
     }
 
@@ -66,19 +89,24 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
         Map<String, WindDef> styles = new HashMap<>();
         // The mod's own definition of a style first; another pack's wind using that style only if it is the sole one.
         // Always in the same order: the file named after the style, then the others of ours, then those of other packs.
-        loaded.values().stream().sorted(java.util.Comparator.comparing((WindDef d) -> !d.id().getNamespace().equals("guidingwind"))
-                .thenComparing(d -> !d.id().getPath().equals(d.style())).thenComparing(WindDef::id)).forEach(d -> styles.putIfAbsent(d.style(), d));
+        loaded.values().stream()
+                .sorted(Comparator.comparing(
+                                (WindDef d) -> !d.id().getNamespace().equals("guidingwind"))
+                        .thenComparing(d -> !d.id().getPath().equals(d.style()))
+                        .thenComparing(WindDef::id))
+                .forEach(d -> styles.putIfAbsent(d.style(), d));
         byStyle = Map.copyOf(styles);
         loadTweaks();
         WindObjects.reloaded();
         WindPreview3D.reloaded();
-        com.repit.guidingwind.GuidingWind.LOGGER.info("Wind packs: {} wind(s) loaded", loaded.size());
+        GuidingWind.LOGGER.info("Wind packs: {} wind(s) loaded", loaded.size());
     }
 
     // ------------------------------------------------------------------ the player's own settings (wind workshop)
 
     /** The player's tweaks, by style: applied at once (every new particle reads them), kept in config/guidingwind-winds.json. */
-    private static final Map<String, WindDef> OVERRIDES = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final Map<String, WindDef> OVERRIDES = new ConcurrentHashMap<>();
+
     private static boolean loaded;
 
     /** The pack's own version of a style, without the player's tweaks. */
@@ -86,13 +114,17 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
         WindDef d = byStyle.get(style);
         if (d == null) d = WindDef.neutral(style);
         String twin = WindSkin.twin(style); // a pack made for our sprites also sets Windy's, and the other way round
-        if (twin != null && d.plain() && byStyle.containsKey(twin) && !byStyle.get(twin).plain()) return byStyle.get(twin).as(style);
+        if (twin != null
+                && d.plain()
+                && byStyle.containsKey(twin)
+                && !byStyle.get(twin).plain()) return byStyle.get(twin).as(style);
         return d;
     }
 
     /** The wind chosen for each place; none: the mod picks. */
-    private static final Map<String, String> CHOICE = new java.util.concurrent.ConcurrentHashMap<>();
-    public static final java.util.List<String> PLACES = java.util.List.of("outdoor", "cave", "water", "hot");
+    private static final Map<String, String> CHOICE = new ConcurrentHashMap<>();
+
+    public static final List<String> PLACES = List.of("outdoor", "cave", "water", "hot");
 
     /** The wind the player chose for this place, or null: the mod picks. */
     public static String chosen(String place) {
@@ -102,8 +134,10 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
 
     /** The wind that leads here now: a quest's for this journey, else the player's; null: the mod picks. */
     public static String now(String place) {
-        WindDef quest = com.repit.guidingwind.client.JourneyStyle.wind();
-        if (quest == null || !quest.contexts().isEmpty() && !quest.contexts().contains(place) || WindRules.banned(quest.style())) return chosen(place);
+        WindDef quest = JourneyStyle.wind();
+        if (quest == null
+                || !quest.contexts().isEmpty() && !quest.contexts().contains(place)
+                || WindRules.banned(quest.style())) return chosen(place);
         return WindSkin.draw(quest.style());
     }
 
@@ -114,18 +148,23 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
 
     /** A style there is something to draw with. */
     public static boolean known(String style) {
-        return !style.equals("footprint") && (byStyle.containsKey(style) || java.util.List.of("own", "own_fire", "firefly", "bubble", "dust_ball", "mist", "tumbleweed", "ally").contains(style));
+        return !style.equals("footprint")
+                && (byStyle.containsKey(style)
+                        || List.of("own", "own_fire", "firefly", "bubble", "dust_ball", "mist", "tumbleweed", "ally")
+                                .contains(style));
     }
 
     /** The wind of this place, chosen or not. */
     static String used(String place) {
         String s = chosen(place);
-        return s != null ? s : com.repit.guidingwind.client.WindGuide.automatic(place);
+        return s != null ? s : WindGuide.automatic(place);
     }
 
     /** The places where this wind blows now. */
-    static java.util.List<String> placesOf(String style) {
-        return PLACES.stream().filter(p -> WindSkin.base(used(p)).equals(WindSkin.base(style))).toList();
+    static List<String> placesOf(String style) {
+        return PLACES.stream()
+                .filter(p -> WindSkin.base(used(p)).equals(WindSkin.base(style)))
+                .toList();
     }
 
     /** The player's settings of this wind (null: none), to put back later. */
@@ -163,17 +202,27 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
         return WindDef.neutral(d.style()).withName(d.name()).withParticles(d.particles());
     }
 
-    // ---- the player's own mixes of particles: "custom", then "custom_2", "custom_3"... each with its name and settings
+    // ---- the player's own mixes of particles: "custom", then "custom_2", "custom_3"... each with its name and
+    // settings
 
     public static boolean custom(String style) {
         return style.equals("custom") || style.startsWith("custom_");
     }
 
     /** Every mix, the player's first, then those of packs. */
-    public static java.util.List<String> customs() {
-        java.util.List<String> out = new java.util.ArrayList<>(OVERRIDES.keySet().stream().filter(WindPacks::custom).sorted(java.util.Comparator.comparingInt(String::length).thenComparing(s -> s)).toList());
+    public static List<String> customs() {
+        List<String> out = new ArrayList<>(OVERRIDES.keySet().stream()
+                .filter(WindPacks::custom)
+                .sorted(Comparator.comparingInt(String::length).thenComparing(s -> s))
+                .toList());
         for (var d : byStyle.values()) // one exported from here is not shown twice
-            if (custom(d.style()) && !out.contains(d.style()) && out.stream().map(WindPacks::of).noneMatch(o -> o.name().equals(d.name()) && o.particles().equals(d.particles()))) out.add(d.style());
+        if (custom(d.style())
+                    && !out.contains(d.style())
+                    && out.stream()
+                            .map(WindPacks::of)
+                            .noneMatch(o ->
+                                    o.name().equals(d.name()) && o.particles().equals(d.particles())))
+                out.add(d.style());
         return out;
     }
 
@@ -207,11 +256,11 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
     }
 
     /** What to call a wind: a mix has the name its maker gave it. */
-    public static net.minecraft.network.chat.Component name(String style) {
-        if (!custom(style)) return net.minecraft.network.chat.Component.translatable("guidingwind.wind." + style);
+    public static Component name(String style) {
+        if (!custom(style)) return Component.translatable("guidingwind.wind." + style);
         String n = of(style).name();
-        if (!n.isBlank() && !n.equals(style)) return net.minecraft.network.chat.Component.literal(n);
-        var base = net.minecraft.network.chat.Component.translatable("guidingwind.wind.custom");
+        if (!n.isBlank() && !n.equals(style)) return Component.literal(n);
+        var base = Component.translatable("guidingwind.wind.custom");
         return style.equals("custom") ? base : base.append(" " + style.substring(7));
     }
 
@@ -222,32 +271,35 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
         CHOICE.clear();
     }
 
-    private static java.nio.file.Path file() {
-        return net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("guidingwind-winds.json");
+    private static Path file() {
+        return FMLPaths.CONFIGDIR.get().resolve("guidingwind-winds.json");
     }
 
     public static void save() {
-        com.google.gson.JsonObject all = new com.google.gson.JsonObject();
+        JsonObject all = new JsonObject();
         OVERRIDES.forEach((style, d) -> all.add(style, d.toJson()));
-        com.google.gson.JsonObject choice = new com.google.gson.JsonObject();
+        JsonObject choice = new JsonObject();
         CHOICE.forEach(choice::addProperty);
         all.add("_choice", choice);
-        com.repit.guidingwind.client.SafeFile.write(file(), new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(all));
+        SafeFile.write(file(), new GsonBuilder().setPrettyPrinting().create().toJson(all));
     }
 
     private static void loadTweaks() {
         if (loaded) return;
         loaded = true;
-        String former = com.repit.guidingwind.client.ClientConfig.formerStyle; // an option of older versions, now My winds
+        String former = ClientConfig.formerStyle; // an option of older versions, now My winds
         if (former != null) {
-            if (former.equals("WIND")) for (String p : java.util.List.of("cave", "water")) CHOICE.put(p, "own");
+            if (former.equals("WIND")) for (String p : List.of("cave", "water")) CHOICE.put(p, "own");
             else CHOICE.put("outdoor", "firefly");
         }
         Exception wrong = null;
         try {
-            if (!java.nio.file.Files.isRegularFile(file())) return;
-            var all = JsonParser.parseString(java.nio.file.Files.readString(file())).getAsJsonObject();
-            if (all.get("_choice") instanceof com.google.gson.JsonObject chosen) for (var e : chosen.entrySet()) if (e.getValue().isJsonPrimitive()) CHOICE.put(e.getKey(), WindSkin.base(e.getValue().getAsString()));
+            if (!Files.isRegularFile(file())) return;
+            var all = JsonParser.parseString(Files.readString(file())).getAsJsonObject();
+            if (all.get("_choice") instanceof JsonObject chosen)
+                for (var e : chosen.entrySet())
+                    if (e.getValue().isJsonPrimitive())
+                        CHOICE.put(e.getKey(), WindSkin.base(e.getValue().getAsString()));
             String everywhere = CHOICE.remove("default"); // older files: it filled the places without a choice
             if (everywhere != null) PLACES.forEach(p -> CHOICE.putIfAbsent(p, everywhere));
             CHOICE.values().removeIf("footprint"::equals); // never had any effect
@@ -266,7 +318,7 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
         } catch (Exception e) {
             wrong = e;
         }
-        if (wrong != null) com.repit.guidingwind.client.SafeFile.keep(file(), wrong);
+        if (wrong != null) SafeFile.keep(file(), wrong);
     }
 
     private WindPacks() {}

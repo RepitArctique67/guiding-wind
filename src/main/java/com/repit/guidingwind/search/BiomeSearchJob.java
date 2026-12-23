@@ -1,5 +1,6 @@
 package com.repit.guidingwind.search;
 
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
@@ -8,9 +9,8 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
+import net.minecraft.world.level.border.WorldBorder;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.function.Predicate;
 
 /**
  * Nearest biome by sampling the biome noise in square rings. Nothing is loaded or generated:
@@ -19,7 +19,7 @@ import java.util.function.Predicate;
  */
 public final class BiomeSearchJob implements SearchJob {
 
-    private final net.minecraft.world.level.border.WorldBorder border;
+    private final WorldBorder border;
     private final BiomeSource source;
     private final Climate.Sampler sampler;
     private final Predicate<Holder<Biome>> matcher;
@@ -30,7 +30,8 @@ public final class BiomeSearchJob implements SearchJob {
     private long bestDistSq = Long.MAX_VALUE;
     private BlockPos best;
 
-    public BiomeSearchJob(ServerLevel level, BlockPos origin, Predicate<Holder<Biome>> matcher, int step, int maxRadius) {
+    public BiomeSearchJob(
+            ServerLevel level, BlockPos origin, Predicate<Holder<Biome>> matcher, int step, int maxRadius) {
         this.source = level.getChunkSource().getGenerator().getBiomeSource();
         this.sampler = level.getChunkSource().randomState().sampler();
         this.matcher = matcher;
@@ -39,7 +40,8 @@ public final class BiomeSearchJob implements SearchJob {
         this.maxRadius = maxRadius;
         this.border = level.getWorldBorder();
         int low = level.getMinBuildHeight() + 1, high = level.getMaxBuildHeight();
-        this.yValues = Mth.outFromOrigin(Mth.clamp(origin.getY(), low, high - 1), low, high, 64).toArray(); // a player may be above the sky or under the world
+        this.yValues = Mth.outFromOrigin(Mth.clamp(origin.getY(), low, high - 1), low, high, 64)
+                .toArray(); // a player may be above the sky or under the world
     }
 
     @Override
@@ -52,13 +54,15 @@ public final class BiomeSearchJob implements SearchJob {
         if (ring == 0 || Math.abs(x) == ring || Math.abs(z) == ring) {
             int bx = origin.getX() + x * step, bz = origin.getZ() + z * step;
             long dx = bx - origin.getX(), dz = bz - origin.getZ(), d = dx * dx + dz * dz;
-            if (d < bestDistSq && border.isWithinBounds(bx, bz)) for (int y : yValues) { // nearer than what was found, and within reach
-                if (matcher.test(source.getNoiseBiome(QuartPos.fromBlock(bx), QuartPos.fromBlock(y), QuartPos.fromBlock(bz), sampler))) {
-                    bestDistSq = d;
-                    best = new BlockPos(bx, y, bz);
-                    break;
+            if (d < bestDistSq && border.isWithinBounds(bx, bz))
+                for (int y : yValues) { // nearer than what was found, and within reach
+                    if (matcher.test(source.getNoiseBiome(
+                            QuartPos.fromBlock(bx), QuartPos.fromBlock(y), QuartPos.fromBlock(bz), sampler))) {
+                        bestDistSq = d;
+                        best = new BlockPos(bx, y, bz);
+                        break;
+                    }
                 }
-            }
         }
         if (++z > ring) {
             if (++x > ring) {

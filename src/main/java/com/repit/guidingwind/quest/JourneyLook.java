@@ -15,8 +15,11 @@ public record JourneyLook(String who, String wind, boolean withoutBook) {
     public static final JourneyLook NONE = new JourneyLook("", "", false);
 
     public static final StreamCodec<ByteBuf, JourneyLook> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, JourneyLook::who,
-            ByteBufCodecs.STRING_UTF8, JourneyLook::wind,
-            ByteBufCodecs.BOOL, JourneyLook::withoutBook,
+            ByteBufCodecs.STRING_UTF8,
+            JourneyLook::who,
+            ByteBufCodecs.STRING_UTF8,
+            JourneyLook::wind,
+            ByteBufCodecs.BOOL,
+            JourneyLook::withoutBook,
             JourneyLook::new);
 }

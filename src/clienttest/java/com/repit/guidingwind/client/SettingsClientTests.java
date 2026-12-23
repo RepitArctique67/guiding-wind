@@ -17,18 +17,31 @@ public final class SettingsClientTests {
     public static void explained(ClientTestContext ctx) {
         List<String> wrong = new ArrayList<>();
         Map<String, String> names = new HashMap<>(), keys = new HashMap<>();
-        for (var e : Map.of("client", ClientConfig.SPEC, "common", CommonConfig.SPEC, "server", ServerConfig.SPEC).entrySet())
+        for (var e : Map.of("client", ClientConfig.SPEC, "common", CommonConfig.SPEC, "server", ServerConfig.SPEC)
+                .entrySet())
             walk(e.getKey(), e.getValue(), e.getValue().getSpec(), new ArrayList<>(), wrong, names, keys);
         if (keys.size() < 80) wrong.add("only " + keys.size() + " settings seen");
         if (!wrong.isEmpty()) throw new AssertionError(String.join("; ", wrong));
     }
 
-    private static void walk(String file, ModConfigSpec spec, UnmodifiableConfig level, List<String> path, List<String> wrong, Map<String, String> names, Map<String, String> keys) {
+    private static void walk(
+            String file,
+            ModConfigSpec spec,
+            UnmodifiableConfig level,
+            List<String> path,
+            List<String> wrong,
+            Map<String, String> names,
+            Map<String, String> keys) {
         for (var e : level.entrySet()) {
             List<String> here = new ArrayList<>(path);
             here.add(e.getKey());
             Object v = e.getRawValue();
-            String key = v instanceof ModConfigSpec.ValueSpec s ? s.getTranslationKey() : spec.getLevelTranslationKey(here), where = file + ":" + String.join(".", here);
+            String
+                    key =
+                            v instanceof ModConfigSpec.ValueSpec s
+                                    ? s.getTranslationKey()
+                                    : spec.getLevelTranslationKey(here),
+                    where = file + ":" + String.join(".", here);
             if (key == null) key = P + e.getKey();
             var words = Language.getInstance();
             if (!words.has(key) || !words.has(key + ".tooltip")) wrong.add(where + " has no name or no explanation");

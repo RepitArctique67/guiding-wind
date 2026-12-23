@@ -20,7 +20,10 @@ public abstract class ClientWindStateMixin {
         LivingWindLink.apply();
     }
 
-    @Inject(method = {"accept", "acceptLocal"}, at = @At("TAIL"), require = 0)
+    @Inject(
+            method = {"accept", "acceptLocal"},
+            at = @At("TAIL"),
+            require = 0)
     private static void guidingwind$afterWind(CallbackInfo ci) {
         LivingWindLink.apply();
     }

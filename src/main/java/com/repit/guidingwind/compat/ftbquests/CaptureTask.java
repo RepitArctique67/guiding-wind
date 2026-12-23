@@ -69,8 +69,10 @@ public final class CaptureTask extends Task {
 
     @Override
     public MutableComponent getAltTitle() {
-        return creature.isBlank() ? Component.translatable("guidingwind.ftb.title.capture_any", count)
-                : Component.translatable("guidingwind.ftb.title.capture", count, new QuestTarget.Creature(creature).describe());
+        return creature.isBlank()
+                ? Component.translatable("guidingwind.ftb.title.capture_any", count)
+                : Component.translatable(
+                        "guidingwind.ftb.title.capture", count, new QuestTarget.Creature(creature).describe());
     }
 
     void captured(TeamData data) {

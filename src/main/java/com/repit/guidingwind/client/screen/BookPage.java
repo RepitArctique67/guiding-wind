@@ -2,25 +2,26 @@ package com.repit.guidingwind.client.screen;
 
 import static com.repit.guidingwind.client.screen.Ink.*;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.client.ClientConfig;
 import com.repit.guidingwind.client.screen.CompassScreen.*;
 import com.repit.guidingwind.network.*;
-import com.repit.guidingwind.target.CompassTarget;
 import java.util.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.*;
 import net.minecraft.world.item.*;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 /** One chapter of the book: its place on the paper, its content, what the mouse does there. */
 abstract class BookPage {
     final CompassScreen book;
     final Category chapter;
-    final net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
-    final net.minecraft.client.gui.Font font = minecraft.font;
+    final Minecraft minecraft = Minecraft.getInstance();
+    final Font font = minecraft.font;
     final OpenCompassPayload.Progress progress;
     /** Where the page is written, in screen pixels. */
     int listX, listY, listW, listH;
@@ -83,15 +84,31 @@ abstract class BookPage {
         return false;
     }
 
-    private static final ResourceLocation FIGURES = com.repit.guidingwind.GuidingWind.id("textures/gui/grimoire_figures.png");
-    private static final List<String> DRAWN = List.of("structures", "biomes", "groups", "missions", "bestiary", "atlas", "divination", "cave_map", "astronomy", "aircraft");
+    private static final ResourceLocation FIGURES = GuidingWind.id("textures/gui/grimoire_figures.png");
+    private static final List<String> DRAWN = List.of(
+            "structures",
+            "biomes",
+            "groups",
+            "missions",
+            "bestiary",
+            "atlas",
+            "divination",
+            "cave_map",
+            "astronomy",
+            "aircraft");
     private static final int NETHER = 12; // its own cell, after the frame
     static final int FRAME_W = 128, FRAME_H = 117;
 
     /** The chapter's own drawing (tools/GrimoireArt.java), 128 x 128: pale ink on the paper, behind everything. */
     final void figure(GuiGraphics g, String key, int x, int y, float ink) {
         int i = DRAWN.indexOf(key);
-        picture(g, x, y, key.equals("nether") ? NETHER : i < 0 ? DRAWN.size() : i, 128, ink); // a chapter added by another mod: the wind
+        picture(
+                g,
+                x,
+                y,
+                key.equals("nether") ? NETHER : i < 0 ? DRAWN.size() : i,
+                128,
+                ink); // a chapter added by another mod: the wind
     }
 
     /** The frame around the view, drawn by hand. */
@@ -100,14 +117,14 @@ abstract class BookPage {
     }
 
     private static void picture(GuiGraphics g, int x, int y, int cell, int h, float ink) {
-        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        RenderSystem.enableBlend();
         g.setColor(1, 1, 1, ink);
         g.blit(FIGURES, x, y, cell % 4 * 128, cell / 4 * 128, 128, h, 512, 512);
         g.setColor(1, 1, 1, 1);
     }
 
     static boolean moves() {
-        return com.repit.guidingwind.client.ClientConfig.BOOK_MOTION.get();
+        return ClientConfig.BOOK_MOTION.get();
     }
 
     /** A text too long for its place: cut, or (the line one is on) sliding gently to its end and back. */
@@ -117,7 +134,8 @@ abstract class BookPage {
             g.drawString(font, fit(text, room), x, y, color, false);
             return;
         }
-        double go = over / 22.0, t = System.currentTimeMillis() / 1000.0 % (2 * go + 2.4); // 22 pixels a second, a rest at each end
+        double go = over / 22.0,
+                t = System.currentTimeMillis() / 1000.0 % (2 * go + 2.4); // 22 pixels a second, a rest at each end
         double at = t < 1.2 ? 0 : t < 1.2 + go ? (t - 1.2) / go : t < 2.4 + go ? 1 : 1 - (t - 2.4 - go) / go;
         g.enableScissor(x, y - 1, x + room, y + 10);
         g.pose().pushPose();
@@ -184,8 +202,12 @@ abstract class BookPage {
             button(g, hint == null ? listX + (listW - bw) / 2 : listX + listW - bw, y, l, st, mouseX, mouseY, action);
         }
         if (hint == null) return;
-        if (bw > 0) { g.drawString(font, fit(hint, listW - bw - 2 * GAP), listX, y + 4, INK_SOFT, false); return; }
+        if (bw > 0) {
+            g.drawString(font, fit(hint, listW - bw - 2 * GAP), listX, y + 4, INK_SOFT, false);
+            return;
+        }
         var lines = font.split(Component.literal(hint), listW);
-        for (int i = 0; i < Math.min(2, lines.size()); i++) g.drawString(font, lines.get(i), listX, footerTop() + 2 + i * 10, INK_SOFT, false);
+        for (int i = 0; i < Math.min(2, lines.size()); i++)
+            g.drawString(font, lines.get(i), listX, footerTop() + 2 + i * 10, INK_SOFT, false);
     }
 }

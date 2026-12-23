@@ -14,18 +14,36 @@ public final class LivingWindMixinPlugin implements IMixinConfigPlugin {
     public List<String> getMixins() {
         try {
             var mods = LoadingModList.get();
-            boolean present = mods.getModFileById("livingwind") != null || mods.getModFileById("livingwind_client") != null;
+            boolean present =
+                    mods.getModFileById("livingwind") != null || mods.getModFileById("livingwind_client") != null;
             if (!present || !FMLLoader.getDist().isClient()) return null;
-            return mods.getModFileById("veil") != null ? List.of("ClientWindStateMixin", "VeilShaderMixin") : List.of("ClientWindStateMixin");
+            return mods.getModFileById("veil") != null
+                    ? List.of("ClientWindStateMixin", "VeilShaderMixin")
+                    : List.of("ClientWindStateMixin");
         } catch (RuntimeException | LinkageError e) {
             return null;
         }
     }
 
-    @Override public void onLoad(String mixinPackage) {}
-    @Override public String getRefMapperConfig() { return null; }
-    @Override public boolean shouldApplyMixin(String targetClassName, String mixinClassName) { return true; }
-    @Override public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {}
-    @Override public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}
-    @Override public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}
+    @Override
+    public void onLoad(String mixinPackage) {}
+
+    @Override
+    public String getRefMapperConfig() {
+        return null;
+    }
+
+    @Override
+    public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        return true;
+    }
+
+    @Override
+    public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {}
+
+    @Override
+    public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}
+
+    @Override
+    public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {}
 }

@@ -1,5 +1,8 @@
 package com.repit.guidingwind.value;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.*;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -15,10 +18,6 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.*;
-
 /**
  * Last auto-pricing result, saved with the world ({@code data/guidingwind_prices.dat}) so the next
  * start has its prices at once. Valid only while its fingerprint matches: world seed, every mod and
@@ -28,6 +27,7 @@ import java.util.*;
 public final class PriceCache extends SavedData {
     /** Bump whenever the pricing algorithm changes. */
     static final int FORMAT = 1;
+
     static final String NAME = "guidingwind_prices";
 
     String fingerprint = "";
@@ -44,10 +44,13 @@ public final class PriceCache extends SavedData {
         return server.overworld().getDataStorage().get(factory(), NAME);
     }
 
-    static void write(MinecraftServer server, String fingerprint, String calibration,
-                      Map<ResourceLocation, AutoPricing.StructureInfo> structures,
-                      Map<ResourceKey<Level>, Map<ResourceLocation, Integer>> biomePrices,
-                      Map<ResourceKey<Level>, Set<ResourceLocation>> sampled) {
+    static void write(
+            MinecraftServer server,
+            String fingerprint,
+            String calibration,
+            Map<ResourceLocation, AutoPricing.StructureInfo> structures,
+            Map<ResourceKey<Level>, Map<ResourceLocation, Integer>> biomePrices,
+            Map<ResourceKey<Level>, Set<ResourceLocation>> sampled) {
         PriceCache c = server.overworld().getDataStorage().computeIfAbsent(factory(), NAME);
         c.fingerprint = fingerprint;
         c.calibration = calibration;
@@ -59,11 +62,15 @@ public final class PriceCache extends SavedData {
 
     /** Hash of everything the prices depend on. Server thread. */
     static String fingerprint(MinecraftServer server) {
-        StringBuilder sb = new StringBuilder("format=").append(FORMAT).append("|seed=").append(server.getWorldData().worldGenOptions().seed());
+        StringBuilder sb = new StringBuilder("format=")
+                .append(FORMAT)
+                .append("|seed=")
+                .append(server.getWorldData().worldGenOptions().seed());
         List<String> parts = new ArrayList<>();
         ModList.get().getMods().forEach(m -> parts.add("mod:" + m.getModId() + "@" + m.getVersion()));
         server.getPackRepository().getSelectedIds().forEach(id -> parts.add("pack:" + id));
-        for (ServerLevel level : server.getAllLevels()) parts.add("dim:" + level.dimension().location());
+        for (ServerLevel level : server.getAllLevels())
+            parts.add("dim:" + level.dimension().location());
         Collections.sort(parts);
         parts.forEach(p -> sb.append('|').append(p));
         try {
@@ -84,15 +91,21 @@ public final class PriceCache extends SavedData {
         if (!fingerprint(server).equals(fingerprint(server))) return "unstable fingerprint";
         if (!fingerprint(server).equals(stored.fingerprint)) return "fingerprint mismatch";
         PriceCache back = load(stored.save(new CompoundTag(), server.registryAccess()), server.registryAccess());
-        if (!back.fingerprint.equals(stored.fingerprint) || !back.calibration.equals(AutoPricing.calibration)) return "header differs";
-        if (!back.biomePrices.equals(AutoPricing.biomePricesView()) || !back.sampled.equals(AutoPricing.sampledView())) return "biomes differ";
+        if (!back.fingerprint.equals(stored.fingerprint) || !back.calibration.equals(AutoPricing.calibration))
+            return "header differs";
+        if (!back.biomePrices.equals(AutoPricing.biomePricesView()) || !back.sampled.equals(AutoPricing.sampledView()))
+            return "biomes differ";
         var live = AutoPricing.structures();
         if (live.size() != back.structures.size()) return "structure count differs";
         for (var e : live.entrySet()) {
             var a = e.getValue();
             var b = back.structures.get(e.getKey());
-            if (b == null || a.price() != b.price() || a.lootValue() != b.lootValue() || a.meanDistance() != b.meanDistance()
-                    || !a.tables().equals(b.tables()) || !Objects.toString(a.source(), "").equals(b.source())) return "structure differs: " + e.getKey();
+            if (b == null
+                    || a.price() != b.price()
+                    || a.lootValue() != b.lootValue()
+                    || a.meanDistance() != b.meanDistance()
+                    || !a.tables().equals(b.tables())
+                    || !Objects.toString(a.source(), "").equals(b.source())) return "structure differs: " + e.getKey();
         }
         return null;
     }
@@ -142,8 +155,14 @@ public final class PriceCache extends SavedData {
                 CompoundTag t = (CompoundTag) e;
                 List<ResourceLocation> tables = new ArrayList<>();
                 for (Tag s : t.getList("tables", Tag.TAG_STRING)) tables.add(ResourceLocation.parse(s.getAsString()));
-                st.put(ResourceLocation.parse(t.getString("id")), new AutoPricing.StructureInfo(
-                        t.getDouble("loot"), t.getDouble("distance"), tables, t.getString("source"), t.getInt("price")));
+                st.put(
+                        ResourceLocation.parse(t.getString("id")),
+                        new AutoPricing.StructureInfo(
+                                t.getDouble("loot"),
+                                t.getDouble("distance"),
+                                tables,
+                                t.getString("source"),
+                                t.getInt("price")));
             }
             Map<ResourceKey<Level>, Map<ResourceLocation, Integer>> bp = new HashMap<>();
             CompoundTag biomes = tag.getCompound("biomes");

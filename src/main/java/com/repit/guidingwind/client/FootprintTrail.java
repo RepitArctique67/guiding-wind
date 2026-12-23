@@ -38,10 +38,14 @@ final class FootprintTrail {
     }
 
     static void tick(ClientLevel level, LocalPlayer player, BlockPos aim, double dx, double dz) {
-        if (timer > 0) { timer--; return; }
+        if (timer > 0) {
+            timer--;
+            return;
+        }
         if (step >= 0) gone = progress(player);
         if (step < 0 || strayed(player, dx, dz)) start(player, aim, dx, dz);
-        if (FIRST + step * STRIDE < gone + FIRST - STRIDE) step = (int) Math.ceil(gone / STRIDE); // a fast hunter: still in front
+        if (FIRST + step * STRIDE < gone + FIRST - STRIDE)
+            step = (int) Math.ceil(gone / STRIDE); // a fast hunter: still in front
         double dist = FIRST + step * STRIDE;
         if (dist > gone + AHEAD) { // far enough: it waits for the hunter
             if (++waiting > AGAIN) reset();
@@ -53,8 +57,17 @@ final class FootprintTrail {
         }
         waiting = 0;
         double cx, cz, hx, hz;
-        if (path != null) { cx = AT[0]; cz = AT[1]; hx = AT[2]; hz = AT[3]; }
-        else { cx = ox + dirX * dist; cz = oz + dirZ * dist; hx = dirX; hz = dirZ; }
+        if (path != null) {
+            cx = AT[0];
+            cz = AT[1];
+            hx = AT[2];
+            hz = AT[3];
+        } else {
+            cx = ox + dirX * dist;
+            cz = oz + dirZ * dist;
+            hx = dirX;
+            hz = dirZ;
+        }
         double side = (step & 1) == 0 ? 1 : -1; // right, left, right...
         double x = cx - hz * SIDE * side, z = cz + hx * SIDE * side;
         double y = floor(level, x, path != null ? AT_Y : floorY, z, grounded ? 2 : 5);
@@ -88,8 +101,12 @@ final class FootprintTrail {
         if (path == null) return (player.getX() - ox) * dirX + (player.getZ() - oz) * dirZ;
         double best = gone, near = Double.MAX_VALUE;
         for (double s = gone; s < gone + 4 && along(path, s); s += 0.4) {
-            double d = (AT[0] - player.getX()) * (AT[0] - player.getX()) + (AT[1] - player.getZ()) * (AT[1] - player.getZ());
-            if (d < near) { near = d; best = s; }
+            double d = (AT[0] - player.getX()) * (AT[0] - player.getX())
+                    + (AT[1] - player.getZ()) * (AT[1] - player.getZ());
+            if (d < near) {
+                near = d;
+                best = s;
+            }
         }
         return best;
     }

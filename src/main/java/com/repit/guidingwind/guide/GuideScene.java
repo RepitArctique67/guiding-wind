@@ -1,6 +1,7 @@
 package com.repit.guidingwind.guide;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
@@ -19,7 +20,7 @@ public final class GuideScene implements BlockGetter {
     public final BlockPos start = new BlockPos(1, 7, 4), goal = new BlockPos(X - 2, 2, 4);
 
     private GuideScene() {
-        java.util.Arrays.fill(blocks, Blocks.AIR.defaultBlockState());
+        Arrays.fill(blocks, Blocks.AIR.defaultBlockState());
         fill(0, 0, 0, X - 1, 0, Z - 1, Blocks.DIRT);
         fill(0, 1, 0, X - 1, 1, Z - 1, Blocks.GRASS_BLOCK);
     }
@@ -63,33 +64,55 @@ public final class GuideScene implements BlockGetter {
     }
 
     private void fill(int x0, int y0, int z0, int x1, int y1, int z1, Block b) {
-        for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) blocks[x + X * (y + Y * z)] = b.defaultBlockState();
+        for (int x = x0; x <= x1; x++)
+            for (int y = y0; y <= y1; y++)
+                for (int z = z0; z <= z1; z++) blocks[x + X * (y + Y * z)] = b.defaultBlockState();
     }
 
     public GuidePath path(GuidePath.Can can) {
         var p = new GuidePath(this, (x, z) -> x >= 0 && x < X && z >= 0 && z < Z, start, goal, true, 3000, can);
-        for (int i = 0; i < 60 && !p.work(100, Long.MAX_VALUE); i++) ;
+        for (int i = 0; i < 60 && !p.work(100, Long.MAX_VALUE); i++)
+            ;
         return p;
     }
 
     /** Each block as the previews pack them: x, y, z, then the state. */
     public List<Long> voxels() {
         List<Long> out = new ArrayList<>();
-        for (int x = 0; x < X; x++) for (int y = 0; y < Y; y++) for (int z = 0; z < Z; z++) {
-            BlockState s = blocks[x + X * (y + Y * z)];
-            if (!s.isAir()) out.add(x | (long) y << 8 | (long) z << 16 | (long) Block.getId(s) << 24);
-        }
+        for (int x = 0; x < X; x++)
+            for (int y = 0; y < Y; y++)
+                for (int z = 0; z < Z; z++) {
+                    BlockState s = blocks[x + X * (y + Y * z)];
+                    if (!s.isAir()) out.add(x | (long) y << 8 | (long) z << 16 | (long) Block.getId(s) << 24);
+                }
         return out;
     }
 
     @Override
     public BlockState getBlockState(BlockPos p) {
         int x = p.getX(), y = p.getY(), z = p.getZ();
-        return x < 0 || y < 0 || z < 0 || x >= X || y >= Y || z >= Z ? Blocks.AIR.defaultBlockState() : blocks[x + X * (y + Y * z)];
+        return x < 0 || y < 0 || z < 0 || x >= X || y >= Y || z >= Z
+                ? Blocks.AIR.defaultBlockState()
+                : blocks[x + X * (y + Y * z)];
     }
 
-    @Override public BlockEntity getBlockEntity(BlockPos p) { return null; }
-    @Override public FluidState getFluidState(BlockPos p) { return getBlockState(p).getFluidState(); }
-    @Override public int getHeight() { return 32; }
-    @Override public int getMinBuildHeight() { return -8; }
+    @Override
+    public BlockEntity getBlockEntity(BlockPos p) {
+        return null;
+    }
+
+    @Override
+    public FluidState getFluidState(BlockPos p) {
+        return getBlockState(p).getFluidState();
+    }
+
+    @Override
+    public int getHeight() {
+        return 32;
+    }
+
+    @Override
+    public int getMinBuildHeight() {
+        return -8;
+    }
 }

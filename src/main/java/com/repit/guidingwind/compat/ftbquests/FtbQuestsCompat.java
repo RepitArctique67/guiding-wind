@@ -3,6 +3,7 @@ package com.repit.guidingwind.compat.ftbquests;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.guide.Tiers;
 import com.repit.guidingwind.quest.Journey;
 import com.repit.guidingwind.quest.JourneyEvent;
 import com.repit.guidingwind.quest.QuestSource;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -35,15 +37,26 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class FtbQuestsCompat implements QuestSource {
     /** What each task says, read again now and then: tasks are edited in the middle of a game. */
-    private static final Map<Task, JsonObject> READ = new java.util.WeakHashMap<>();
+    private static final Map<Task, JsonObject> READ = new WeakHashMap<>();
+
     private static long readAt;
 
     public static void init() {
-        JourneyTask.type = TaskTypes.register(GuidingWind.id("journey"), JourneyTask::new, () -> Icon.getIcon("minecraft:item/feather"));
-        CaptureTask.type = TaskTypes.register(GuidingWind.id("capture"), CaptureTask::new, () -> Icon.getIcon("minecraft:item/lead"));
-        WindRewards.journeyType = RewardTypes.register(GuidingWind.id("guide"), WindRewards.JourneyReward::new, () -> Icon.getIcon("minecraft:item/feather"));
-        WindRewards.guideType = RewardTypes.register(GuidingWind.id("give_guide"), WindRewards.GiveGuideReward::new, () -> Icon.getIcon("minecraft:item/lead"));
-        if (com.repit.guidingwind.guide.Tiers.enabled()) WindRewards.unlockType = RewardTypes.register(GuidingWind.id("unlock_tier"), WindRewards.UnlockReward::new, () -> Icon.getIcon("minecraft:item/writable_book"));
+        JourneyTask.type = TaskTypes.register(
+                GuidingWind.id("journey"), JourneyTask::new, () -> Icon.getIcon("minecraft:item/feather"));
+        CaptureTask.type = TaskTypes.register(
+                GuidingWind.id("capture"), CaptureTask::new, () -> Icon.getIcon("minecraft:item/lead"));
+        WindRewards.journeyType = RewardTypes.register(
+                GuidingWind.id("guide"), WindRewards.JourneyReward::new, () -> Icon.getIcon("minecraft:item/feather"));
+        WindRewards.guideType = RewardTypes.register(
+                GuidingWind.id("give_guide"),
+                WindRewards.GiveGuideReward::new,
+                () -> Icon.getIcon("minecraft:item/lead"));
+        if (Tiers.enabled())
+            WindRewards.unlockType = RewardTypes.register(
+                    GuidingWind.id("unlock_tier"),
+                    WindRewards.UnlockReward::new,
+                    () -> Icon.getIcon("minecraft:item/writable_book"));
         Quests.add("ftbquests", new FtbQuestsCompat());
         GuidingWind.LOGGER.info("FTB Quests integration enabled");
     }
@@ -70,8 +83,12 @@ public final class FtbQuestsCompat implements QuestSource {
                 steps.add(new Step(code(t), READ.computeIfAbsent(t, k -> json(k, player)), own));
                 if (quest.getRequireSequentialTasks()) break; // the next ones wait for this one
             }
-            out.add(new Active(ResourceLocation.fromNamespaceAndPath("ftbquests", code(quest)), quest.getTitle(), data.isQuestPinned(player, quest.getId()),
-                    Journey.merge(tags(quest.getChapter()), tags(quest)), steps));
+            out.add(new Active(
+                    ResourceLocation.fromNamespaceAndPath("ftbquests", code(quest)),
+                    quest.getTitle(),
+                    data.isQuestPinned(player, quest.getId()),
+                    Journey.merge(tags(quest.getChapter()), tags(quest)),
+                    steps));
         });
         return out;
     }
@@ -117,7 +134,12 @@ public final class FtbQuestsCompat implements QuestSource {
         List<Runnable> done = new ArrayList<>(); // completing one opens others: they are for the next journey
         open(player, (data, quest) -> {
             for (Task t : quest.getTasks())
-                if (t instanceof JourneyTask j && !data.isCompleted(t) && journey.fulfils(ResourceLocation.fromNamespaceAndPath("ftbquests", code(quest)), code(t), QuestTarget.written(j.journey.json(), player.registryAccess())))
+                if (t instanceof JourneyTask j
+                        && !data.isCompleted(t)
+                        && journey.fulfils(
+                                ResourceLocation.fromNamespaceAndPath("ftbquests", code(quest)),
+                                code(t),
+                                QuestTarget.written(j.journey.json(), player.registryAccess())))
                     done.add(() -> j.arrived(data, player));
         });
         if (!done.isEmpty()) ServerQuestFile.INSTANCE.withPlayerContext(player, () -> done.forEach(Runnable::run));
@@ -128,7 +150,8 @@ public final class FtbQuestsCompat implements QuestSource {
         List<Runnable> done = new ArrayList<>();
         open(player, (data, quest) -> {
             for (Task t : quest.getTasks())
-                if (t instanceof CaptureTask c && !data.isCompleted(t) && Quests.creature(c.creature, creature)) done.add(() -> c.captured(data));
+                if (t instanceof CaptureTask c && !data.isCompleted(t) && Quests.creature(c.creature, creature))
+                    done.add(() -> c.captured(data));
         });
         if (!done.isEmpty()) ServerQuestFile.INSTANCE.withPlayerContext(player, () -> done.forEach(Runnable::run));
     }

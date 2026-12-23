@@ -1,18 +1,27 @@
 package com.repit.guidingwind.client.wind;
 
+import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.client.MobGuide;
+import com.repit.guidingwind.client.WindGuide;
+import com.repit.guidingwind.network.WindSharePayload;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * The server's wind rules on this client (shared winds, banned winds, density cap), and the other players' shared winds
  * drawn here: each blows from that player toward their target for a moment after each message (one a second). A wind
  * this client does not have, or one that is banned, is drawn as the plain wind (the fallback).
  */
-@net.neoforged.fml.common.EventBusSubscriber(modid = com.repit.guidingwind.GuidingWind.MODID, value = net.neoforged.api.distmarker.Dist.CLIENT)
+@EventBusSubscriber(modid = GuidingWind.MODID, value = Dist.CLIENT)
 public final class WindRules {
     public static volatile boolean shared;
     public static volatile List<String> blacklist = List.of();
@@ -29,34 +38,48 @@ public final class WindRules {
     /** A wind the server bans (by style or id). */
     public static boolean banned(String style) {
         WindDef d = WindPacks.of(style);
-        return blacklist.contains(style) || WindPacks.custom(style) && blacklist.contains("custom") || blacklist.contains("guidingwind:" + style) || blacklist.contains(d.id().toString());
+        return blacklist.contains(style)
+                || WindPacks.custom(style) && blacklist.contains("custom")
+                || blacklist.contains("guidingwind:" + style)
+                || blacklist.contains(d.id().toString());
     }
 
     public static void remote(UUID player, String style, Vec3 target) {
-        REMOTE.put(player, new Object[]{style, target, 30});
+        REMOTE.put(player, new Object[] {style, target, 30});
     }
 
-    @net.neoforged.bus.api.SubscribeEvent
-    public static void onTick(net.neoforged.neoforge.client.event.ClientTickEvent.Post e) {
+    @SubscribeEvent
+    public static void onTick(ClientTickEvent.Post e) {
         var mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null) { REMOTE.clear(); return; }
+        if (mc.level == null || mc.player == null) {
+            REMOTE.clear();
+            return;
+        }
         // Share my own wind, once a second, while guided (the server relays it only if its option is on).
-        if (shared && com.repit.guidingwind.client.WindGuide.active() && !com.repit.guidingwind.client.MobGuide.leads() && ++shareTicks % 20 == 0) {
-            var t = com.repit.guidingwind.client.WindGuide.target();
+        if (shared && WindGuide.active() && !MobGuide.leads() && ++shareTicks % 20 == 0) {
+            var t = WindGuide.target();
             if (t != null && t.dimension() == mc.level.dimension())
-                net.neoforged.neoforge.network.PacketDistributor.sendToServer(new com.repit.guidingwind.network.WindSharePayload(mc.player.getUUID(),
-                        com.repit.guidingwind.client.WindGuide.styleNow(mc.level), t.pos().getX() + 0.5, t.pos().getY() + 0.5, t.pos().getZ() + 0.5));
+                PacketDistributor.sendToServer(new WindSharePayload(
+                        mc.player.getUUID(),
+                        WindGuide.styleNow(mc.level),
+                        t.pos().getX() + 0.5,
+                        t.pos().getY() + 0.5,
+                        t.pos().getZ() + 0.5));
         }
         for (var it = REMOTE.entrySet().iterator(); it.hasNext(); ) {
             var en = it.next();
             Object[] r = en.getValue();
             int left = (int) r[2] - 1;
             var other = mc.level.getPlayerByUUID(en.getKey());
-            if (left <= 0 || other == null) { it.remove(); continue; }
+            if (left <= 0 || other == null) {
+                it.remove();
+                continue;
+            }
             r[2] = left;
             final String sent = (String) r[0];
             String style = sent;
-            boolean known = WindPacks.all().values().stream().anyMatch(d -> d.style().equals(sent));
+            boolean known =
+                    WindPacks.all().values().stream().anyMatch(d -> d.style().equals(sent));
             if (!known || banned(style) || style.equals("footprint")) style = "own"; // the fallback wind
             Vec3 from = other.getEyePosition(), dir = ((Vec3) r[1]).subtract(from);
             double len = dir.length();

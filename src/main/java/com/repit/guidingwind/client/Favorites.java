@@ -4,12 +4,11 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import com.repit.guidingwind.target.CompassTarget;
-import net.neoforged.fml.loading.FMLPaths;
-
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import net.neoforged.fml.loading.FMLPaths;
 
 /**
  * Favourite targets of the grimoire (biomes, structures, groups), kept on this computer in
@@ -40,7 +39,8 @@ public final class Favorites {
         try {
             if (Files.isRegularFile(FILE)) {
                 JsonElement json = JsonParser.parseString(Files.readString(FILE));
-                if (json.isJsonArray()) for (JsonElement e : json.getAsJsonArray()) if (e.isJsonPrimitive()) set.add(e.getAsString());
+                if (json.isJsonArray())
+                    for (JsonElement e : json.getAsJsonArray()) if (e.isJsonPrimitive()) set.add(e.getAsString());
             }
         } catch (Exception e) {
             SafeFile.keep(FILE, e);

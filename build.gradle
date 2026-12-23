@@ -3,6 +3,7 @@ plugins {
     id 'java-library'
     id 'maven-publish'
     id 'net.neoforged.moddev' version '2.0.91'
+    id 'com.diffplug.spotless' version '7.0.2'
 }
 
 tasks.named('wrapper', Wrapper).configure {
@@ -281,3 +282,14 @@ tasks.register('deployModrinth') {
 tasks.named('jar', Jar) { from('LICENSE') }
 
 apply from: 'gradle/client-tests.gradle'
+
+// One code style for everyone. ./gradlew spotlessApply rewrites the files; ./gradlew build refuses a file that is not formatted.
+spotless {
+    java {
+        target 'src/*/java/**/*.java'
+        palantirJavaFormat('2.50.0')
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}

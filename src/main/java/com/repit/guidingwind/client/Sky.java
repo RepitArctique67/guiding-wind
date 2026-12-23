@@ -2,7 +2,9 @@ package com.repit.guidingwind.client;
 
 import com.repit.guidingwind.GuidingWind;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.util.RandomSource;
 
 /**
@@ -17,8 +19,11 @@ public final class Sky {
     public record Figure(String name, List<float[]> lines, Object own) {
         /** How many stars it joins. */
         public int stars() {
-            java.util.Set<String> s = new java.util.HashSet<>();
-            for (float[] l : lines) { s.add(l[0] + " " + l[1]); s.add(l[3] + " " + l[4]); }
+            Set<String> s = new HashSet<>();
+            for (float[] l : lines) {
+                s.add(l[0] + " " + l[1]);
+                s.add(l[3] + " " + l[4]);
+            }
             return s.size();
         }
     }
@@ -27,22 +32,25 @@ public final class Sky {
 
     /** Read when the page opens. */
     public static List<Star> stars() {
-        if (!broken && SpyglassBridge.available()) try {
-            List<Star> l = SpyglassBridge.stars();
-            if (!l.isEmpty()) return l;
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            broken = true;
-            GuidingWind.LOGGER.warn("Spyglass Astronomy's stars cannot be read: the book shows the game's own ({})", e.toString());
-        }
+        if (!broken && SpyglassBridge.available())
+            try {
+                List<Star> l = SpyglassBridge.stars();
+                if (!l.isEmpty()) return l;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                broken = true;
+                GuidingWind.LOGGER.warn(
+                        "Spyglass Astronomy's stars cannot be read: the book shows the game's own ({})", e.toString());
+            }
         return vanilla();
     }
 
     public static List<Figure> figures() {
-        if (!broken && SpyglassBridge.available()) try {
-            return SpyglassBridge.figures();
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            broken = true;
-        }
+        if (!broken && SpyglassBridge.available())
+            try {
+                return SpyglassBridge.figures();
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                broken = true;
+            }
         return List.of();
     }
 
@@ -60,7 +68,11 @@ public final class Sky {
         RandomSource r = RandomSource.create(10842L);
         List<Star> out = new ArrayList<>();
         for (int i = 0; i < 1500; i++) {
-            float x = r.nextFloat() * 2 - 1, y = r.nextFloat() * 2 - 1, z = r.nextFloat() * 2 - 1, size = 0.15f + r.nextFloat() * 0.1f, d = x * x + y * y + z * z;
+            float x = r.nextFloat() * 2 - 1,
+                    y = r.nextFloat() * 2 - 1,
+                    z = r.nextFloat() * 2 - 1,
+                    size = 0.15f + r.nextFloat() * 0.1f,
+                    d = x * x + y * y + z * z;
             if (d <= 0.010000001f || d >= 1) continue;
             float k = (float) (1 / Math.sqrt(d));
             out.add(new Star(x * k, y * k, z * k, (size - 0.1f) * 6, 0xFFFFFF));

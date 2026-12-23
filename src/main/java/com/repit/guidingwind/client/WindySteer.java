@@ -13,7 +13,11 @@ import net.minecraft.core.registries.BuiltInRegistries;
  * it, if the option allows, each one is born heading for the target. Pace and rise are kept.
  */
 public final class WindySteer {
-    public enum Pilot { LIVING_WIND, GUIDING_WIND, NONE }
+    public enum Pilot {
+        LIVING_WIND,
+        GUIDING_WIND,
+        NONE
+    }
 
     /** Who turns Windy's wind now. */
     public static Pilot pilot() {
@@ -34,16 +38,18 @@ public final class WindySteer {
             case LIVING_WIND -> { // Living Wind's own wind, as it blows now
                 float deg = LivingWindLink.steering() ? LivingWindLink.windHeading() : Float.NaN;
                 if (Float.isNaN(deg)) return null;
-                return new double[]{-Math.sin(Math.toRadians(deg)), Math.cos(Math.toRadians(deg))};
+                return new double[] {-Math.sin(Math.toRadians(deg)), Math.cos(Math.toRadians(deg))};
             }
             case GUIDING_WIND -> {
-                if (MobGuide.leads() && !JourneyStyle.windToo()) return null; // a creature guides alone, as for Living Wind
+                if (MobGuide.leads() && !JourneyStyle.windToo())
+                    return null; // a creature guides alone, as for Living Wind
                 var level = Minecraft.getInstance().level;
                 var target = WindGuide.target();
                 BlockPos aim = WindGuide.aim();
-                if (level == null || target == null || aim == null || target.dimension() != level.dimension()) return null;
+                if (level == null || target == null || aim == null || target.dimension() != level.dimension())
+                    return null;
                 double dx = aim.getX() + 0.5 - x, dz = aim.getZ() + 0.5 - z, len = Math.sqrt(dx * dx + dz * dz);
-                return len < 1 ? null : new double[]{dx / len, dz / len};
+                return len < 1 ? null : new double[] {dx / len, dz / len};
             }
             default -> {
                 return null;

@@ -15,9 +15,12 @@ public final class LivingWindFoliage {
 
     private static Method find() {
         try {
-            return Class.forName("com.macatmovie.livingwind.client.compat.InteractiveFoliageWindCompat").getMethod("wrapLegacyProvider", ResourceProvider.class);
+            return Class.forName("com.macatmovie.livingwind.client.compat.InteractiveFoliageWindCompat")
+                    .getMethod("wrapLegacyProvider", ResourceProvider.class);
         } catch (ReflectiveOperationException | LinkageError e) {
-            GuidingWind.LOGGER.warn("Living Wind reads the foliage shader differently: plants may not bend when Veil is installed ({})", e.toString());
+            GuidingWind.LOGGER.warn(
+                    "Living Wind reads the foliage shader differently: plants may not bend when Veil is installed ({})",
+                    e.toString());
             return null;
         }
     }

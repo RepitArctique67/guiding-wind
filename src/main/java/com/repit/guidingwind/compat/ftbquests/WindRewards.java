@@ -11,6 +11,7 @@ import dev.ftb.mods.ftbquests.quest.reward.Reward;
 import dev.ftb.mods.ftbquests.quest.reward.RewardType;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -66,12 +67,14 @@ final class WindRewards {
         @Override
         public Component getAltTitle() {
             QuestTarget t = QuestTarget.written(journey.json(), null);
-            return t == null ? Component.translatable("guidingwind.ftb.title.journey") : Component.translatable("guidingwind.ftb.title.journey_to", t.describe());
+            return t == null
+                    ? Component.translatable("guidingwind.ftb.title.journey")
+                    : Component.translatable("guidingwind.ftb.title.journey_to", t.describe());
         }
 
         @Override
         public boolean claim(ServerPlayer player, boolean notify) {
-            Quests.reward(player, journey.json(), "ftbquests:" + getCodeString().toLowerCase(java.util.Locale.ROOT));
+            Quests.reward(player, journey.json(), "ftbquests:" + getCodeString().toLowerCase(Locale.ROOT));
             return true;
         }
     }
@@ -115,7 +118,8 @@ final class WindRewards {
         @Override
         public void fillConfigGroup(ConfigGroup config) {
             super.fillConfigGroup(config);
-            config.addString("guide", guide, v -> guide = v.trim(), "minecraft:fox").setNameKey("guidingwind.ftb.guide_given");
+            config.addString("guide", guide, v -> guide = v.trim(), "minecraft:fox")
+                    .setNameKey("guidingwind.ftb.guide_given");
         }
 
         @Override
@@ -179,14 +183,26 @@ final class WindRewards {
         @Override
         public void fillConfigGroup(ConfigGroup config) {
             super.fillConfigGroup(config);
-            List<String> keys = Arrays.stream(Tiers.Chapter.values()).map(Tiers.Chapter::key).toList();
-            config.addEnum("chapter", chapter.key(), this::chapter, NameMap.of(keys.get(0), keys).name(k -> Component.translatable("screen.guidingwind.tab." + k)).create()).setNameKey("guidingwind.ftb.chapter");
+            List<String> keys = Arrays.stream(Tiers.Chapter.values())
+                    .map(Tiers.Chapter::key)
+                    .toList();
+            config.addEnum(
+                            "chapter",
+                            chapter.key(),
+                            this::chapter,
+                            NameMap.of(keys.get(0), keys)
+                                    .name(k -> Component.translatable("screen.guidingwind.tab." + k))
+                                    .create())
+                    .setNameKey("guidingwind.ftb.chapter");
             config.addInt("tier", tier, v -> tier = v, 2, 1, Tiers.MAX).setNameKey("guidingwind.ftb.tier");
         }
 
         @Override
         public Component getAltTitle() {
-            return Component.translatable("guidingwind.ftb.title.unlock", Component.translatable("screen.guidingwind.tab." + chapter.key()), tier);
+            return Component.translatable(
+                    "guidingwind.ftb.title.unlock",
+                    Component.translatable("screen.guidingwind.tab." + chapter.key()),
+                    tier);
         }
 
         @Override

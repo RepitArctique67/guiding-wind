@@ -5,6 +5,7 @@ import com.repit.guidingwind.config.ServerConfig;
 import com.repit.guidingwind.guide.PresenceHistory;
 import com.repit.guidingwind.network.SoulTrailsPayload;
 import com.repit.guidingwind.registry.ModRegistry;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -43,7 +44,7 @@ public class SoulLanternBlockEntity extends BlockEntity {
         // Every 2 s: the latest passage through the zone (entry to exit), to the players near it.
         if (be.age % 40 == 1) {
             var passage = PresenceHistory.latestPassage(sl, pos, r);
-            var payload = new SoulTrailsPayload(pos, passage == null ? java.util.List.of() : java.util.List.of(passage));
+            var payload = new SoulTrailsPayload(pos, passage == null ? List.of() : List.of(passage));
             for (ServerPlayer p : players) PacketDistributor.sendToPlayer(p, payload);
         }
     }
@@ -64,7 +65,14 @@ public class SoulLanternBlockEntity extends BlockEntity {
         }
         if (be.age % 3 == 0) { // a soul leaves the line and rises, turning along it
             double a = rnd.nextDouble() * Math.PI * 2;
-            level.addParticle(ParticleTypes.SOUL, cx + Math.cos(a) * r, y + 0.2, cz + Math.sin(a) * r, -Math.sin(a) * 0.03, 0.05, Math.cos(a) * 0.03);
+            level.addParticle(
+                    ParticleTypes.SOUL,
+                    cx + Math.cos(a) * r,
+                    y + 0.2,
+                    cz + Math.sin(a) * r,
+                    -Math.sin(a) * 0.03,
+                    0.05,
+                    Math.cos(a) * 0.03);
         }
     }
 

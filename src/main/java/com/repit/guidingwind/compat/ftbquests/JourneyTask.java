@@ -62,7 +62,9 @@ public final class JourneyTask extends AbstractBooleanTask {
     @Override
     public MutableComponent getAltTitle() {
         QuestTarget t = QuestTarget.written(journey.json(), null);
-        return t == null ? Component.translatable("guidingwind.ftb.title.journey") : Component.translatable("guidingwind.ftb.title.journey_to", t.describe());
+        return t == null
+                ? Component.translatable("guidingwind.ftb.title.journey")
+                : Component.translatable("guidingwind.ftb.title.journey_to", t.describe());
     }
 
     /** Only the end of the journey completes it, never a click. */

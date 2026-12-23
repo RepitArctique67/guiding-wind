@@ -2,10 +2,6 @@ package com.repit.guidingwind.search;
 
 import com.repit.guidingwind.GuidingWind;
 import com.repit.guidingwind.config.ServerConfig;
-import net.minecraft.core.BlockPos;
-import net.minecraft.server.MinecraftServer;
-import org.jetbrains.annotations.Nullable;
-
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +9,9 @@ import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Runs at most one search per player, without ever stalling the server thread:
@@ -36,7 +35,11 @@ public final class SearchScheduler {
         volatile boolean cancelled, finished, tickMode;
         int ticks;
 
-        Running(SearchJob job, Consumer<@Nullable BlockPos> onDone, IntConsumer onProgress, @Nullable Runnable onCancel) {
+        Running(
+                SearchJob job,
+                Consumer<@Nullable BlockPos> onDone,
+                IntConsumer onProgress,
+                @Nullable Runnable onCancel) {
             this.job = job;
             this.onDone = onDone;
             this.onProgress = onProgress;
@@ -50,14 +53,21 @@ public final class SearchScheduler {
     }
 
     /** Same, with what to do if it is interrupted before its end (another search, dimension left, game left): give the price back. */
-    public static void submit(UUID player, SearchJob job, Consumer<@Nullable BlockPos> onDone, IntConsumer onProgress, @Nullable Runnable onCancel) {
+    public static void submit(
+            UUID player,
+            SearchJob job,
+            Consumer<@Nullable BlockPos> onDone,
+            IntConsumer onProgress,
+            @Nullable Runnable onCancel) {
         cancel(player);
         Running run = new Running(job, onDone, onProgress, onCancel);
         RUNNING.put(player, run);
         if (ServerConfig.ASYNC_SEARCH.get()) {
             executor().execute(() -> {
                 try {
-                    while (!run.cancelled && !job.step()) { /* one candidate per step */ }
+                    while (!run.cancelled && !job.step()) {
+                        /* one candidate per step */
+                    }
                     run.finished = true;
                 } catch (Throwable t) {
                     GuidingWind.LOGGER.warn("Background search failed, continuing on the server thread", t);
@@ -109,7 +119,8 @@ public final class SearchScheduler {
     }
 
     public static void shutdown() {
-        List.copyOf(RUNNING.keySet()).forEach(SearchScheduler::cancel); // the players are saved after this: their price is given back
+        List.copyOf(RUNNING.keySet())
+                .forEach(SearchScheduler::cancel); // the players are saved after this: their price is given back
         if (executor != null) {
             executor.shutdownNow();
             executor = null;

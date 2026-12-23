@@ -9,7 +9,15 @@ import org.jetbrains.annotations.Nullable;
  * @param quest the quest it belongs to, or null; {@code step}: which of its objectives
  * @param aside the journey going on is kept, and comes back when this one ends
  */
-public record JourneyRequest(JourneyLook look, String trail, int arrival, String message, String arrived, @Nullable ResourceLocation quest, String step, boolean aside) {
+public record JourneyRequest(
+        JourneyLook look,
+        String trail,
+        int arrival,
+        String message,
+        String arrived,
+        @Nullable ResourceLocation quest,
+        String step,
+        boolean aside) {
     public static final JourneyRequest PLAIN = new JourneyRequest(JourneyLook.NONE, "", 0, "", "", null, "", false);
 
     public static JourneyRequest who(String who) {

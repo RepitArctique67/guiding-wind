@@ -4,6 +4,11 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.repit.guidingwind.GuidingWind;
+import java.io.Reader;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.*;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -11,12 +16,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.fml.ModList;
-
-import java.io.Reader;
-import java.lang.reflect.Method;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.*;
 
 /**
  * Field Guide (modid {@code fieldguide}): the mobs a player has scanned with the spyglass.
@@ -60,12 +59,14 @@ public final class FieldGuideCompat {
                 int slash = rest.indexOf('/');
                 if (slash <= 0) continue;
                 s = rest.substring(0, slash) + ":" + rest.substring(slash + 1);
-            } else if (s.indexOf(':') > 0 && s.substring(0, s.indexOf(':')).matches("block|item|plant|structure|biome")) {
+            } else if (s.indexOf(':') > 0
+                    && s.substring(0, s.indexOf(':')).matches("block|item|plant|structure|biome")) {
                 continue;
             }
             ResourceLocation id = ResourceLocation.tryParse(s);
             if (id == null) continue;
-            BuiltInRegistries.ENTITY_TYPE.getOptional(id)
+            BuiltInRegistries.ENTITY_TYPE
+                    .getOptional(id)
                     .filter(t -> t.getCategory() != MobCategory.MISC)
                     .ifPresent(t -> out.put(id.toString(), t));
         }
@@ -94,12 +95,17 @@ public final class FieldGuideCompat {
     }
 
     private static Collection<String> saved(ServerPlayer player) {
-        Path file = player.server.getWorldPath(LevelResource.ROOT).resolve("fieldguide_progress").resolve(player.getUUID() + ".json");
+        Path file = player.server
+                .getWorldPath(LevelResource.ROOT)
+                .resolve("fieldguide_progress")
+                .resolve(player.getUUID() + ".json");
         if (!Files.isRegularFile(file)) return List.of();
         try (Reader r = Files.newBufferedReader(file)) {
             JsonElement json = JsonParser.parseReader(r);
             List<String> out = new ArrayList<>();
-            if (json instanceof JsonObject o && o.has("unlocked") && o.get("unlocked").isJsonArray()) {
+            if (json instanceof JsonObject o
+                    && o.has("unlocked")
+                    && o.get("unlocked").isJsonArray()) {
                 for (JsonElement el : o.getAsJsonArray("unlocked")) if (el.isJsonPrimitive()) out.add(el.getAsString());
             }
             return out;

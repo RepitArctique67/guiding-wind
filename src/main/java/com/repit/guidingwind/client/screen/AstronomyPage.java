@@ -2,37 +2,43 @@ package com.repit.guidingwind.client.screen;
 
 import static com.repit.guidingwind.client.screen.Ink.*;
 
+import com.repit.guidingwind.client.Sky;
 import com.repit.guidingwind.client.screen.CompassScreen.*;
+import com.repit.guidingwind.guide.Astronomy;
 import com.repit.guidingwind.network.*;
-import com.repit.guidingwind.target.CompassTarget;
 import java.util.*;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.*;
 import net.minecraft.world.item.*;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.lwjgl.glfw.GLFW;
 
 /** Astronomy: the echo fragments, each with the constellation that gave it; on the right the night sky, flat, to be explored. */
 final class AstronomyPage extends SplitPage {
-    private static final String RUNE = com.repit.guidingwind.guide.Astronomy.RUNE;
+    private static final String RUNE = Astronomy.RUNE;
     /** The middle of the view on the map of the sky (turns around the axis, then along it), and pixels per radian. */
     private static double skyX = 0.6, skyY, skyZoom = 80;
-    private List<com.repit.guidingwind.client.Sky.Star> stars;
-    private List<com.repit.guidingwind.client.Sky.Figure> figures = List.of();
+
+    private List<Sky.Star> stars;
+    private List<Sky.Figure> figures = List.of();
     /** The constellation clicked in the sky, and the name being written for it (null: none). */
-    private com.repit.guidingwind.client.Sky.Figure picked, near;
+    private Sky.Figure picked, near;
+
     private String draft;
-    private static final String[] PEN = {".....##", "....###", "...###.", "..###..", ".###...", "##.....", "#......"}, SHARE = {"...#...", "..###..", ".#.#.#.", "...#...", "#..#..#", "#.....#", "#######"};
+    private static final String[] PEN = {".....##", "....###", "...###.", "..###..", ".###...", "##.....", "#......"},
+            SHARE = {"...#...", "..###..", ".#.#.#.", "...#...", "#..#..#", "#.....#", "#######"};
 
     AstronomyPage(CompassScreen book, Category chapter) {
         super(book, chapter);
     }
 
     private static Component named(String name) {
-        return name.isEmpty() ? Component.translatable("screen.guidingwind.astronomy.old") : name.equals(RUNE) ? Component.translatable("screen.guidingwind.astronomy.rune") : Component.literal(name);
+        return name.isEmpty()
+                ? Component.translatable("screen.guidingwind.astronomy.old")
+                : name.equals(RUNE)
+                        ? Component.translatable("screen.guidingwind.astronomy.rune")
+                        : Component.literal(name);
     }
 
     @Override
@@ -42,7 +48,19 @@ final class AstronomyPage extends SplitPage {
         int old = progress.echoes() - book.extra.echoNames().size(); // won before the names were kept
         if (old > 0) count.put("", old);
         count.forEach((n, c) -> {
-            if (named(n).getString().toLowerCase(Locale.ROOT).contains(q)) shown.add(new Row(Kind.ACTION, null, 0, named(n), c > 1 ? "\u00D7" + c : "", new ItemStack(Items.ECHO_SHARD), "", null, "", n, -1));
+            if (named(n).getString().toLowerCase(Locale.ROOT).contains(q))
+                shown.add(new Row(
+                        Kind.ACTION,
+                        null,
+                        0,
+                        named(n),
+                        c > 1 ? "\u00D7" + c : "",
+                        new ItemStack(Items.ECHO_SHARD),
+                        "",
+                        null,
+                        "",
+                        n,
+                        -1));
         });
     }
 
@@ -56,8 +74,8 @@ final class AstronomyPage extends SplitPage {
 
     private void read() {
         if (stars != null) return;
-        stars = com.repit.guidingwind.client.Sky.stars();
-        figures = com.repit.guidingwind.client.Sky.figures();
+        stars = Sky.stars();
+        figures = Sky.figures();
         if (picked != null || draft != null) return;
         for (var f : figures) if (f.name().isEmpty()) picked = f; // just drawn: here it can be named
         if (picked != null) look(picked);
@@ -76,15 +94,20 @@ final class AstronomyPage extends SplitPage {
     void changed() {
         if (chosen == null) return;
         read();
-        for (var f : figures) if (f.name().equals(chosen.missionKey()) && !f.name().isEmpty()) {
-            look(f);
-            picked = null;
-        }
+        for (var f : figures)
+            if (f.name().equals(chosen.missionKey()) && !f.name().isEmpty()) {
+                look(f);
+                picked = null;
+            }
     }
 
-    private void look(com.repit.guidingwind.client.Sky.Figure f) {
+    private void look(Sky.Figure f) {
         float x = 0, y = 0, z = 0;
-        for (float[] l : f.lines()) { x += l[0] + l[3]; y += l[1] + l[4]; z += l[2] + l[5]; }
+        for (float[] l : f.lines()) {
+            x += l[0] + l[3];
+            y += l[1] + l[4];
+            z += l[2] + l[5];
+        }
         skyX = across(y, z);
         skyY = along(x, y, z);
     }
@@ -95,7 +118,8 @@ final class AstronomyPage extends SplitPage {
         if (chosen == null) { // it can be explored without any fragment
             drawView(g, mouseX, mouseY);
             frame(g, rx, top);
-            if (shown.isEmpty()) text(g, Component.translatable("screen.guidingwind.astronomy.sky"), rx, ry + 1, RW, 2, INK);
+            if (shown.isEmpty())
+                text(g, Component.translatable("screen.guidingwind.astronomy.sky"), rx, ry + 1, RW, 2, INK);
         }
     }
 
@@ -107,20 +131,30 @@ final class AstronomyPage extends SplitPage {
         int cx = rx + RW / 2, cy = (top + bottom) / 2;
         skyY = Mth.clamp(skyY, -1.35, 1.35);
         for (var s : stars) {
-            int x = px(across(s.y(), s.z()), cx), y = cy - (int) Math.round((along(s.x(), s.y(), s.z()) - skyY) * skyZoom);
+            int x = px(across(s.y(), s.z()), cx),
+                    y = cy - (int) Math.round((along(s.x(), s.y(), s.z()) - skyY) * skyZoom);
             if (x < rx || x > rx + RW || y < top || y > bottom) continue;
             int a = (int) (70 + 185 * Mth.clamp(s.light(), 0, 1)), big = s.light() > 0.8f && skyZoom > 110 ? 1 : 0;
             g.fill(x, y, x + 1 + big, y + 1 + big, a << 24 | s.color());
         }
-        com.repit.guidingwind.client.Sky.Figure over = null;
+        Sky.Figure over = null;
         for (var f : figures) {
-            boolean on = f == picked || picked == null && chosen != null && !f.name().isEmpty() && f.name().equals(chosen.missionKey()), touched = false;
+            boolean
+                    on =
+                            f == picked
+                                    || picked == null
+                                            && chosen != null
+                                            && !f.name().isEmpty()
+                                            && f.name().equals(chosen.missionKey()),
+                    touched = false;
             int sx = 0, sy = 0;
             for (float[] l : f.lines()) {
-                int x0 = px(across(l[1], l[2]), cx), y0 = cy - (int) Math.round((along(l[0], l[1], l[2]) - skyY) * skyZoom);
+                int x0 = px(across(l[1], l[2]), cx),
+                        y0 = cy - (int) Math.round((along(l[0], l[1], l[2]) - skyY) * skyZoom);
                 double turn = across(l[4], l[5]) - across(l[1], l[2]);
                 turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2; // the short way round
-                int x1 = x0 + (int) Math.round(turn * skyZoom), y1 = cy - (int) Math.round((along(l[3], l[4], l[5]) - skyY) * skyZoom);
+                int x1 = x0 + (int) Math.round(turn * skyZoom),
+                        y1 = cy - (int) Math.round((along(l[3], l[4], l[5]) - skyY) * skyZoom);
                 int n = Math.max(1, Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
                 for (int i = 0; i <= n; i++) {
                     int x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
@@ -128,7 +162,8 @@ final class AstronomyPage extends SplitPage {
                     g.fill(x, y, x + 1, y + 1, on ? 0xFFFFE9A8 : 0xB0C9BFA4);
                     if (Math.abs(x - mouseX) < 4 && Math.abs(y - mouseY) < 4) touched = true;
                 }
-                for (int[] e : new int[][]{{x0, y0}, {x1, y1}}) g.fill(e[0] - 1, e[1] - 1, e[0] + 2, e[1] + 2, on ? 0xFFFFF6D8 : 0xFFDCD2B4);
+                for (int[] e : new int[][] {{x0, y0}, {x1, y1}})
+                    g.fill(e[0] - 1, e[1] - 1, e[0] + 2, e[1] + 2, on ? 0xFFFFF6D8 : 0xFFDCD2B4);
                 sx += x0 + x1;
                 sy = Math.max(sy, Math.max(y0, y1));
             }
@@ -141,7 +176,11 @@ final class AstronomyPage extends SplitPage {
         g.disableScissor();
         near = over;
         if (picked != null) drawPicked(g, mouseX, mouseY);
-        if (over != null && over != picked) book.tooltip(List.of(over.name().isEmpty() ? Component.translatable("screen.guidingwind.astronomy.unnamed") : Component.literal(over.name())));
+        if (over != null && over != picked)
+            book.tooltip(List.of(
+                    over.name().isEmpty()
+                            ? Component.translatable("screen.guidingwind.astronomy.unnamed")
+                            : Component.literal(over.name())));
     }
 
     /** Its name, or the one being written, and two small buttons. */
@@ -149,20 +188,48 @@ final class AstronomyPage extends SplitPage {
         int y = bottom - 20, x = rx + 4;
         band(g, x, y, rx + RW - 4, y + 16);
         boolean blink = System.currentTimeMillis() / 400 % 2 == 0;
-        String text = draft != null ? draft : picked.name().isEmpty() ? Component.translatable("screen.guidingwind.astronomy.unnamed").getString()
-                : picked.name() + ", " + Component.translatable("screen.guidingwind.astronomy.stars", picked.stars()).getString();
-        if (draft != null) g.drawString(font, font.plainSubstrByWidth(text, 84, true) + (blink ? "_" : ""), x + 4, y + 4, GOLD, false);
+        String text = draft != null
+                ? draft
+                : picked.name().isEmpty()
+                        ? Component.translatable("screen.guidingwind.astronomy.unnamed")
+                                .getString()
+                        : picked.name() + ", "
+                                + Component.translatable("screen.guidingwind.astronomy.stars", picked.stars())
+                                        .getString();
+        if (draft != null)
+            g.drawString(font, font.plainSubstrByWidth(text, 84, true) + (blink ? "_" : ""), x + 4, y + 4, GOLD, false);
         else slide(g, text, x + 4, y + 4, 80, CREAM, true);
-        Leading.small(this, g, x + 89, y + 1, PEN, draft == null ? "screen.guidingwind.astronomy.name" : "screen.guidingwind.astronomy.name.keep", mouseX, mouseY, this::write);
-        Leading.small(this, g, x + 105, y + 1, SHARE, "screen.guidingwind.astronomy.share", mouseX, mouseY, () -> com.repit.guidingwind.client.Sky.share(picked));
+        Leading.small(
+                this,
+                g,
+                x + 89,
+                y + 1,
+                PEN,
+                draft == null ? "screen.guidingwind.astronomy.name" : "screen.guidingwind.astronomy.name.keep",
+                mouseX,
+                mouseY,
+                this::write);
+        Leading.small(
+                this,
+                g,
+                x + 105,
+                y + 1,
+                SHARE,
+                "screen.guidingwind.astronomy.share",
+                mouseX,
+                mouseY,
+                () -> Sky.share(picked));
     }
 
     /** Begins to write its name, or keeps the one written. */
     private void write() {
-        if (draft == null) { draft = picked.name(); return; }
+        if (draft == null) {
+            draft = picked.name();
+            return;
+        }
         String name = draft.trim();
         draft = null;
-        if (name.isEmpty() || !com.repit.guidingwind.client.Sky.name(picked, name)) return;
+        if (name.isEmpty() || !Sky.name(picked, name)) return;
         Object own = picked.own();
         stars = null;
         read();
@@ -176,17 +243,19 @@ final class AstronomyPage extends SplitPage {
 
     @Override
     void typed(char c) {
-        if (net.minecraft.util.StringUtil.isAllowedChatCharacter(c) && draft.length() < 32) draft += c;
+        if (StringUtil.isAllowedChatCharacter(c) && draft.length() < 32) draft += c;
     }
 
     @Override
     boolean key(int key) {
         if (draft == null) return super.key(key);
         switch (key) {
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE -> { if (!draft.isEmpty()) draft = draft.substring(0, draft.length() - 1); }
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER -> write();
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE -> draft = null;
-            default -> { }
+            case GLFW.GLFW_KEY_BACKSPACE -> {
+                if (!draft.isEmpty()) draft = draft.substring(0, draft.length() - 1);
+            }
+            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> write();
+            case GLFW.GLFW_KEY_ESCAPE -> draft = null;
+            default -> {}
         }
         return true;
     }
@@ -218,7 +287,7 @@ final class AstronomyPage extends SplitPage {
 
     @Override
     void leave() {
-        PacketDistributor.sendToServer(new com.repit.guidingwind.network.UseEchoPayload(chosen.missionKey()));
+        PacketDistributor.sendToServer(new UseEchoPayload(chosen.missionKey()));
     }
 
     @Override

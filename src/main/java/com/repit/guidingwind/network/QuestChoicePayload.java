@@ -11,8 +11,11 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record QuestChoicePayload(Journey.Mode most, boolean takeover) implements CustomPacketPayload {
     public static final Type<QuestChoicePayload> TYPE = new Type<>(GuidingWind.id("quest_choice"));
     public static final StreamCodec<ByteBuf, QuestChoicePayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT.map(i -> Journey.Mode.values()[Math.floorMod(i, Journey.Mode.values().length)], Journey.Mode::ordinal), QuestChoicePayload::most,
-            ByteBufCodecs.BOOL, QuestChoicePayload::takeover,
+            ByteBufCodecs.VAR_INT.map(
+                    i -> Journey.Mode.values()[Math.floorMod(i, Journey.Mode.values().length)], Journey.Mode::ordinal),
+            QuestChoicePayload::most,
+            ByteBufCodecs.BOOL,
+            QuestChoicePayload::takeover,
             QuestChoicePayload::new);
 
     @Override

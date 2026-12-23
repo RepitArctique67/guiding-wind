@@ -26,7 +26,9 @@ public class BookmarkItem extends Item {
 
     /** Null: nothing (known) is written on it. */
     public static CompassFeature chapter(ItemStack stack) {
-        return stack.getItem() instanceof BookmarkItem ? CompassFeature.byName(stack.getOrDefault(ModRegistry.CHAPTER.get(), "")) : null;
+        return stack.getItem() instanceof BookmarkItem
+                ? CompassFeature.byName(stack.getOrDefault(ModRegistry.CHAPTER.get(), ""))
+                : null;
     }
 
     public static ItemStack of(CompassFeature f) {
@@ -38,17 +40,21 @@ public class BookmarkItem extends Item {
     /** Slips the bookmark into the compass; false if it already has it. */
     public static boolean insert(Player player, ItemStack bookmark, ItemStack compass) {
         CompassFeature f = chapter(bookmark);
-        if (f == null || !(compass.getItem() instanceof GuidingCompassItem) || CompassFeature.has(compass, f)) return false;
+        if (f == null || !(compass.getItem() instanceof GuidingCompassItem) || CompassFeature.has(compass, f))
+            return false;
         CompassFeature.add(compass, f);
         bookmark.consume(1, player);
-        player.level().playSound(null, player.blockPosition(), SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 1, 0.8f);
+        player.level()
+                .playSound(null, player.blockPosition(), SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 1, 0.8f);
         player.displayClientMessage(Component.translatable("message.guidingwind.bookmark_added", name(f)), true);
         return true;
     }
 
     /** From the open book: the bookmark anywhere in the inventory, the compass in a hand. */
     public static boolean insertFromBook(ServerPlayer player, String chapter) {
-        ItemStack compass = player.getMainHandItem().getItem() instanceof GuidingCompassItem ? player.getMainHandItem() : player.getOffhandItem();
+        ItemStack compass = player.getMainHandItem().getItem() instanceof GuidingCompassItem
+                ? player.getMainHandItem()
+                : player.getOffhandItem();
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack s = player.getInventory().getItem(i);
             CompassFeature f = chapter(s);
@@ -63,11 +69,19 @@ public class BookmarkItem extends Item {
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        ItemStack stack = player.getItemInHand(hand), other = player.getItemInHand(hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
+        ItemStack stack = player.getItemInHand(hand),
+                other =
+                        player.getItemInHand(
+                                hand == InteractionHand.MAIN_HAND
+                                        ? InteractionHand.OFF_HAND
+                                        : InteractionHand.MAIN_HAND);
         if (chapter(stack) == null) return InteractionResultHolder.pass(stack);
         if (level.isClientSide) return InteractionResultHolder.success(stack);
-        if (!(other.getItem() instanceof GuidingCompassItem)) player.displayClientMessage(Component.translatable("message.guidingwind.bookmark_how"), true);
-        else if (!insert(player, stack, other)) player.displayClientMessage(Component.translatable("message.guidingwind.bookmark_already", name(chapter(stack))), true);
+        if (!(other.getItem() instanceof GuidingCompassItem))
+            player.displayClientMessage(Component.translatable("message.guidingwind.bookmark_how"), true);
+        else if (!insert(player, stack, other))
+            player.displayClientMessage(
+                    Component.translatable("message.guidingwind.bookmark_already", name(chapter(stack))), true);
         return InteractionResultHolder.consume(stack);
     }
 
@@ -80,7 +94,10 @@ public class BookmarkItem extends Item {
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         CompassFeature f = chapter(stack);
-        if (f != null) tooltip.add(Component.translatable("tooltip.guidingwind.feature." + f.id()).withStyle(ChatFormatting.GOLD));
-        tooltip.add(Component.translatable("tooltip.guidingwind.bookmark").withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
+        if (f != null)
+            tooltip.add(Component.translatable("tooltip.guidingwind.feature." + f.id())
+                    .withStyle(ChatFormatting.GOLD));
+        tooltip.add(Component.translatable("tooltip.guidingwind.bookmark")
+                .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
     }
 }

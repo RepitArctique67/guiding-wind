@@ -2,6 +2,7 @@ package com.repit.guidingwind.client;
 
 import com.repit.guidingwind.GuidingWind;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -15,7 +16,7 @@ public final class SafeFile {
             Files.writeString(tmp, text);
             try {
                 Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+            } catch (AtomicMoveNotSupportedException e) {
                 Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
             }
             return true;
@@ -32,7 +33,11 @@ public final class SafeFile {
             Files.copy(file, copy, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException ignored) {
         }
-        GuidingWind.LOGGER.warn("{} is partly unreadable, what could be read is used; a copy is kept as {}", file, copy.getFileName(), why);
+        GuidingWind.LOGGER.warn(
+                "{} is partly unreadable, what could be read is used; a copy is kept as {}",
+                file,
+                copy.getFileName(),
+                why);
     }
 
     private SafeFile() {}

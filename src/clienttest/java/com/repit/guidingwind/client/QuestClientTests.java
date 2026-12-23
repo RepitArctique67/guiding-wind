@@ -13,6 +13,7 @@ import com.repit.guidingwind.registry.ModRegistry;
 import io.github.peterbax117.modtestharness.client.*;
 import java.lang.reflect.Field;
 import java.util.Map;
+import java.util.UUID;
 import net.minecraft.core.*;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Fox;
@@ -22,17 +23,22 @@ import net.neoforged.fml.ModList;
 /** What a quest may change of a journey, seen from the player's side. */
 @ClientTestHolder
 public final class QuestClientTests {
-    private static final String FOX = "{\"target\":[600,-60,0],\"guide\":{\"subject\":\"minecraft:fox\",\"name\":\"Old Fox\",\"size\":2,\"nbt\":\"{Type:\\\"snow\\\"}\"},"
-            + "\"wind\":{\"style\":\"own\",\"look\":{\"tint\":\"#FF3030\"},\"motion\":{\"density\":2}}}";
+    private static final String FOX =
+            "{\"target\":[600,-60,0],\"guide\":{\"subject\":\"minecraft:fox\",\"name\":\"Old Fox\",\"size\":2,\"nbt\":\"{Type:\\\"snow\\\"}\"},"
+                    + "\"wind\":{\"style\":\"own\",\"look\":{\"tint\":\"#FF3030\"},\"motion\":{\"density\":2}}}";
 
-    private static JsonObject json(String s) { return JsonParser.parseString(s).getAsJsonObject(); }
+    private static JsonObject json(String s) {
+        return JsonParser.parseString(s).getAsJsonObject();
+    }
 
     private static Object field(Class<?> c, String n) {
         try {
             Field f = c.getDeclaredField(n);
             f.setAccessible(true);
             return f.get(null);
-        } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private static void hold(ClientTestContext ctx, boolean compass) {
@@ -64,9 +70,18 @@ public final class QuestClientTests {
         ctx.waitTicks(60);
         ctx.onClient(() -> {
             var d = GuideDef.of(GuideDef.chosen());
-            check(d != null && d.size() == 2 && GuideDef.name(GuideDef.chosen()).getString().equals("Old Fox"), "guide: " + d);
-            check(((Fox) (LivingEntity) field(MobGuide.class, "mob")).getVariant() == Fox.Type.SNOW, "its nbt is not worn");
-            check(WindPacks.of("own").tint() == 0xFF3030 && WindPacks.raw("own").tint() != 0xFF3030, "the quest's wind, without touching the player's");
+            check(
+                    d != null
+                            && d.size() == 2
+                            && GuideDef.name(GuideDef.chosen()).getString().equals("Old Fox"),
+                    "guide: " + d);
+            check(
+                    ((Fox) (LivingEntity) field(MobGuide.class, "mob")).getVariant() == Fox.Type.SNOW,
+                    "its nbt is not worn");
+            check(
+                    WindPacks.of("own").tint() == 0xFF3030
+                            && WindPacks.raw("own").tint() != 0xFF3030,
+                    "the quest's wind, without touching the player's");
             check(JourneyStyle.windToo(), "a wind that was chosen shows beside the creature");
         });
         ctx.await("its wind blows", 20, () -> WindStreakParticle.live() > 0);
@@ -74,17 +89,28 @@ public final class QuestClientTests {
         ctx.waitTicks(40);
         ctx.screenshot("quest_look");
         end(ctx);
-        ctx.onClient(() -> check(GuideDef.imposed == null && JourneyStyle.wind() == null && WindPacks.of("own").tint() != 0xFF3030, "it stays after the journey"));
+        ctx.onClient(() -> check(
+                GuideDef.imposed == null
+                        && JourneyStyle.wind() == null
+                        && WindPacks.of("own").tint() != 0xFF3030,
+                "it stays after the journey"));
 
-        begin(ctx, "{\"target\":[600,-60,0],\"wind\":{\"particles\":[\"minecraft:cherry_leaves\"],\"name\":\"Petals\"}}");
+        begin(
+                ctx,
+                "{\"target\":[600,-60,0],\"wind\":{\"particles\":[\"minecraft:cherry_leaves\"],\"name\":\"Petals\"}}");
         ctx.waitTicks(10);
         ctx.onClient(() -> {
             check(!MobGuide.leads(), "a wind alone: no creature");
-            check("custom_quest".equals(WindGuide.styleNow(ctx.mc().level)), "a mix of particles: " + WindGuide.styleNow(ctx.mc().level));
+            check(
+                    "custom_quest".equals(WindGuide.styleNow(ctx.mc().level)),
+                    "a mix of particles: " + WindGuide.styleNow(ctx.mc().level));
             check(!WindPacks.customs().contains("custom_quest"), "it appears among the player's winds");
         });
         end(ctx);
-        for (String wrong : new String[]{"{\"target\":[600,-60,0],\"guide\":\"nomod:gone\",\"wind\":\"nowind\"}", "{\"target\":[600,-60,0],\"wind\":{\"look\":{\"tint\":\"red\"}},\"guide\":{\"subject\":\"minecraft:fox\",\"nbt\":\"{oops\"}}"}) {
+        for (String wrong : new String[] {
+            "{\"target\":[600,-60,0],\"guide\":\"nomod:gone\",\"wind\":\"nowind\"}",
+            "{\"target\":[600,-60,0],\"wind\":{\"look\":{\"tint\":\"red\"}},\"guide\":{\"subject\":\"minecraft:fox\",\"nbt\":\"{oops\"}}"
+        }) {
             begin(ctx, wrong);
             ctx.waitTicks(20);
             check(WindGuide.active(), "a mistake ended the journey");
@@ -114,10 +140,13 @@ public final class QuestClientTests {
                 ClientConfig.QUEST_JOURNEYS.set(Journey.Mode.ASK);
                 ClientConfig.QUEST_TAKEOVER.set(false);
             });
-            ctx.await("the server knows", 10, () -> new Quests.Choice(Journey.Mode.ASK, false).equals(((Map<java.util.UUID, Quests.Choice>) field(Quests.class, "CHOICES")).get(ctx.mc().player.getUUID())));
+            ctx.await("the server knows", 10, () -> new Quests.Choice(Journey.Mode.ASK, false)
+                    .equals(((Map<UUID, Quests.Choice>) field(Quests.class, "CHOICES"))
+                            .get(ctx.mc().player.getUUID())));
             begin(ctx, FOX);
             ctx.waitTicks(10);
-            ctx.onClient(() -> check(GuideDef.imposed == null && JourneyStyle.wind() == null, "a look that was refused"));
+            ctx.onClient(
+                    () -> check(GuideDef.imposed == null && JourneyStyle.wind() == null, "a look that was refused"));
             end(ctx);
             ctx.onServerDo(p -> Quests.reward(p, json(FOX), "test"));
             ctx.waitTicks(10);
@@ -137,12 +166,19 @@ public final class QuestClientTests {
     @ClientTest(value = "the look survives the way out of a cave, and comes back with the journey", order = 16)
     public static void aside(ClientTestContext ctx) {
         hold(ctx, true);
-        ctx.onServerDo(p -> GuidingWindApi.guideTo(p, GlobalPos.of(p.level().dimension(), new BlockPos(0, -60, 900)), GuidingWindApi.Source.COMPASS, null));
+        ctx.onServerDo(p -> GuidingWindApi.guideTo(
+                p,
+                GlobalPos.of(p.level().dimension(), new BlockPos(0, -60, 900)),
+                GuidingWindApi.Source.COMPASS,
+                null));
         ctx.await("own journey", WindGuide::active);
         begin(ctx, FOX);
         ctx.await("the fox leads", 20, MobGuide::leads);
         ctx.onServerDo(GuideManager::release);
-        ctx.await("the player's own journey is back", 15, () -> WindGuide.target() != null && WindGuide.target().pos().getZ() == 900);
+        ctx.await(
+                "the player's own journey is back",
+                15,
+                () -> WindGuide.target() != null && WindGuide.target().pos().getZ() == 900);
         ctx.onClient(() -> check(GuideDef.imposed == null && JourneyStyle.wind() == null, "with its own look"));
         end(ctx);
     }
@@ -150,7 +186,7 @@ public final class QuestClientTests {
     @ClientTest(value = "FTB Quests: the editor shows every setting", order = 17)
     public static void editor(ClientTestContext ctx) {
         if (!ModList.get().isLoaded("ftbquests")) return;
-        for (String kind : new String[]{"journey", "capture", "guide", "give_guide"}) {
+        for (String kind : new String[] {"journey", "capture", "guide", "give_guide"}) {
             ctx.onClient(() -> FtbEditor.open(kind));
             ctx.waitTicks(10);
             check(ctx.mc().screen != null, kind + ": no editor");

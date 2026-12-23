@@ -13,7 +13,8 @@ public interface SearchJob {
     boolean step();
 
     /** Result once finished, or null if nothing was found. */
-    @Nullable BlockPos result();
+    @Nullable
+    BlockPos result();
 
     /** Current search radius in blocks, for progress messages. */
     int radius();

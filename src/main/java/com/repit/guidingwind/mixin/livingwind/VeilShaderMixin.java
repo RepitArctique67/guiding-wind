@@ -18,7 +18,14 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 @Pseudo
 @Mixin(targets = "foundry.veil.impl.client.render.dynamicbuffer.VanillaShaderCompiler", remap = false)
 public abstract class VeilShaderMixin {
-    @Redirect(method = "compileShader", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/packs/resources/ResourceManager;openAsReader(Lnet/minecraft/resources/ResourceLocation;)Ljava/io/BufferedReader;"), require = 0)
+    @Redirect(
+            method = "compileShader",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/packs/resources/ResourceManager;openAsReader(Lnet/minecraft/resources/ResourceLocation;)Ljava/io/BufferedReader;"),
+            require = 0)
     private BufferedReader guidingwind$withLivingWind(ResourceManager files, ResourceLocation path) throws IOException {
         return LivingWindFoliage.open(files, path);
     }

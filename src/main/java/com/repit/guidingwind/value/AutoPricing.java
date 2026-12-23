@@ -2,8 +2,15 @@ package com.repit.guidingwind.value;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.repit.guidingwind.GuidingWind;
 import com.mojang.serialization.JsonOps;
+import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.guide.XpEconomy;
+import com.repit.guidingwind.search.SearchScheduler;
+import com.repit.guidingwind.search.TargetCatalog;
+import com.repit.guidingwind.target.CompassTarget;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
 import net.minecraft.core.registries.Registries;
@@ -16,6 +23,12 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeSource;
+import net.minecraft.world.level.biome.Climate;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStructurePlacement;
@@ -23,8 +36,6 @@ import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStruct
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.*;
 
 /**
  * Automatic hunting-board prices for ANY structure and biome, computed once per server start on a
@@ -41,7 +52,8 @@ import java.util.*;
  */
 public final class AutoPricing {
 
-    public record StructureInfo(double lootValue, double meanDistance, List<ResourceLocation> tables, String source, int price) {}
+    public record StructureInfo(
+            double lootValue, double meanDistance, List<ResourceLocation> tables, String source, int price) {}
 
     private static volatile Map<ResourceLocation, StructureInfo> structures = Map.of();
     private static volatile Map<ResourceKey<Level>, Map<ResourceLocation, Integer>> biomePrices = Map.of();
@@ -74,7 +86,7 @@ public final class AutoPricing {
     }
 
     /** Which computation counts: one still running for a world that was left, or started before a reload, publishes nothing. */
-    private static final java.util.concurrent.atomic.AtomicInteger RUN = new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger RUN = new AtomicInteger();
 
     /** Server stopping: these prices are those of its world. */
     public static void clear() {
@@ -103,20 +115,22 @@ public final class AutoPricing {
         if (useSaved) clear(); // another world
         ready = false;
         final int mine = RUN.incrementAndGet();
-        java.util.function.BooleanSupplier wanted = () -> RUN.get() == mine;
+        BooleanSupplier wanted = () -> RUN.get() == mine;
         String fingerprint;
         try {
             fingerprint = PriceCache.fingerprint(server);
-            PriceCache saved = useSaved && !Boolean.getBoolean("guidingwind.dumpPrices") ? PriceCache.read(server) : null;
+            PriceCache saved =
+                    useSaved && !Boolean.getBoolean("guidingwind.dumpPrices") ? PriceCache.read(server) : null;
             if (saved != null && fingerprint.equals(saved.fingerprint)) {
                 structures = saved.structures;
                 biomePrices = saved.biomePrices;
                 sampled = saved.sampled;
                 calibration = saved.calibration;
-                com.repit.guidingwind.search.TargetCatalog.clear();
+                TargetCatalog.clear();
                 ready = true;
-                GuidingWind.LOGGER.info("Guiding Wind auto-pricing loaded from the world save: {} structures", structures.size());
-                com.repit.guidingwind.search.SearchScheduler.executor().execute(() -> RouteIndex.build(server, wanted));
+                GuidingWind.LOGGER.info(
+                        "Guiding Wind auto-pricing loaded from the world save: {} structures", structures.size());
+                SearchScheduler.executor().execute(() -> RouteIndex.build(server, wanted));
                 return;
             }
         } catch (Throwable t) {
@@ -124,7 +138,7 @@ public final class AutoPricing {
             fingerprint = null;
         }
         final String fp = fingerprint;
-        com.repit.guidingwind.search.SearchScheduler.executor().execute(() -> {
+        SearchScheduler.executor().execute(() -> {
             long t0 = System.currentTimeMillis();
             try {
                 try {
@@ -137,7 +151,8 @@ public final class AutoPricing {
                     try {
                         biomeFreq.put(level.dimension(), sampleBiomes(level));
                     } catch (RuntimeException | LinkageError e) { // this dimension only
-                        GuidingWind.LOGGER.warn("Biomes of {} not sampled", level.dimension().location(), e);
+                        GuidingWind.LOGGER.warn(
+                                "Biomes of {} not sampled", level.dimension().location(), e);
                     }
                 }
                 Map<ResourceLocation, StructureInfo> found = computeStructures(server, biomeFreq);
@@ -153,39 +168,65 @@ public final class AutoPricing {
                 Map<ResourceKey<Level>, Set<ResourceLocation>> seen = new HashMap<>();
                 biomeFreq.forEach((dim, freq) -> {
                     Set<ResourceLocation> s = new HashSet<>();
-                    freq.forEach((b, f) -> { if (f > 0) s.add(b); });
+                    freq.forEach((b, f) -> {
+                        if (f > 0) s.add(b);
+                    });
                     seen.put(dim, s);
                 });
                 sampled = seen;
-                com.repit.guidingwind.search.TargetCatalog.clear(); // rebuild the board with the sampled biomes
+                TargetCatalog.clear(); // rebuild the board with the sampled biomes
                 ready = true;
                 if (fp != null) {
-                    var st = structures; var b = biomePrices; var sm = sampled; var cal = calibration;
+                    var st = structures;
+                    var b = biomePrices;
+                    var sm = sampled;
+                    var cal = calibration;
                     server.execute(() -> PriceCache.write(server, fp, cal, st, b, sm)); // saved with the world
                 }
-                GuidingWind.LOGGER.info("Guiding Wind auto-pricing ready: {} structures, {} ms", structures.size(), System.currentTimeMillis() - t0);
+                GuidingWind.LOGGER.info(
+                        "Guiding Wind auto-pricing ready: {} structures, {} ms",
+                        structures.size(),
+                        System.currentTimeMillis() - t0);
                 RouteIndex.build(server, wanted); // mission routes by item, from the same loot tables
                 GuidingWind.LOGGER.info("Guiding Wind calibration: {}", calibration);
                 if (Boolean.getBoolean("guidingwind.dumpPrices")) { // dev calibration
-                    structures.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e -> GuidingWind.LOGGER.info("[dump] {} price={} loot={} dist={} src={} tables={}",
-                            e.getKey(), e.getValue().price(), Math.round(e.getValue().lootValue()), Math.round(e.getValue().meanDistance()), e.getValue().source(), e.getValue().tables().size()));
-                    biomePrices.forEach((d, m) -> m.forEach((b, p) -> GuidingWind.LOGGER.info("[dump-biome] {} {} price={}", d.location(), b, p)));
+                    structures.entrySet().stream()
+                            .sorted(Map.Entry.comparingByKey())
+                            .forEach(e -> GuidingWind.LOGGER.info(
+                                    "[dump] {} price={} loot={} dist={} src={} tables={}",
+                                    e.getKey(),
+                                    e.getValue().price(),
+                                    Math.round(e.getValue().lootValue()),
+                                    Math.round(e.getValue().meanDistance()),
+                                    e.getValue().source(),
+                                    e.getValue().tables().size()));
+                    biomePrices.forEach((d, m) -> m.forEach(
+                            (b, p) -> GuidingWind.LOGGER.info("[dump-biome] {} {} price={}", d.location(), b, p)));
                     var ow = server.overworld();
-                    var cat = com.repit.guidingwind.search.TargetCatalog.get(ow).all();
-                    GuidingWind.LOGGER.info("[dump-catalog] overworld targets={} biomes={} modded biomes={}", cat.size(),
-                            cat.stream().filter(t -> t.kind() == com.repit.guidingwind.target.CompassTarget.Kind.BIOME).count(),
-                            cat.stream().filter(t -> t.kind() == com.repit.guidingwind.target.CompassTarget.Kind.BIOME && !t.id().getNamespace().equals("minecraft")).count());
+                    var cat = TargetCatalog.get(ow).all();
+                    GuidingWind.LOGGER.info(
+                            "[dump-catalog] overworld targets={} biomes={} modded biomes={}",
+                            cat.size(),
+                            cat.stream()
+                                    .filter(t -> t.kind() == CompassTarget.Kind.BIOME)
+                                    .count(),
+                            cat.stream()
+                                    .filter(t -> t.kind() == CompassTarget.Kind.BIOME
+                                            && !t.id().getNamespace().equals("minecraft"))
+                                    .count());
                 }
             } catch (Throwable t) {
                 GuidingWind.LOGGER.warn("Guiding Wind auto-pricing failed, using keyword prices", t);
-                if (wanted.getAsBoolean() && !RouteIndex.ready()) RouteIndex.build(server, wanted); // the missions do not need the prices
+                if (wanted.getAsBoolean() && !RouteIndex.ready())
+                    RouteIndex.build(server, wanted); // the missions do not need the prices
             }
         });
     }
 
     // ---------------------------------------------------------------- structures
 
-    private static Map<ResourceLocation, StructureInfo> computeStructures(MinecraftServer server, Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq) {
+    private static Map<ResourceLocation, StructureInfo> computeStructures(
+            MinecraftServer server, Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq) {
         var access = server.registryAccess();
         var structureReg = access.registryOrThrow(Registries.STRUCTURE);
         LootValues loot = new LootValues(server);
@@ -194,7 +235,9 @@ public final class AutoPricing {
         // Placement info per structure: spacing (chunks), frequency, share in its set.
         Map<ResourceLocation, double[]> placement = new HashMap<>(); // {meanDistanceBlocks}
         for (StructureSet set : access.registryOrThrow(Registries.STRUCTURE_SET)) {
-            int total = set.structures().stream().mapToInt(StructureSet.StructureSelectionEntry::weight).sum();
+            int total = set.structures().stream()
+                    .mapToInt(StructureSet.StructureSelectionEntry::weight)
+                    .sum();
             StructurePlacement p = set.placement();
             double area; // blocks² per occurrence of ANY structure of the set
             if (p instanceof RandomSpreadStructurePlacement rs) {
@@ -206,12 +249,13 @@ public final class AutoPricing {
                 area = Math.pow(32 * 16.0, 2);
             }
             for (var e : set.structures()) {
-                ResourceLocation id = e.structure().unwrapKey().map(ResourceKey::location).orElse(null);
+                ResourceLocation id =
+                        e.structure().unwrapKey().map(ResourceKey::location).orElse(null);
                 if (id == null) continue;
                 double share = total > 0 ? e.weight() / (double) total : 1;
                 double cover = biomeCoverage(e.structure().value(), biomeFreq);
                 double a = area / Math.max(1.0E-4, share) / Math.max(0.01, cover);
-                placement.merge(id, new double[]{Math.sqrt(a)}, (x, y) -> x[0] < y[0] ? x : y);
+                placement.merge(id, new double[] {Math.sqrt(a)}, (x, y) -> x[0] < y[0] ? x : y);
             }
         }
 
@@ -238,27 +282,36 @@ public final class AutoPricing {
                 GuidingWind.LOGGER.warn("Loot of {} unreadable", id, e);
             }
             double dist = placement.containsKey(id) ? placement.get(id)[0] : 512;
-            raw.put(id, new double[]{value, dist});
+            raw.put(id, new double[] {value, dist});
             tablesOf.put(id, List.copyOf(tables));
             sourceOf.put(id, source);
         }
 
         // Calibration: fit  price = a + b·ln(worth) (mean + spread matching)  on the hand-made vanilla table,
         // so modded structures land on the scale the player approved.
-        double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0; int n = 0;
+        double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+        int n = 0;
         for (var e : raw.entrySet()) {
             if (!e.getKey().getNamespace().equals("minecraft")) continue;
             double w = worth(e.getValue());
             Integer ref = vanillaPrice(e.getKey().getPath());
             if (w <= 0 || ref == null) continue;
             double x = Math.log(w);
-            sx += x; sy += ref; sxx += x * x; syy += (double) ref * ref; sxy += x * ref; n++;
+            sx += x;
+            sy += ref;
+            sxx += x * x;
+            syy += (double) ref * ref;
+            sxy += x * ref;
+            n++;
         }
         // Same mean and spread as the hand-made table (a plain regression would squash the range).
         double vx = n * sxx - sx * sx, vy = n * syy - sy * sy, cov = n * sxy - sx * sy;
         double b = n >= 4 && vx > 0 && cov > 0 ? Math.sqrt(vy / vx) : 0;
         double a = n >= 4 ? (sy - b * sx) / n : 0;
-        if (!(b > 0)) { b = 6; a = -30; } // fallback scale
+        if (!(b > 0)) {
+            b = 6;
+            a = -30;
+        } // fallback scale
         calibration = String.format("price = %.1f + %.2f ln(worth), %d vanilla points", a, b, n);
         Map<ResourceLocation, StructureInfo> out = new HashMap<>();
         for (var e : raw.entrySet()) {
@@ -268,7 +321,14 @@ public final class AutoPricing {
                 price = (int) Math.round(a + b * Math.log(w));
                 price = Math.max(1, Math.min(40, price));
             }
-            out.put(e.getKey(), new StructureInfo(e.getValue()[0], e.getValue()[1], tablesOf.get(e.getKey()), sourceOf.get(e.getKey()), price));
+            out.put(
+                    e.getKey(),
+                    new StructureInfo(
+                            e.getValue()[0],
+                            e.getValue()[1],
+                            tablesOf.get(e.getKey()),
+                            sourceOf.get(e.getKey()),
+                            price));
         }
         return out;
     }
@@ -276,7 +336,7 @@ public final class AutoPricing {
     public static volatile String calibration = "";
 
     private static Integer vanillaPrice(String path) {
-        for (var e : com.repit.guidingwind.guide.XpEconomy.VANILLA.entrySet()) if (path.startsWith(e.getKey())) return e.getValue();
+        for (var e : XpEconomy.VANILLA.entrySet()) if (path.startsWith(e.getKey())) return e.getValue();
         return null;
     }
 
@@ -300,8 +360,12 @@ public final class AutoPricing {
     /** Reads placement frequency through the codec (the getter is protected). */
     private static double frequency(MinecraftServer server, StructurePlacement p) {
         try {
-            JsonElement j = StructurePlacement.CODEC.encodeStart(server.registryAccess().createSerializationContext(JsonOps.INSTANCE), p).result().orElse(null);
-            if (j != null && j.getAsJsonObject().has("frequency")) return j.getAsJsonObject().get("frequency").getAsDouble();
+            JsonElement j = StructurePlacement.CODEC
+                    .encodeStart(server.registryAccess().createSerializationContext(JsonOps.INSTANCE), p)
+                    .result()
+                    .orElse(null);
+            if (j != null && j.getAsJsonObject().has("frequency"))
+                return j.getAsJsonObject().get("frequency").getAsDouble();
         } catch (Exception ignored) {
         }
         return 1;
@@ -324,7 +388,8 @@ public final class AutoPricing {
     /** Walks jigsaw pools → templates → containers' "LootTable" and nested pools (jigsaw blocks). */
     private static void scanJigsaw(MinecraftServer server, Structure structure, Set<ResourceLocation> tables) {
         var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
-        JsonElement sj = Structure.DIRECT_CODEC.encodeStart(ops, structure).result().orElse(null);
+        JsonElement sj =
+                Structure.DIRECT_CODEC.encodeStart(ops, structure).result().orElse(null);
         if (sj == null || !sj.getAsJsonObject().has("start_pool")) return;
         var poolReg = server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL);
         Deque<ResourceLocation> pools = new ArrayDeque<>();
@@ -335,7 +400,10 @@ public final class AutoPricing {
             if (!seenPools.add(pid)) continue;
             StructureTemplatePool pool = poolReg.get(pid);
             if (pool == null) continue;
-            JsonElement pj = StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, pool).result().orElse(null);
+            JsonElement pj = StructureTemplatePool.DIRECT_CODEC
+                    .encodeStart(ops, pool)
+                    .result()
+                    .orElse(null);
             if (pj == null) continue;
             List<String> locations = new ArrayList<>();
             collectLocations(pj, locations);
@@ -366,7 +434,8 @@ public final class AutoPricing {
     private static void collectLocations(JsonElement e, List<String> out) {
         if (e.isJsonObject()) {
             JsonObject o = e.getAsJsonObject();
-            if (o.has("location") && o.get("location").isJsonPrimitive()) out.add(o.get("location").getAsString());
+            if (o.has("location") && o.get("location").isJsonPrimitive())
+                out.add(o.get("location").getAsString());
             for (var en : o.entrySet()) collectLocations(en.getValue(), out);
         } else if (e.isJsonArray()) {
             for (JsonElement c : e.getAsJsonArray()) collectLocations(c, out);
@@ -375,11 +444,18 @@ public final class AutoPricing {
 
     /** Vanilla structures whose loot tables use another name. */
     private static final Map<String, String> ALIASES = Map.of(
-            "minecraft:fortress", "nether_bridge", "minecraft:jungle_pyramid", "jungle_temple",
-            "minecraft:ocean_ruin_cold", "underwater_ruin", "minecraft:ocean_ruin_warm", "underwater_ruin");
+            "minecraft:fortress",
+            "nether_bridge",
+            "minecraft:jungle_pyramid",
+            "jungle_temple",
+            "minecraft:ocean_ruin_cold",
+            "underwater_ruin",
+            "minecraft:ocean_ruin_warm",
+            "underwater_ruin");
 
     /** Loot tables of the same namespace under chests/ or archaeology/ whose path contains the structure name. */
-    private static void matchByName(ResourceLocation id, Collection<ResourceLocation> lootIds, Set<ResourceLocation> out) {
+    private static void matchByName(
+            ResourceLocation id, Collection<ResourceLocation> lootIds, Set<ResourceLocation> out) {
         String path = id.getPath().substring(id.getPath().lastIndexOf('/') + 1);
         path = ALIASES.getOrDefault(id.toString(), path);
         String first = path.split("_")[0];
@@ -395,35 +471,41 @@ public final class AutoPricing {
 
     /** Frequency of each biome: 128×128 samples, 64 blocks apart, at surface and cave depth. */
     private static Map<ResourceLocation, Double> sampleBiomes(ServerLevel level) {
-        net.minecraft.world.level.biome.BiomeSource source = level.getChunkSource().getGenerator().getBiomeSource();
-        net.minecraft.world.level.biome.Climate.Sampler sampler = level.getChunkSource().randomState().sampler();
+        BiomeSource source = level.getChunkSource().getGenerator().getBiomeSource();
+        Climate.Sampler sampler = level.getChunkSource().randomState().sampler();
         if (level.dimension() == Level.OVERWORLD && source.possibleBiomes().size() <= 2) {
             // Flat / void / single-biome world: measure rarity on the standard overworld generator instead.
             var access = level.registryAccess();
             var preset = access.registryOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
-                    .getHolder(net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists.OVERWORLD);
+                    .getHolder(MultiNoiseBiomeSourceParameterLists.OVERWORLD);
             if (preset.isPresent()) {
-                source = net.minecraft.world.level.biome.MultiNoiseBiomeSource.createFromPreset(preset.get());
-                sampler = net.minecraft.world.level.levelgen.RandomState.create(access.asGetterLookup(),
-                        net.minecraft.world.level.levelgen.NoiseGeneratorSettings.OVERWORLD, level.getSeed()).sampler();
+                source = MultiNoiseBiomeSource.createFromPreset(preset.get());
+                sampler = RandomState.create(access.asGetterLookup(), NoiseGeneratorSettings.OVERWORLD, level.getSeed())
+                        .sampler();
             }
         }
         Map<ResourceLocation, Double> count = new HashMap<>();
         int n = 0;
         int[] ys = {64, -20};
         var spawn = level.getSharedSpawnPos();
-        for (int i = -64; i < 64; i++) for (int j = -64; j < 64; j++) {
-            for (int y : ys) {
-                if (y < level.getMinBuildHeight() || y >= level.getMaxBuildHeight()) continue;
-                Holder<Biome> b = source.getNoiseBiome(QuartPos.fromBlock(spawn.getX() + i * 64), QuartPos.fromBlock(y), QuartPos.fromBlock(spawn.getZ() + j * 64), sampler);
-                var key = b.unwrapKey();
-                if (key.isPresent()) count.merge(key.get().location(), 1.0, Double::sum);
-                n++;
+        for (int i = -64; i < 64; i++)
+            for (int j = -64; j < 64; j++) {
+                for (int y : ys) {
+                    if (y < level.getMinBuildHeight() || y >= level.getMaxBuildHeight()) continue;
+                    Holder<Biome> b = source.getNoiseBiome(
+                            QuartPos.fromBlock(spawn.getX() + i * 64),
+                            QuartPos.fromBlock(y),
+                            QuartPos.fromBlock(spawn.getZ() + j * 64),
+                            sampler);
+                    var key = b.unwrapKey();
+                    if (key.isPresent()) count.merge(key.get().location(), 1.0, Double::sum);
+                    n++;
+                }
             }
-        }
         final int total = Math.max(1, n);
         count.replaceAll((k, v) -> v / total);
-        for (Holder<Biome> b : source.possibleBiomes()) b.unwrapKey().ifPresent(k -> count.putIfAbsent(k.location(), 0.0));
+        for (Holder<Biome> b : source.possibleBiomes())
+            b.unwrapKey().ifPresent(k -> count.putIfAbsent(k.location(), 0.0));
         return count;
     }
 

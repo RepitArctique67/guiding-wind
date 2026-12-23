@@ -2,7 +2,10 @@ package com.repit.guidingwind.client.wind;
 
 import com.mojang.brigadier.StringReader;
 import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.mixin.ParticleAccess;
 import com.repit.guidingwind.mixin.ParticleEngineAccess;
+import com.sun.management.ThreadMXBean;
+import java.lang.management.ManagementFactory;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -15,6 +18,8 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
@@ -25,13 +30,18 @@ import net.minecraft.resources.ResourceLocation;
  * last seen with in the world, else some found by {@link ParticleSettings}. When nothing works, {@link #problem} says why, for the player.
  */
 public final class WindParticles {
-    private enum Fail { MISSING, DATA }
+    private enum Fail {
+        MISSING,
+        DATA
+    }
 
     /** Entry to its options, or to the reason there are none. */
     private static final Map<String, Object> CACHE = new HashMap<>();
+
     private static final Map<ParticleType<?>, ParticleOptions> SEEN = new HashMap<>();
     /** Entries whose particle cannot be built (error), and those that work in the world but not in the workshop's window. */
     private static final Set<String> BROKEN = new HashSet<>(), HIDDEN = new HashSet<>();
+
     private static ClientLevel world;
 
     static void reloaded() {
@@ -63,7 +73,9 @@ public final class WindParticles {
             if (id == null || !BuiltInRegistries.PARTICLE_TYPE.containsKey(id)) return Fail.MISSING;
             if (BuiltInRegistries.PARTICLE_TYPE.get(id) instanceof SimpleParticleType t) return t;
             try {
-                return level == null ? Fail.DATA : ParticleArgument.readParticle(new StringReader(e), level.registryAccess());
+                return level == null
+                        ? Fail.DATA
+                        : ParticleArgument.readParticle(new StringReader(e), level.registryAccess());
             } catch (Exception x) {
                 return Fail.DATA;
             }
@@ -83,14 +95,20 @@ public final class WindParticles {
 
     /** Why this entry shows nothing, in the player's words, or null if it works. */
     static Component problem(String entry) {
-        String key = options(entry) == null ? read(entry) == Fail.MISSING ? "missing" : entry.indexOf('{') >= 0 ? "wrong" : "data" : BROKEN.contains(entry) ? "broken" : HIDDEN.contains(entry) ? "none" : null;
+        String key = options(entry) == null
+                ? read(entry) == Fail.MISSING ? "missing" : entry.indexOf('{') >= 0 ? "wrong" : "data"
+                : BROKEN.contains(entry) ? "broken" : HIDDEN.contains(entry) ? "none" : null;
         ResourceLocation id = id(entry);
-        return key == null ? null : Component.translatable("screen.guidingwind.workshop.preview." + key, id == null ? entry : id.toString());
+        return key == null
+                ? null
+                : Component.translatable(
+                        "screen.guidingwind.workshop.preview." + key, id == null ? entry : id.toString());
     }
 
     /** This entry draws nothing in the workshop's window. */
     static void hidden(String entry, RuntimeException why) {
-        if (HIDDEN.add(entry) && why != null) GuidingWind.LOGGER.warn("Wind particle {} cannot be shown in the workshop", entry, why);
+        if (HIDDEN.add(entry) && why != null)
+            GuidingWind.LOGGER.warn("Wind particle {} cannot be shown in the workshop", entry, why);
     }
 
     /** Lets a particle play its next moment. False: it is over, or cannot go further out of its own setting; it stays as it is. */
@@ -114,12 +132,14 @@ public final class WindParticles {
             Particle p = build(o, 0, 0, 0, vx, vy, vz);
             if (p == null) return null;
             p.setPos(x, y, z);
-            var a = (com.repit.guidingwind.mixin.ParticleAccess) p;
+            var a = (ParticleAccess) p;
             a.guidingwind$xo(x);
             a.guidingwind$yo(y);
             a.guidingwind$zo(z);
             return p;
-        } catch (RuntimeException | OutOfMemoryError | StackOverflowError e) { // settings far too big, or a type made for its own use only
+        } catch (RuntimeException
+                | OutOfMemoryError
+                | StackOverflowError e) { // settings far too big, or a type made for its own use only
             BROKEN.add(entry);
             GuidingWind.LOGGER.warn("Wind particle {} cannot be used", entry, e);
             return null;
@@ -139,9 +159,10 @@ public final class WindParticles {
      * built at the centre and moved.
      */
     private static boolean aimed(ParticleOptions o) {
-        if (!(java.lang.management.ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean memory)) return false;
+        if (!(ManagementFactory.getThreadMXBean() instanceof ThreadMXBean memory)) return false;
         long near = 0;
-        for (double far : new double[]{0.5, 0.5, 1, 2, 3, 4, 6, 8, 12, 16}) { // the first one only loads its classes; small steps: it may double at each
+        for (double far : new double[] {0.5, 0.5, 1, 2, 3, 4, 6, 8, 12, 16
+        }) { // the first one only loads its classes; small steps: it may double at each
             long before = memory.getCurrentThreadAllocatedBytes();
             Particle p = build(o, far, 0, 0, 0.1, 0, 0);
             long cost = memory.getCurrentThreadAllocatedBytes() - before;
@@ -161,14 +182,15 @@ public final class WindParticles {
     }
 
     /** Type and settings of an entry, for the editor: those written, else those seen, else some that work; null: none found. */
-    static net.minecraft.nbt.CompoundTag settings(String entry) {
+    static CompoundTag settings(String entry) {
         var level = Minecraft.getInstance().level;
         if (level == null) return null;
         int data = entry.indexOf('{');
-        if (data >= 0) try {
-            return net.minecraft.nbt.TagParser.parseTag(entry.substring(data));
-        } catch (Exception ignored) {
-        }
+        if (data >= 0)
+            try {
+                return TagParser.parseTag(entry.substring(data));
+            } catch (Exception ignored) {
+            }
         ParticleType<?> type = BuiltInRegistries.PARTICLE_TYPE.get(id(entry));
         ParticleOptions o = SEEN.get(type);
         var v = o == null ? null : new ParticleSettings(type, level).write(o);
@@ -178,9 +200,13 @@ public final class WindParticles {
     /** True if this entry's type has settings of its own. */
     static boolean hasSettings(String entry) {
         ResourceLocation id = id(entry);
-        return id != null && Minecraft.getInstance().level != null && BuiltInRegistries.PARTICLE_TYPE.containsKey(id)
+        return id != null
+                && Minecraft.getInstance().level != null
+                && BuiltInRegistries.PARTICLE_TYPE.containsKey(id)
                 && !(BuiltInRegistries.PARTICLE_TYPE.get(id) instanceof SimpleParticleType)
-                && !new ParticleSettings(BuiltInRegistries.PARTICLE_TYPE.get(id), Minecraft.getInstance().level).names().isEmpty();
+                && !new ParticleSettings(BuiltInRegistries.PARTICLE_TYPE.get(id), Minecraft.getInstance().level)
+                        .names()
+                        .isEmpty();
     }
 
     private WindParticles() {}

@@ -2,17 +2,16 @@ package com.repit.guidingwind.client.screen;
 
 import static com.repit.guidingwind.client.screen.Ink.*;
 
+import com.repit.guidingwind.client.Favorites;
 import com.repit.guidingwind.client.screen.CompassScreen.*;
 import com.repit.guidingwind.network.*;
 import com.repit.guidingwind.target.CompassTarget;
 import java.util.*;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.*;
 import net.minecraft.world.item.*;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Structures, biomes or groups (and, in {@link DimensionsPage}, the places of a dimension): one section per mod, favourites first; an entry opens its 3D view. */
@@ -24,7 +23,8 @@ class TargetPage extends SplitPage {
         all.sort(CHEAP);
     }
 
-    static final Comparator<Row> CHEAP = Comparator.comparingInt((Row r) -> r.cost()).thenComparing(r -> r.title().getString());
+    static final Comparator<Row> CHEAP = Comparator.comparingInt((Row r) -> r.cost())
+            .thenComparing(r -> r.title().getString());
 
     /** The line of a place; {@code key}: the dimension it is in, on the page that has several. */
     final Row row(OpenCompassPayload.Entry entry, String key) {
@@ -32,8 +32,20 @@ class TargetPage extends SplitPage {
         Component title = t.displayName();
         String ns = t.id().getNamespace();
         Mod mod = book.mod(ns);
-        return new Row(Kind.ENTRY, t, entry.cost(), title, mod.name(), TargetIcons.icon(t),
-                (title.getString() + " " + t.id() + " " + t.id().getPath().replace('_', ' ').replace('/', ' ') + " " + mod.name()).toLowerCase(Locale.ROOT), null, ns, key, -1);
+        return new Row(
+                Kind.ENTRY,
+                t,
+                entry.cost(),
+                title,
+                mod.name(),
+                TargetIcons.icon(t),
+                (title.getString() + " " + t.id() + " "
+                                + t.id().getPath().replace('_', ' ').replace('/', ' ') + " " + mod.name())
+                        .toLowerCase(Locale.ROOT),
+                null,
+                ns,
+                key,
+                -1);
     }
 
     @Override
@@ -49,17 +61,40 @@ class TargetPage extends SplitPage {
         boolean searching = !q.isEmpty() || !modTokens.isEmpty(); // a search shows every match, folded or not
         // Favourites first (right-click a row to add or remove it); they also stay in their mod's section.
         List<Row> favs = new ArrayList<>();
-        sections.values().forEach(rows -> rows.forEach(r -> { if (com.repit.guidingwind.client.Favorites.has(r.target())) favs.add(r); }));
+        sections.values()
+                .forEach(rows -> rows.forEach(r -> {
+                    if (Favorites.has(r.target())) favs.add(r);
+                }));
         if (!favs.isEmpty()) {
             boolean folded = !searching && CompassScreen.FOLDED_MODS.contains(CompassScreen.FAV_KEY);
-            shown.add(new Row(Kind.HEADER, null, 0, Component.translatable("screen.guidingwind.favorites"), String.valueOf(favs.size()),
-                    ItemStack.EMPTY, "", null, CompassScreen.FAV_KEY, null, folded ? 1 : 0));
+            shown.add(new Row(
+                    Kind.HEADER,
+                    null,
+                    0,
+                    Component.translatable("screen.guidingwind.favorites"),
+                    String.valueOf(favs.size()),
+                    ItemStack.EMPTY,
+                    "",
+                    null,
+                    CompassScreen.FAV_KEY,
+                    null,
+                    folded ? 1 : 0));
             if (!folded) shown.addAll(favs);
         }
         sections.forEach((ns, rows) -> {
             boolean folded = !searching && sections.size() > 1 && !OPENED.contains(chapter.key() + "/" + ns);
-            shown.add(new Row(Kind.HEADER, null, 0, Component.literal(book.mods.get(ns).name()), String.valueOf(rows.size()),
-                    ItemStack.EMPTY, "", null, ns, null, folded ? 1 : 0));
+            shown.add(new Row(
+                    Kind.HEADER,
+                    null,
+                    0,
+                    Component.literal(book.mods.get(ns).name()),
+                    String.valueOf(rows.size()),
+                    ItemStack.EMPTY,
+                    "",
+                    null,
+                    ns,
+                    null,
+                    folded ? 1 : 0));
             if (!folded) shown.addAll(rows);
         });
     }
@@ -69,7 +104,10 @@ class TargetPage extends SplitPage {
 
     @Override
     void choose(Row r) {
-        if (r.kind() != Kind.HEADER || r.ns().equals(CompassScreen.FAV_KEY)) { super.choose(r); return; }
+        if (r.kind() != Kind.HEADER || r.ns().equals(CompassScreen.FAV_KEY)) {
+            super.choose(r);
+            return;
+        }
         String key = chapter.key() + "/" + r.ns();
         if (!OPENED.remove(key)) OPENED.add(key);
         refresh();
@@ -94,10 +132,14 @@ class TargetPage extends SplitPage {
         super.drawName(g, mouseX, mouseY);
         if (chosen.target() == null) return;
         Row r = chosen; // a star keeps it at the top of the list
-        boolean fav = com.repit.guidingwind.client.Favorites.has(r.target()), overStar = over(mouseX, mouseY, rx + RW - 14, ry - 3, 16, 16);
+        boolean fav = Favorites.has(r.target()), overStar = over(mouseX, mouseY, rx + RW - 14, ry - 3, 16, 16);
         star(g, rx + RW - 12, ry + 1, fav ? GOLD : overStar ? CREAM : BAND_SOFT);
-        Component label = Component.translatable(fav ? "screen.guidingwind.favorites.remove" : "screen.guidingwind.favorites.add");
-        if (overStar) book.tooltip(List.of(label, Component.translatable("screen.guidingwind.favorites.hint").withStyle(net.minecraft.ChatFormatting.GRAY)));
+        Component label = Component.translatable(
+                fav ? "screen.guidingwind.favorites.remove" : "screen.guidingwind.favorites.add");
+        if (overStar)
+            book.tooltip(List.of(
+                    label,
+                    Component.translatable("screen.guidingwind.favorites.hint").withStyle(ChatFormatting.GRAY)));
         book.hits.add(new Hit(rx + RW - 14, ry - 3, rx + RW + 2, ry + 13, () -> favorite(r), label.getString()));
     }
 
@@ -113,11 +155,16 @@ class TargetPage extends SplitPage {
 
     @Override
     String narrate(Row r) {
-        return super.narrate(r) + (r.target() != null && com.repit.guidingwind.client.Favorites.has(r.target()) ? ", " + Component.translatable("screen.guidingwind.favorites").getString() : "");
+        return super.narrate(r)
+                + (r.target() != null && Favorites.has(r.target())
+                        ? ", "
+                                + Component.translatable("screen.guidingwind.favorites")
+                                        .getString()
+                        : "");
     }
 
     private void favorite(Row r) {
-        com.repit.guidingwind.client.Favorites.toggle(r.target());
+        Favorites.toggle(r.target());
         refresh();
     }
 

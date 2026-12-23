@@ -10,7 +10,10 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record SelectMissionRoutePayload(String mission, int route) implements CustomPacketPayload {
     public static final Type<SelectMissionRoutePayload> TYPE = new Type<>(GuidingWind.id("select_mission_route"));
     public static final StreamCodec<ByteBuf, SelectMissionRoutePayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.stringUtf8(512), SelectMissionRoutePayload::mission, ByteBufCodecs.VAR_INT, SelectMissionRoutePayload::route,
+            ByteBufCodecs.stringUtf8(512),
+            SelectMissionRoutePayload::mission,
+            ByteBufCodecs.VAR_INT,
+            SelectMissionRoutePayload::route,
             SelectMissionRoutePayload::new);
 
     @Override

@@ -1,12 +1,11 @@
 package com.repit.guidingwind.client.screen;
 
 import com.repit.guidingwind.target.CompassTarget;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ItemLike;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * Icon for a target row. Keyword table on the id path, first match wins; extend with
@@ -79,12 +78,13 @@ public final class TargetIcons {
         for (Map.Entry<String, ItemLike> e : KEYWORDS.entrySet()) {
             if (path.contains(e.getKey())) return new ItemStack(e.getValue());
         }
-        return new ItemStack(switch (target.kind()) {
-            case STRUCTURE -> Items.FILLED_MAP;
-            case STRUCTURE_TAG -> Items.BOOKSHELF;
-            case BIOME -> Items.GRASS_BLOCK;
-            case BIOME_TAG -> Items.MOSS_BLOCK;
-        });
+        return new ItemStack(
+                switch (target.kind()) {
+                    case STRUCTURE -> Items.FILLED_MAP;
+                    case STRUCTURE_TAG -> Items.BOOKSHELF;
+                    case BIOME -> Items.GRASS_BLOCK;
+                    case BIOME_TAG -> Items.MOSS_BLOCK;
+                });
     }
 
     private TargetIcons() {}

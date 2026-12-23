@@ -2,8 +2,11 @@ package com.repit.guidingwind.guide;
 
 import com.repit.guidingwind.GuidingWind;
 import com.repit.guidingwind.config.ServerConfig;
+import com.repit.guidingwind.search.TargetCatalog;
 import com.repit.guidingwind.target.CompassTarget;
 import com.repit.guidingwind.value.RouteIndex;
+import java.util.*;
+import java.util.function.ToIntFunction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -15,9 +18,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.*;
-import java.util.function.ToIntFunction;
-
 /**
  * Grimoire tiers. Every chapter (structures, biomes, groups, bestiary) is cut into 3 tiers by price,
  * automatically (so any mod's entries fall in place): the cheapest third is tier 1, open from the
@@ -28,7 +28,10 @@ import java.util.function.ToIntFunction;
 public final class Tiers {
 
     public enum Chapter {
-        STRUCTURES, BIOMES, GROUPS, BESTIARY;
+        STRUCTURES,
+        BIOMES,
+        GROUPS,
+        BESTIARY;
 
         public String key() {
             return name().toLowerCase(Locale.ROOT);
@@ -48,10 +51,12 @@ public final class Tiers {
     public static final int MAX = 3;
     /** No setting while tiers are set aside: a player would change it for nothing. */
     public static final ServerConfig.TierMode MODE = ServerConfig.TierMode.EMERALDS;
+
     private static final String TAG = GuidingWind.MODID + ":tiers";
 
     public static boolean enabled() {
-        return false; // set aside on 20/12/2026: a bookmark opens its whole chapter. The rest of this class is kept as a reference
+        return false; // set aside on 20/12/2026: a bookmark opens its whole chapter. The rest of this class is kept as
+        // a reference
     }
 
     /** Highest tier this player has opened in the chapter (1..3; 3 when tiers are off). */
@@ -78,8 +83,13 @@ public final class Tiers {
     public static void unlock(ServerPlayer player, Chapter c, int tier) {
         if (!enabled()) return;
         grant(player, c, tier);
-        player.displayClientMessage(Component.translatable("message.guidingwind.tier_unlocked", tier,
-                Component.translatable("screen.guidingwind.tab." + (c == Chapter.BESTIARY ? "bestiary" : c.key()))), true);
+        player.displayClientMessage(
+                Component.translatable(
+                        "message.guidingwind.tier_unlocked",
+                        tier,
+                        Component.translatable(
+                                "screen.guidingwind.tab." + (c == Chapter.BESTIARY ? "bestiary" : c.key()))),
+                true);
     }
 
     public static int emeraldCost(int tier) {
@@ -98,7 +108,8 @@ public final class Tiers {
         if (cost > 0) { // paid in creative too, so the tiers can be tested
             var inv = player.getInventory();
             if (inv.countItem(Items.EMERALD) < cost) {
-                player.displayClientMessage(Component.translatable("message.guidingwind.tier_no_emeralds", cost, next), true);
+                player.displayClientMessage(
+                        Component.translatable("message.guidingwind.tier_no_emeralds", cost, next), true);
                 return false;
             }
             int left = cost;
@@ -111,8 +122,13 @@ public final class Tiers {
             }
         }
         grant(player, c, next);
-        player.displayClientMessage(Component.translatable("message.guidingwind.tier_unlocked", next,
-                Component.translatable("screen.guidingwind.tab." + (c == Chapter.BESTIARY ? "bestiary" : c.key()))), true);
+        player.displayClientMessage(
+                Component.translatable(
+                        "message.guidingwind.tier_unlocked",
+                        next,
+                        Component.translatable(
+                                "screen.guidingwind.tab." + (c == Chapter.BESTIARY ? "bestiary" : c.key()))),
+                true);
         return true;
     }
 
@@ -125,7 +141,8 @@ public final class Tiers {
     public static Map<CompassTarget, Integer> targetTiers(ServerLevel level, Collection<CompassTarget> targets) {
         Map<CompassTarget, Integer> out = new HashMap<>();
         Map<Chapter, List<CompassTarget>> byChapter = new EnumMap<>(Chapter.class);
-        for (CompassTarget t : targets) byChapter.computeIfAbsent(Chapter.of(t), k -> new ArrayList<>()).add(t);
+        for (CompassTarget t : targets)
+            byChapter.computeIfAbsent(Chapter.of(t), k -> new ArrayList<>()).add(t);
         byChapter.forEach((c, list) -> out.putAll(rankTiers(list, t -> XpEconomy.cost(level, t))));
         return out;
     }
@@ -133,7 +150,7 @@ public final class Tiers {
     public static int targetTier(ServerLevel level, CompassTarget target) {
         List<CompassTarget> same = new ArrayList<>();
         Chapter c = Chapter.of(target);
-        for (CompassTarget t : com.repit.guidingwind.search.TargetCatalog.get(level).all()) if (Chapter.of(t) == c) same.add(t);
+        for (CompassTarget t : TargetCatalog.get(level).all()) if (Chapter.of(t) == c) same.add(t);
         if (!same.contains(target)) same.add(target);
         return rankTiers(same, t -> XpEconomy.cost(level, t)).getOrDefault(target, 1);
     }

@@ -2,9 +2,11 @@ package com.repit.guidingwind.item;
 
 import com.repit.guidingwind.config.CommonConfig;
 import com.repit.guidingwind.registry.ModRegistry;
+import java.util.Locale;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.neoforged.fml.ModList;
 
 /**
  * Upgrades of the Guiding Compass. There is one compass; each upgrade is added to it, in any order,
@@ -13,7 +15,14 @@ import net.minecraft.world.level.Level;
  * See {@link CommonConfig} to switch a feature off, or to give every feature to every compass.
  */
 public enum CompassFeature {
-    NETHER, BESTIARY, CAVES, STARS, GROUPS, ATLAS, DIVINATION, AIRCRAFT; // a bit each on the compass: only ever add at the end
+    NETHER,
+    BESTIARY,
+    CAVES,
+    STARS,
+    GROUPS,
+    ATLAS,
+    DIVINATION,
+    AIRCRAFT; // a bit each on the compass: only ever add at the end
 
     /** Chapters every compass opened before bookmarks had to be collected: a compass of that time keeps them. */
     private static final int BEFORE = 1 << 4 | 1 << 5 | 1 << 6 | 1 << 7;
@@ -24,7 +33,7 @@ public enum CompassFeature {
     }
 
     public String id() {
-        return name().toLowerCase(java.util.Locale.ROOT);
+        return name().toLowerCase(Locale.ROOT);
     }
 
     /** The chapter of the book its bookmark opens. */
@@ -38,13 +47,16 @@ public enum CompassFeature {
 
     /** Its bookmark can be made and found: bookmarks are wanted, the feature is on, and the mod it needs is there. */
     public boolean offered() {
-        String mod = switch (this) {
-            case BESTIARY -> "fieldguide";
-            case ATLAS -> "surveyor";
-            case AIRCRAFT -> "simulated";
-            default -> null;
-        };
-        return CommonConfig.REQUIRE_UPGRADES.get() && enabled() && (mod == null || net.neoforged.fml.ModList.get().isLoaded(mod));
+        String mod =
+                switch (this) {
+                    case BESTIARY -> "fieldguide";
+                    case ATLAS -> "surveyor";
+                    case AIRCRAFT -> "simulated";
+                    default -> null;
+                };
+        return CommonConfig.REQUIRE_UPGRADES.get()
+                && enabled()
+                && (mod == null || ModList.get().isLoaded(mod));
     }
 
     public static int offeredMask() {
@@ -71,8 +83,9 @@ public enum CompassFeature {
         if (!enabled()) return false;
         if (!CommonConfig.REQUIRE_UPGRADES.get()) return true;
         // Creative: any Guiding Compass in hand has every enabled feature (tiers still have to be unlocked).
-        if (player.getAbilities().instabuild && (player.getMainHandItem().getItem() instanceof GuidingCompassItem
-                || player.getOffhandItem().getItem() instanceof GuidingCompassItem)) return true;
+        if (player.getAbilities().instabuild
+                && (player.getMainHandItem().getItem() instanceof GuidingCompassItem
+                        || player.getOffhandItem().getItem() instanceof GuidingCompassItem)) return true;
         return has(player.getMainHandItem(), this) || has(player.getOffhandItem(), this);
     }
 

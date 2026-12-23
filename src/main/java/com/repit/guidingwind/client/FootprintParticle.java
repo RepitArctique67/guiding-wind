@@ -7,6 +7,7 @@ import net.minecraft.client.particle.*;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -33,15 +34,21 @@ public class FootprintParticle extends TextureSheetParticle {
     private final SpriteSet sprites;
     /** Half-axes of the quad: A along the heading (toes forward), B across. */
     private final float ax, az, bx, bz;
+
     private final boolean left;
     private final int phase;
     private TextureAtlasSprite glow;
 
-    protected FootprintParticle(ClientLevel level, double x, double y, double z, double hx, double foot, double hz, SpriteSet sprites) {
+    protected FootprintParticle(
+            ClientLevel level, double x, double y, double z, double hx, double foot, double hz, SpriteSet sprites) {
         super(level, x, y, z);
         this.sprites = sprites;
         double h = Math.sqrt(hx * hx + hz * hz);
-        if (h < 1.0E-6) { hx = 1; hz = 0; h = 1; }
+        if (h < 1.0E-6) {
+            hx = 1;
+            hz = 0;
+            h = 1;
+        }
         hx /= h;
         hz /= h;
         float jitter = (random.nextFloat() - 0.5f) * 0.12f; // prints are never perfectly aligned
@@ -71,8 +78,13 @@ public class FootprintParticle extends TextureSheetParticle {
 
     @Override
     public void tick() {
-        xo = x; yo = y; zo = z; // never moves
-        if (age++ >= lifetime) { remove(); return; }
+        xo = x;
+        yo = y;
+        zo = z; // never moves
+        if (age++ >= lifetime) {
+            remove();
+            return;
+        }
         if (!WindGuide.visible()) lifetime = Math.min(lifetime, age + 10); // compass put away: fade out quickly
         float in = age / (float) FADE_IN, out = (lifetime - age) / (float) FADE_OUT;
         alpha = MAX_ALPHA * Mth.clamp(Math.min(in, out), 0f, 1f);
@@ -94,7 +106,8 @@ public class FootprintParticle extends TextureSheetParticle {
     }
 
     /** One flat quad of the print's size at height py, both faces (left foot = mirrored sprite). */
-    private void quad(VertexConsumer buffer, float px, float py, float pz, float su0, float su1, float v0, float v1, float a) {
+    private void quad(
+            VertexConsumer buffer, float px, float py, float pz, float su0, float su1, float v0, float v1, float a) {
         if (a <= 0.004f) return;
         float u0 = left ? su1 : su0, u1 = left ? su0 : su1;
         // Corners: back-left, back-right, front-right, front-left (v0 = toes = front).
@@ -122,7 +135,7 @@ public class FootprintParticle extends TextureSheetParticle {
 
     /** The beam rises a little above the print: keep it from being culled too early at screen edges. */
     @Override
-    public net.minecraft.world.phys.AABB getRenderBoundingBox(float partialTicks) {
+    public AABB getRenderBoundingBox(float partialTicks) {
         return getBoundingBox().inflate(HALF * 1.5, BEAM_HEIGHT + 0.1, HALF * 1.5);
     }
 
@@ -133,8 +146,15 @@ public class FootprintParticle extends TextureSheetParticle {
 
     public record Provider(SpriteSet sprites) implements ParticleProvider<SimpleParticleType> {
         @Override
-        public @Nullable Particle createParticle(SimpleParticleType type, ClientLevel level, double x, double y, double z,
-                                                 double vx, double vy, double vz) {
+        public @Nullable Particle createParticle(
+                SimpleParticleType type,
+                ClientLevel level,
+                double x,
+                double y,
+                double z,
+                double vx,
+                double vy,
+                double vz) {
             return new FootprintParticle(level, x, y, z, vx, vy, vz, sprites);
         }
     }

@@ -19,7 +19,10 @@ public final class HuntGlow {
     public static boolean glows(int entityId) {
         Long t = UNTIL.get(entityId);
         if (t == null) return false;
-        if (t < System.currentTimeMillis()) { UNTIL.remove(entityId); return false; }
+        if (t < System.currentTimeMillis()) {
+            UNTIL.remove(entityId);
+            return false;
+        }
         return true;
     }
 

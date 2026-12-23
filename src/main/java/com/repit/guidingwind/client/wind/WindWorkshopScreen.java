@@ -1,11 +1,15 @@
 package com.repit.guidingwind.client.wind;
 
+import com.repit.guidingwind.client.screen.Leather;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
+import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -21,12 +25,15 @@ public class WindWorkshopScreen extends Screen {
         return parent;
     }
     /** One wind and one ablaze wind, whatever their sprites ({@link WindSkin}). */
-    private final List<String> styles = new ArrayList<>(List.of("own", "own_fire", "firefly", "bubble", "dust_ball", "mist", "tumbleweed", "ally", "footprint"));
+    private final List<String> styles = new ArrayList<>(
+            List.of("own", "own_fire", "firefly", "bubble", "dust_ball", "mist", "tumbleweed", "ally", "footprint"));
+
     private int index;
     private WindDef d;
     private Component message;
     /** Its settings when this page opened on it, to undo. */
     private WindDef before;
+
     private static boolean advanced;
     private boolean sure;
 
@@ -47,16 +54,21 @@ public class WindWorkshopScreen extends Screen {
     @Override
     protected void init() {
         build();
-        com.repit.guidingwind.client.screen.Leather.autoTips(children()); // an explanation on every setting
+        Leather.autoTips(children()); // an explanation on every setting
     }
 
     private void build() {
         d = WindPacks.raw(style());
         int x = 10, w = 120, x2 = x + w + 6, y0 = 28, y = y0 + 24, row = 20;
-        addRenderableWidget(Button.builder(Component.literal("<"), b -> pick(-1)).bounds(x, y0, 20, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
-        addRenderableWidget(Button.builder(Component.literal(">"), b -> pick(1)).bounds(x2 + w - 20, y0, 20, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.literal("<"), b -> pick(-1))
+                .bounds(x, y0, 20, 18)
+                .build(Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.literal(">"), b -> pick(1))
+                .bounds(x2 + w - 20, y0, 20, 18)
+                .build(Leather.Strip::new));
         if (WindPacks.custom(style())) { // its maker names it
-            var name = new net.minecraft.client.gui.components.EditBox(font, x + 24, y0, w * 2 + 6 - 48, 18, Component.translatable("screen.guidingwind.workshop.name"));
+            var name = new EditBox(
+                    font, x + 24, y0, w * 2 + 6 - 48, 18, Component.translatable("screen.guidingwind.workshop.name"));
             name.setMaxLength(24);
             name.setHint(Component.translatable("screen.guidingwind.workshop.name"));
             name.setValue(WindPacks.name(style()).getString());
@@ -67,66 +79,180 @@ public class WindWorkshopScreen extends Screen {
             addRenderableWidget(name);
         }
         // Left column: how it moves and glows. Right column: its colour, then the actions.
-        slider(x, y, w, "length", 0.2, 3, () -> d.length(), v -> set(v, d.lifetime(), d.density(), d.speed(), d.opacity(), d.tint(), d.light())); y += row;
-        slider(x, y, w, "lifetime", 0.2, 3, () -> d.lifetime(), v -> set(d.length(), v, d.density(), d.speed(), d.opacity(), d.tint(), d.light())); y += row;
-        slider(x, y, w, "density", 0, 4, () -> d.density(), v -> set(d.length(), d.lifetime(), v, d.speed(), d.opacity(), d.tint(), d.light())); y += row;
+        slider(
+                x,
+                y,
+                w,
+                "length",
+                0.2,
+                3,
+                () -> d.length(),
+                v -> set(v, d.lifetime(), d.density(), d.speed(), d.opacity(), d.tint(), d.light()));
+        y += row;
+        slider(
+                x,
+                y,
+                w,
+                "lifetime",
+                0.2,
+                3,
+                () -> d.lifetime(),
+                v -> set(d.length(), v, d.density(), d.speed(), d.opacity(), d.tint(), d.light()));
+        y += row;
+        slider(
+                x,
+                y,
+                w,
+                "density",
+                0,
+                4,
+                () -> d.density(),
+                v -> set(d.length(), d.lifetime(), v, d.speed(), d.opacity(), d.tint(), d.light()));
+        y += row;
         boolean mix = WindPacks.custom(style()); // any particle moves forward as told, even those made to stay in place
-        slider(x, y, w, mix ? "forward" : "speed", mix ? 0 : 0.2, 3, () -> d.speed(), v -> set(d.length(), d.lifetime(), d.density(), v, d.opacity(), d.tint(), d.light())); y += row;
-        slider(x, y, w, "opacity", 0.1, 1.5, () -> d.opacity(), v -> set(d.length(), d.lifetime(), d.density(), d.speed(), v, d.tint(), d.light())); y += row;
-        slider(x, y, w, "light", 0, 15, () -> d.light(), v -> set(d.length(), d.lifetime(), d.density(), d.speed(), d.opacity(), d.tint(), (int) Math.round(v))); y += row;
+        slider(
+                x,
+                y,
+                w,
+                mix ? "forward" : "speed",
+                mix ? 0 : 0.2,
+                3,
+                () -> d.speed(),
+                v -> set(d.length(), d.lifetime(), d.density(), v, d.opacity(), d.tint(), d.light()));
+        y += row;
+        slider(
+                x,
+                y,
+                w,
+                "opacity",
+                0.1,
+                1.5,
+                () -> d.opacity(),
+                v -> set(d.length(), d.lifetime(), d.density(), d.speed(), v, d.tint(), d.light()));
+        y += row;
+        slider(
+                x,
+                y,
+                w,
+                "light",
+                0,
+                15,
+                () -> d.light(),
+                v -> set(d.length(), d.lifetime(), d.density(), d.speed(), d.opacity(), d.tint(), (int) Math.round(v)));
+        y += row;
         boolean settings = mix && ParticleSettingsScreen.useful(style()); // only for a mix whose particles have some
-        if (mix) addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.particles"), b -> minecraft.setScreen(new ParticleBrowserScreen(this)))
-                .bounds(x, y, settings ? w / 2 - 2 : w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
-        if (settings) addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.settings"), b -> minecraft.setScreen(new ParticleSettingsScreen(this, style())))
-                .bounds(x + w / 2 + 2, y, w / 2 - 2, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        if (mix)
+            addRenderableWidget(Button.builder(
+                            Component.translatable("screen.guidingwind.workshop.particles"),
+                            b -> minecraft.setScreen(new ParticleBrowserScreen(this)))
+                    .bounds(x, y, settings ? w / 2 - 2 : w, 18)
+                    .build(Leather.Strip::new));
+        if (settings)
+            addRenderableWidget(Button.builder(
+                            Component.translatable("screen.guidingwind.workshop.settings"),
+                            b -> minecraft.setScreen(new ParticleSettingsScreen(this, style())))
+                    .bounds(x + w / 2 + 2, y, w / 2 - 2, 18)
+                    .build(Leather.Strip::new));
         y = y0 + 24;
         for (int c = 0; c < 3; c++) {
             int shift = 16 - 8 * c;
-            slider(x2, y, w, c == 0 ? "red" : c == 1 ? "green" : "blue", 0, 255, () -> d.tint() >> shift & 255,
-                    v -> set(d.length(), d.lifetime(), d.density(), d.speed(), d.opacity(), d.tint() & ~(255 << shift) | ((int) Math.round(v) & 255) << shift, d.light()));
+            slider(
+                    x2,
+                    y,
+                    w,
+                    c == 0 ? "red" : c == 1 ? "green" : "blue",
+                    0,
+                    255,
+                    () -> d.tint() >> shift & 255,
+                    v -> set(
+                            d.length(),
+                            d.lifetime(),
+                            d.density(),
+                            d.speed(),
+                            d.opacity(),
+                            d.tint() & ~(255 << shift) | ((int) Math.round(v) & 255) << shift,
+                            d.light()));
             y += row;
         }
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.test"), b -> {
-            if (!WindTest.start(style())) b.setMessage(Component.translatable("screen.guidingwind.workshop.test_unavailable"));
-        }).bounds(x2, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new)); y += row;
+                    if (!WindTest.start(style()))
+                        b.setMessage(Component.translatable("screen.guidingwind.workshop.test_unavailable"));
+                })
+                .bounds(x2, y, w, 18)
+                .build(Leather.Strip::new));
+        y += row;
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.undo"), b -> {
-            WindPacks.restore(style(), before);
-            message = Component.translatable("screen.guidingwind.workshop.undone");
-            rebuildWidgets();
-        }).bounds(x2, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new)); y += row;
+                    WindPacks.restore(style(), before);
+                    message = Component.translatable("screen.guidingwind.workshop.undone");
+                    rebuildWidgets();
+                })
+                .bounds(x2, y, w, 18)
+                .build(Leather.Strip::new));
+        y += row;
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.reset"), b -> {
-            WindPacks.reset(style()); // its settings and its mix; where it is used stays
-            message = Component.translatable("screen.guidingwind.workshop.reset_done", WindPacks.name(WindSkin.draw(style())));
-            rebuildWidgets();
-        }).bounds(x2, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new)); y += row;
-        addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.advanced"), b -> { advanced = !advanced; rebuildWidgets(); }).bounds(x2, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+                    WindPacks.reset(style()); // its settings and its mix; where it is used stays
+                    message = Component.translatable(
+                            "screen.guidingwind.workshop.reset_done", WindPacks.name(WindSkin.draw(style())));
+                    rebuildWidgets();
+                })
+                .bounds(x2, y, w, 18)
+                .build(Leather.Strip::new));
+        y += row;
+        addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.advanced"), b -> {
+                    advanced = !advanced;
+                    rebuildWidgets();
+                })
+                .bounds(x2, y, w, 18)
+                .build(Leather.Strip::new));
         y += row + 2;
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose()).bounds(WindPacks.mine(style()) ? x2 : x, y, WindPacks.mine(style()) ? w : w * 2 + 6, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
-        if (WindPacks.mine(style())) addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.delete"), b -> {
-            if (!sure) { // asked twice
-                sure = true;
-                b.setMessage(Component.translatable("screen.guidingwind.workshop.delete_sure"));
-                return;
-            }
-            WindPacks.delete(style());
-            onClose();
-        }).bounds(x, y, w, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose())
+                .bounds(WindPacks.mine(style()) ? x2 : x, y, WindPacks.mine(style()) ? w : w * 2 + 6, 18)
+                .build(Leather.Strip::new));
+        if (WindPacks.mine(style()))
+            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.delete"), b -> {
+                        if (!sure) { // asked twice
+                            sure = true;
+                            b.setMessage(Component.translatable("screen.guidingwind.workshop.delete_sure"));
+                            return;
+                        }
+                        WindPacks.delete(style());
+                        onClose();
+                    })
+                    .bounds(x, y, w, 18)
+                    .build(Leather.Strip::new));
         sure = false;
         if (!advanced) return;
         int ax = 272, aw = Math.min(150, width - ax - 6);
         if (aw < 60) return;
         y = 190;
-        addRenderableWidget(Button.builder(Component.translatable(WindTest.debug ? "screen.guidingwind.workshop.debug_on" : "screen.guidingwind.workshop.debug_off"), b -> {
-            WindTest.debug = !WindTest.debug;
-            rebuildWidgets();
-        }).bounds(ax, y, aw, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
-        addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.folder"), b -> net.minecraft.Util.getPlatform().openPath(WindFolder.ensure())).bounds(ax, y + 20, aw / 2 - 2, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+        addRenderableWidget(Button.builder(
+                        Component.translatable(
+                                WindTest.debug
+                                        ? "screen.guidingwind.workshop.debug_on"
+                                        : "screen.guidingwind.workshop.debug_off"),
+                        b -> {
+                            WindTest.debug = !WindTest.debug;
+                            rebuildWidgets();
+                        })
+                .bounds(ax, y, aw, 18)
+                .build(Leather.Strip::new));
+        addRenderableWidget(
+                Button.builder(Component.translatable("screen.guidingwind.workshop.folder"), b -> Util.getPlatform()
+                                .openPath(WindFolder.ensure()))
+                        .bounds(ax, y + 20, aw / 2 - 2, 18)
+                        .build(Leather.Strip::new));
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.workshop.export"), b -> {
-            WindPacks.save();
-            var out = WindFolder.export();
-            message = out != null ? Component.translatable("screen.guidingwind.workshop.exported", out.getFileName().toString()) : Component.translatable("screen.guidingwind.workshop.export_failed");
-            if (out != null) net.minecraft.Util.getPlatform().openPath(out.getParent());
-        }).bounds(ax + aw / 2 + 2, y + 20, aw / 2 - 2, 18).build(com.repit.guidingwind.client.screen.Leather.Strip::new));
+                    WindPacks.save();
+                    var out = WindFolder.export();
+                    message = out != null
+                            ? Component.translatable(
+                                    "screen.guidingwind.workshop.exported",
+                                    out.getFileName().toString())
+                            : Component.translatable("screen.guidingwind.workshop.export_failed");
+                    if (out != null) Util.getPlatform().openPath(out.getParent());
+                })
+                .bounds(ax + aw / 2 + 2, y + 20, aw / 2 - 2, 18)
+                .build(Leather.Strip::new));
     }
 
     private void pick(int step) {
@@ -136,33 +262,40 @@ public class WindWorkshopScreen extends Screen {
         rebuildWidgets();
     }
 
-    private void set(double length, double lifetime, double density, double speed, double opacity, int tint, int light) {
+    private void set(
+            double length, double lifetime, double density, double speed, double opacity, int tint, int light) {
         d = d.with(length, lifetime, density, speed, opacity, tint, light);
         WindPacks.tweak(d); // live: every new particle of this style reads it
     }
 
-    private void slider(int x, int y, int w, String key, double min, double max, DoubleSupplier get, DoubleConsumer put) {
-        addRenderableWidget(new com.repit.guidingwind.client.screen.Leather.Groove(x, y, w, 18, Component.empty(), (get.getAsDouble() - min) / (max - min)) {
-            {
-                updateMessage();
-            }
+    private void slider(
+            int x, int y, int w, String key, double min, double max, DoubleSupplier get, DoubleConsumer put) {
+        addRenderableWidget(
+                new Leather.Groove(x, y, w, 18, Component.empty(), (get.getAsDouble() - min) / (max - min)) {
+                    {
+                        updateMessage();
+                    }
 
-            @Override
-            protected void updateMessage() {
-                double v = min + value * (max - min);
-                setMessage(Component.translatable("screen.guidingwind.workshop." + key, max > 20 || key.equals("light") ? String.valueOf((int) Math.round(v)) : String.format("%.2f", v)));
-            }
+                    @Override
+                    protected void updateMessage() {
+                        double v = min + value * (max - min);
+                        setMessage(Component.translatable(
+                                "screen.guidingwind.workshop." + key,
+                                max > 20 || key.equals("light")
+                                        ? String.valueOf((int) Math.round(v))
+                                        : String.format("%.2f", v)));
+                    }
 
-            @Override
-            protected void applyValue() {
-                put.accept(min + value * (max - min));
-            }
-        });
+                    @Override
+                    protected void applyValue() {
+                        put.accept(min + value * (max - min));
+                    }
+                });
     }
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        com.repit.guidingwind.client.screen.Leather.panel(g, 0, 0, 266, 242); // a panel at the left; the world stays visible for the test
+        Leather.panel(g, 0, 0, 266, 242); // a panel at the left; the world stays visible for the test
     }
 
     /** "Used in: caves, under water": what these settings will change. */
@@ -171,7 +304,8 @@ public class WindWorkshopScreen extends Screen {
         if (style().equals("footprint")) return Component.translatable("screen.guidingwind.workshop.used_tracks");
         if (places.isEmpty()) return Component.translatable("screen.guidingwind.workshop.used_nowhere");
         var list = Component.literal("");
-        for (int i = 0; i < places.size(); i++) list.append(i == 0 ? "" : ", ").append(MyWindsScreen.place(places.get(i)));
+        for (int i = 0; i < places.size(); i++)
+            list.append(i == 0 ? "" : ", ").append(MyWindsScreen.place(places.get(i)));
         return Component.translatable("screen.guidingwind.workshop.used_in", list);
     }
 
@@ -179,17 +313,22 @@ public class WindWorkshopScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         g.drawString(font, title, 10, 12, 0xFFE8DCC0, false);
-        if (!WindPacks.custom(style())) g.drawCenteredString(font, WindPacks.name(WindSkin.draw(style())), 10 + 123, 33, 0xFFFFFFFF);
-        g.drawWordWrap(font, message != null ? message : usedIn(), 10, 216, 246, message != null ? 0xFFE8DCC0 : 0xFFFFE08A);
-        int wx = 272, side = Math.min(150, Math.min(width - wx - 6, 52 + 6 * 20 - 28)); // the 3D window beside the panel
+        if (!WindPacks.custom(style()))
+            g.drawCenteredString(font, WindPacks.name(WindSkin.draw(style())), 10 + 123, 33, 0xFFFFFFFF);
+        g.drawWordWrap(
+                font, message != null ? message : usedIn(), 10, 216, 246, message != null ? 0xFFE8DCC0 : 0xFFFFE08A);
+        int wx = 272,
+                side = Math.min(150, Math.min(width - wx - 6, 52 + 6 * 20 - 28)); // the 3D window beside the panel
         if (side > 70) WindPreview3D.draw(g, wx, 28, wx + side, 28 + side, style(), d);
     }
 
     /** Files dropped on the window: imported into the wind folder (it reloads by itself). */
     @Override
-    public void onFilesDrop(java.util.List<java.nio.file.Path> files) {
+    public void onFilesDrop(List<Path> files) {
         int n = WindFolder.importFiles(files);
-        if (n > 0) minecraft.reloadResourcePacks(); // at once: the folder's watch may take a while, and misses a new sub-folder
+        if (n > 0)
+            minecraft
+                    .reloadResourcePacks(); // at once: the folder's watch may take a while, and misses a new sub-folder
         message = Component.translatable("screen.guidingwind.workshop.imported", n);
     }
 
@@ -206,7 +345,9 @@ public class WindWorkshopScreen extends Screen {
 
     @Override
     public void onClose() {
-        for (String s : WindPacks.customs()) if (WindPacks.mine(s) && WindPacks.raw(s).particles().isEmpty()) WindPacks.delete(s); // nothing was put in it
+        for (String s : WindPacks.customs())
+            if (WindPacks.mine(s) && WindPacks.raw(s).particles().isEmpty())
+                WindPacks.delete(s); // nothing was put in it
         minecraft.setScreen(parent);
     }
 }

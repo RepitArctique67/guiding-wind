@@ -15,11 +15,16 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record WindSharePayload(UUID player, String style, double x, double y, double z) implements CustomPacketPayload {
     public static final Type<WindSharePayload> TYPE = new Type<>(GuidingWind.id("wind_share"));
     public static final StreamCodec<ByteBuf, WindSharePayload> STREAM_CODEC = StreamCodec.composite(
-            UUIDUtil.STREAM_CODEC, WindSharePayload::player,
-            ByteBufCodecs.stringUtf8(64), WindSharePayload::style,
-            ByteBufCodecs.DOUBLE, WindSharePayload::x,
-            ByteBufCodecs.DOUBLE, WindSharePayload::y,
-            ByteBufCodecs.DOUBLE, WindSharePayload::z,
+            UUIDUtil.STREAM_CODEC,
+            WindSharePayload::player,
+            ByteBufCodecs.stringUtf8(64),
+            WindSharePayload::style,
+            ByteBufCodecs.DOUBLE,
+            WindSharePayload::x,
+            ByteBufCodecs.DOUBLE,
+            WindSharePayload::y,
+            ByteBufCodecs.DOUBLE,
+            WindSharePayload::z,
             WindSharePayload::new);
 
     @Override

@@ -3,6 +3,8 @@ package com.repit.guidingwind.target;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
+import java.util.Locale;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -13,14 +15,18 @@ import net.minecraft.util.StringRepresentable;
 public record CompassTarget(Kind kind, ResourceLocation id) {
 
     public enum Kind implements StringRepresentable {
-        STRUCTURE, STRUCTURE_TAG, BIOME, BIOME_TAG;
+        STRUCTURE,
+        STRUCTURE_TAG,
+        BIOME,
+        BIOME_TAG;
 
         public static final Codec<Kind> CODEC = StringRepresentable.fromEnum(Kind::values);
-        public static final StreamCodec<ByteBuf, Kind> STREAM_CODEC = ByteBufCodecs.VAR_INT.map(i -> values()[i], Kind::ordinal);
+        public static final StreamCodec<ByteBuf, Kind> STREAM_CODEC =
+                ByteBufCodecs.VAR_INT.map(i -> values()[i], Kind::ordinal);
 
         @Override
         public String getSerializedName() {
-            return name().toLowerCase(java.util.Locale.ROOT);
+            return name().toLowerCase(Locale.ROOT);
         }
 
         public boolean isBiome() {
@@ -33,13 +39,15 @@ public record CompassTarget(Kind kind, ResourceLocation id) {
     }
 
     public static final Codec<CompassTarget> CODEC = RecordCodecBuilder.create(i -> i.group(
-            Kind.CODEC.fieldOf("kind").forGetter(CompassTarget::kind),
-            ResourceLocation.CODEC.fieldOf("id").forGetter(CompassTarget::id)
-    ).apply(i, CompassTarget::new));
+                    Kind.CODEC.fieldOf("kind").forGetter(CompassTarget::kind),
+                    ResourceLocation.CODEC.fieldOf("id").forGetter(CompassTarget::id))
+            .apply(i, CompassTarget::new));
 
     public static final StreamCodec<ByteBuf, CompassTarget> STREAM_CODEC = StreamCodec.composite(
-            Kind.STREAM_CODEC, CompassTarget::kind,
-            ResourceLocation.STREAM_CODEC, CompassTarget::id,
+            Kind.STREAM_CODEC,
+            CompassTarget::kind,
+            ResourceLocation.STREAM_CODEC,
+            CompassTarget::id,
             CompassTarget::new);
 
     /**
@@ -48,10 +56,17 @@ public record CompassTarget(Kind kind, ResourceLocation id) {
      */
     public Component displayName() {
         String path = id.getPath().replace('/', '.');
-        if (!kind.isTag()) return Component.translatableWithFallback((kind == Kind.BIOME ? "biome." : "structure.") + id.getNamespace() + "." + path, pretty(id.getPath()));
+        if (!kind.isTag())
+            return Component.translatableWithFallback(
+                    (kind == Kind.BIOME ? "biome." : "structure.") + id.getNamespace() + "." + path,
+                    pretty(id.getPath()));
         String key = "tag.worldgen." + (kind.isBiome() ? "biome." : "structure.") + id.getNamespace() + "." + path;
-        if (kind.isBiome() && id.getPath().startsWith("has_structure/") && !net.minecraft.locale.Language.getInstance().has(key))
-            return Component.translatable("guidingwind.tag.has_structure", new CompassTarget(Kind.STRUCTURE, id.withPath(id.getPath().substring(14))).displayName());
+        if (kind.isBiome()
+                && id.getPath().startsWith("has_structure/")
+                && !Language.getInstance().has(key))
+            return Component.translatable(
+                    "guidingwind.tag.has_structure",
+                    new CompassTarget(Kind.STRUCTURE, id.withPath(id.getPath().substring(14))).displayName());
         return Component.translatableWithFallback(key, clean(id.getPath()));
     }
 

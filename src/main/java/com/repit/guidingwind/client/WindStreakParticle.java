@@ -1,12 +1,18 @@
 package com.repit.guidingwind.client;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.repit.guidingwind.client.wind.WindDef;
+import com.repit.guidingwind.client.wind.WindPacks;
+import java.util.Locale;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.*;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -61,25 +67,36 @@ public class WindStreakParticle extends TextureSheetParticle {
     private final SpriteSet sprites;
     private final Style style;
     /** This style's wind pack (its settings multiply the built-in look; the built-in packs change nothing). */
-    private final com.repit.guidingwind.client.wind.WindDef def;
+    private final WindDef def;
+
     private final int variant;
     private final float maxAlpha;
     /** Fixed half-axes of the quad: A along the wind (length), B across (height, toward the sky). */
     private float ax, ay, az, bx, by, bz;
+
     private final float half, halfH;
     /** Plane normal chosen at birth (toward the camera then), kept to re-orient smoothly. */
     private final Vector3f n0 = new Vector3f();
+
     private final WindSteer steer;
     private boolean counted = true;
     /** Cached light (see {@link #getLightColor}). */
     private int light;
 
-    protected WindStreakParticle(ClientLevel level, double x, double y, double z, double vx, double vy, double vz,
-                                 SpriteSet sprites, Style style) {
+    protected WindStreakParticle(
+            ClientLevel level,
+            double x,
+            double y,
+            double z,
+            double vx,
+            double vy,
+            double vz,
+            SpriteSet sprites,
+            Style style) {
         super(level, x, y, z);
         this.sprites = sprites;
         this.style = style;
-        this.def = com.repit.guidingwind.client.wind.WindPacks.of(style.name().toLowerCase(java.util.Locale.ROOT));
+        this.def = WindPacks.of(style.name().toLowerCase(Locale.ROOT));
         vx *= def.speed(); // the pack's speed
         vy *= def.speed();
         vz *= def.speed();
@@ -92,14 +109,17 @@ public class WindStreakParticle extends TextureSheetParticle {
         // Slow, Windy-like animation: ambient streaks live 5.5-7.5 s, gusts 2.5-3 s.
         this.lifetime = WindSteer.life(speed, random);
         boolean firefly = style.small();
-        float length = firefly ? style.baseLength + random.nextFloat() * 0.12f
+        float length = firefly
+                ? style.baseLength + random.nextFloat() * 0.12f
                 : style.baseLength * (gust ? 0.8f : 1f) + random.nextFloat() * 2.0f;
-        if (!firefly && !level.dimensionType().hasCeiling() && !level.canSeeSky(net.minecraft.core.BlockPos.containing(x, y, z))) length *= 0.45f; // smaller in caves (not under the Nether's roof)
+        if (!firefly && !level.dimensionType().hasCeiling() && !level.canSeeSky(BlockPos.containing(x, y, z)))
+            length *= 0.45f; // smaller in caves (not under the Nether's roof)
         if (firefly) this.lifetime = 90 + random.nextInt(50);
         this.lifetime = (int) Math.max(1, Math.round(lifetime * def.lifetime()));
         length *= (float) def.length();
         this.steer = new WindSteer(level, x, y, z, vx, vy, vz, random);
-        this.maxAlpha = (float) Math.min(1, ClientConfig.OPACITY.get() * (0.8 + random.nextFloat() * 0.2) * def.opacity());
+        this.maxAlpha =
+                (float) Math.min(1, ClientConfig.OPACITY.get() * (0.8 + random.nextFloat() * 0.2) * def.opacity());
         this.hasPhysics = false;
         this.gravity = 0;
         this.friction = 1.0f;
@@ -109,7 +129,9 @@ public class WindStreakParticle extends TextureSheetParticle {
         Vector3f a = new Vector3f((float) vx, (float) vy, (float) vz);
         if (a.lengthSquared() < 1.0E-8f) a.set(1, 0, 0);
         a.normalize();
-        Vec3 cam = viewer != null ? viewer : Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        Vec3 cam = viewer != null
+                ? viewer
+                : Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
         Vector3f toCam = new Vector3f((float) (cam.x - x), (float) (cam.y - y), (float) (cam.z - z));
         if (toCam.lengthSquared() < 1.0E-6f) toCam.set(0, 1, 0);
         toCam.normalize();
@@ -124,7 +146,8 @@ public class WindStreakParticle extends TextureSheetParticle {
 
         if (style.small() && pendingTrail != null) initTrail();
         if (WindGuide.dark && !style.small()) setColor(0.12f, 0.08f, 0.14f); // divination: black wind, a hint of violet
-        else if (def.tint() != 0xFFFFFF) setColor((def.tint() >> 16 & 255) / 255f, (def.tint() >> 8 & 255) / 255f, (def.tint() & 255) / 255f);
+        else if (def.tint() != 0xFFFFFF)
+            setColor((def.tint() >> 16 & 255) / 255f, (def.tint() >> 8 & 255) / 255f, (def.tint() & 255) / 255f);
         updateSprite();
         light = computeLight();
         live++;
@@ -177,7 +200,8 @@ public class WindStreakParticle extends TextureSheetParticle {
     private double reach(double[] from, double x, double y, double z) {
         for (int i = 1; i <= 5; i++) {
             double f = i / 4.0; // one step beyond: the little air
-            if (!WindField.open(level, from[0] + x * f, from[1] + y * f, from[2] + z * f)) return Math.max(0, (i - 2) / 4.0);
+            if (!WindField.open(level, from[0] + x * f, from[1] + y * f, from[2] + z * f))
+                return Math.max(0, (i - 2) / 4.0);
         }
         return 1;
     }
@@ -190,16 +214,35 @@ public class WindStreakParticle extends TextureSheetParticle {
         double f = s - i;
         Vec3 p0 = t[Math.max(0, i - 1)], p1 = t[i], p2 = t[i + 1], p3 = t[Math.min(t.length - 1, i + 2)];
         double f2 = f * f, f3 = f2 * f;
-        out[0] = 0.5 * (2 * p1.x + (-p0.x + p2.x) * f + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * f2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * f3);
-        out[1] = 0.5 * (2 * p1.y + (-p0.y + p2.y) * f + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * f2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * f3);
-        out[2] = 0.5 * (2 * p1.z + (-p0.z + p2.z) * f + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * f2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * f3);
+        out[0] = 0.5
+                * (2 * p1.x
+                        + (-p0.x + p2.x) * f
+                        + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * f2
+                        + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * f3);
+        out[1] = 0.5
+                * (2 * p1.y
+                        + (-p0.y + p2.y) * f
+                        + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * f2
+                        + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * f3);
+        out[2] = 0.5
+                * (2 * p1.z
+                        + (-p0.z + p2.z) * f
+                        + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * f2
+                        + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * f3);
     }
 
     private void trailTick() {
-        xo = x; yo = y; zo = z;
+        xo = x;
+        yo = y;
+        zo = z;
         double max = trail.length - 1.001;
-        if (age++ >= lifetime || s >= max) { remove(); return; }
-        if (style == Style.BUBBLE && lifetime - age > 10 && !level.getFluidState(PROBE.set(x, y, z)).is(net.minecraft.tags.FluidTags.WATER)) {
+        if (age++ >= lifetime || s >= max) {
+            remove();
+            return;
+        }
+        if (style == Style.BUBBLE
+                && lifetime - age > 10
+                && !level.getFluidState(PROBE.set(x, y, z)).is(FluidTags.WATER)) {
             lifetime = age + 10; // out of the water: pop
         }
         if (!WindGuide.visible()) lifetime = Math.min(lifetime, age + 10);
@@ -210,20 +253,40 @@ public class WindStreakParticle extends TextureSheetParticle {
         // Frame around the curve: tangent, u = tangent x up (horizontal), v = u x tangent.
         double tx = PA[0] - PB[0], ty = PA[1] - PB[1], tz = PA[2] - PB[2];
         double tl = tx * tx + ty * ty + tz * tz;
-        if (tl < 1.0E-6) { tx = 1; ty = 0; tz = 0; tl = 1; }
+        if (tl < 1.0E-6) {
+            tx = 1;
+            ty = 0;
+            tz = 0;
+            tl = 1;
+        }
         tl = Math.sqrt(tl);
-        tx /= tl; ty /= tl; tz /= tl;
+        tx /= tl;
+        ty /= tl;
+        tz /= tl;
         double ux = -tz, uz = tx, ul = ux * ux + uz * uz;
-        if (ul < 1.0E-4) { ux = 1; uz = 0; ul = 1; }
+        if (ul < 1.0E-4) {
+            ux = 1;
+            uz = 0;
+            ul = 1;
+        }
         ul = Math.sqrt(ul);
-        ux /= ul; uz /= ul;
+        ux /= ul;
+        uz /= ul;
         double vx = -uz * ty, vy = uz * tx - ux * tz, vz = ux * ty;
         double vl = Math.sqrt(vx * vx + vy * vy + vz * vz);
-        if (vl < 1.0E-5) { vx = vy = vz = 0; } else { vx /= vl; vy /= vl; vz /= vl; }
+        if (vl < 1.0E-5) {
+            vx = vy = vz = 0;
+        } else {
+            vx /= vl;
+            vy /= vl;
+            vz /= vl;
+        }
         ang += angSpeed;
         double c = Math.cos(ang) * rad, sn = Math.sin(ang) * rad;
         double br = 1 + 0.18 * Math.sin(age * 0.09 + ang0); // the beam breathes a little on its sides
-        double ox = (ux * c + vx * sn) * br, oy = vy * sn * br, oz = (uz * c + vz * sn) * br; // round beam (cylinder), floating
+        double ox = (ux * c + vx * sn) * br,
+                oy = vy * sn * br,
+                oz = (uz * c + vz * sn) * br; // round beam (cylinder), floating
         // A narrow place: the beam tightens before it, then opens again gently; nothing ever goes into a wall.
         point(trail, Math.min(max, s + 1), PA);
         double can = Math.min(reach(P, ox, oy, oz), reach(PA, ox, oy, oz));
@@ -235,11 +298,12 @@ public class WindStreakParticle extends TextureSheetParticle {
         updateSprite();
     }
 
-    private static final net.minecraft.core.BlockPos.MutableBlockPos PROBE = new net.minecraft.core.BlockPos.MutableBlockPos();
+    private static final BlockPos.MutableBlockPos PROBE = new BlockPos.MutableBlockPos();
 
     /** The shared wind movement ({@link WindSteer}), once per tick. */
     private void steer() {
-        if (!steer.step(level, x, y, z, age, style == Style.FIREFLY ? random : null)) lifetime = Math.min(lifetime, age + 12); // stuck: fade out
+        if (!steer.step(level, x, y, z, age, style == Style.FIREFLY ? random : null))
+            lifetime = Math.min(lifetime, age + 12); // stuck: fade out
         xd = steer.xd;
         yd = steer.yd;
         zd = steer.zd;
@@ -247,7 +311,9 @@ public class WindStreakParticle extends TextureSheetParticle {
     }
 
     /** Quad axes from the current velocity and the birth normal: A along the wind, B toward the sky. */
-    private static final Vector3f TA = new Vector3f(), TN = new Vector3f(), TB = new Vector3f(); // scratch, client thread only
+    private static final Vector3f TA = new Vector3f(),
+            TN = new Vector3f(),
+            TB = new Vector3f(); // scratch, client thread only
 
     private void orient() {
         Vector3f a = TA.set((float) xd, (float) yd, (float) zd);
@@ -259,8 +325,12 @@ public class WindStreakParticle extends TextureSheetParticle {
         n.normalize();
         Vector3f b = TB.set(a).cross(n).normalize();
         if (b.y < 0) b.negate();
-        ax = a.x * half; ay = a.y * half; az = a.z * half;
-        bx = b.x * halfH; by = b.y * halfH; bz = b.z * halfH;
+        ax = a.x * half;
+        ay = a.y * half;
+        az = a.z * half;
+        bx = b.x * halfH;
+        by = b.y * halfH;
+        bz = b.z * halfH;
     }
 
     private void updateSprite() {
@@ -287,7 +357,10 @@ public class WindStreakParticle extends TextureSheetParticle {
     }
 
     private void tickInner() {
-        if (trail != null) { trailTick(); return; }
+        if (trail != null) {
+            trailTick();
+            return;
+        }
         super.tick();
         if (removed) return;
         steer();
@@ -313,7 +386,10 @@ public class WindStreakParticle extends TextureSheetParticle {
         float px = (float) (Mth.lerp(partialTicks, xo, x) - cam.x());
         float py = (float) (Mth.lerp(partialTicks, yo, y) - cam.y());
         float pz = (float) (Mth.lerp(partialTicks, zo, z) - cam.z());
-        if (style.small()) { renderBillboard(buffer, camera, px, py, pz, partialTicks); return; }
+        if (style.small()) {
+            renderBillboard(buffer, camera, px, py, pz, partialTicks);
+            return;
+        }
         float u0 = getU0(), u1 = getU1(), v0 = getV0(), v1 = getV1();
         int light = getLightColor(partialTicks);
         // Front face.
@@ -327,7 +403,6 @@ public class WindStreakParticle extends TextureSheetParticle {
         vertex(buffer, px + ax - bx, py + ay - by, pz + az - bz, u1, v1, light);
         vertex(buffer, px - ax - bx, py - ay - by, pz - az - bz, u0, v1, light);
     }
-
 
     private int variantPhase() {
         return (int) (phaseSeed * 8);
@@ -347,7 +422,8 @@ public class WindStreakParticle extends TextureSheetParticle {
         return def.light() > 0 ? Math.max(own & 0xFFFF, def.light() << 4) | (own & 0xFFFF0000) : own;
     }
 
-    private void renderBillboard(VertexConsumer buffer, Camera camera, float px, float py, float pz, float partialTicks) {
+    private void renderBillboard(
+            VertexConsumer buffer, Camera camera, float px, float py, float pz, float partialTicks) {
         Vector3f l = camera.getLeftVector(), u = camera.getUpVector();
         float s = half; // radius
         float rx = -l.x() * s, ry = -l.y() * s, rz = -l.z() * s, ux = u.x() * s, uy = u.y() * s, uz = u.z() * s;
@@ -368,8 +444,9 @@ public class WindStreakParticle extends TextureSheetParticle {
      * 5-7 block streak would pop out as soon as its centre leaves the screen. Grow it to the quad.
      */
     @Override
-    public net.minecraft.world.phys.AABB getRenderBoundingBox(float partialTicks) {
-        float r = Math.max(Math.abs(ax) + Math.abs(bx), Math.max(Math.abs(ay) + Math.abs(by), Math.abs(az) + Math.abs(bz)));
+    public AABB getRenderBoundingBox(float partialTicks) {
+        float r = Math.max(
+                Math.abs(ax) + Math.abs(bx), Math.max(Math.abs(ay) + Math.abs(by), Math.abs(az) + Math.abs(bz)));
         return getBoundingBox().inflate(r);
     }
 
@@ -380,8 +457,15 @@ public class WindStreakParticle extends TextureSheetParticle {
 
     public record Provider(SpriteSet sprites, Style style) implements ParticleProvider<SimpleParticleType> {
         @Override
-        public @Nullable Particle createParticle(SimpleParticleType type, ClientLevel level, double x, double y, double z,
-                                                 double vx, double vy, double vz) {
+        public @Nullable Particle createParticle(
+                SimpleParticleType type,
+                ClientLevel level,
+                double x,
+                double y,
+                double z,
+                double vx,
+                double vy,
+                double vz) {
             return new WindStreakParticle(level, x, y, z, vx, vy, vz, sprites, style);
         }
     }

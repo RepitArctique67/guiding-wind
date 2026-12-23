@@ -11,7 +11,13 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record GuideEditPayload(String action, String key, CompoundTag data) implements CustomPacketPayload {
     public static final Type<GuideEditPayload> TYPE = new Type<>(GuidingWind.id("guide_edit"));
     public static final StreamCodec<ByteBuf, GuideEditPayload> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, GuideEditPayload::action, ByteBufCodecs.STRING_UTF8, GuideEditPayload::key, ByteBufCodecs.COMPOUND_TAG, GuideEditPayload::data, GuideEditPayload::new);
+            ByteBufCodecs.STRING_UTF8,
+            GuideEditPayload::action,
+            ByteBufCodecs.STRING_UTF8,
+            GuideEditPayload::key,
+            ByteBufCodecs.COMPOUND_TAG,
+            GuideEditPayload::data,
+            GuideEditPayload::new);
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

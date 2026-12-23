@@ -4,6 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -13,9 +15,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.storage.loot.LootTable;
-
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * Expected value of one roll of a loot table (what one chest gives on average), for any mod: the
@@ -43,8 +42,10 @@ public final class LootValues {
         try {
             LootTable table = server.reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
             if (table != LootTable.EMPTY) {
-                JsonElement json = LootTable.DIRECT_CODEC.encodeStart(server.registryAccess().createSerializationContext(JsonOps.INSTANCE), table)
-                        .result().orElse(null);
+                JsonElement json = LootTable.DIRECT_CODEC
+                        .encodeStart(server.registryAccess().createSerializationContext(JsonOps.INSTANCE), table)
+                        .result()
+                        .orElse(null);
                 if (json != null) v = table(json.getAsJsonObject(), depth);
             }
         } catch (Exception ignored) {
@@ -81,21 +82,29 @@ public final class LootValues {
     private double entry(JsonObject o, int depth) {
         String type = o.has("type") ? o.get("type").getAsString() : "";
         double p = chance(o.getAsJsonArray("conditions"));
-        double v = switch (type.replace("minecraft:", "")) {
-            case "item" -> itemValue(o.get("name").getAsString()) * functions(o.getAsJsonArray("functions"));
-            case "tag" -> tagValue(o.get("name").getAsString()) * functions(o.getAsJsonArray("functions"));
-            case "loot_table" -> {
-                JsonElement val = o.get("value");
-                yield val == null ? 0 : val.isJsonPrimitive() ? value(ResourceLocation.parse(val.getAsString()), depth + 1)
-                        : table(val.getAsJsonObject(), depth + 1);
-            }
-            case "alternatives", "group", "sequence" -> {
-                double s = 0;
-                if (o.has("children")) for (JsonElement c : o.getAsJsonArray("children")) s += entry(c.getAsJsonObject(), depth);
-                yield type.endsWith("alternatives") && o.getAsJsonArray("children").size() > 0 ? s / o.getAsJsonArray("children").size() : s;
-            }
-            default -> 0; // empty, dynamic...
-        };
+        double v =
+                switch (type.replace("minecraft:", "")) {
+                    case "item" -> itemValue(o.get("name").getAsString()) * functions(o.getAsJsonArray("functions"));
+                    case "tag" -> tagValue(o.get("name").getAsString()) * functions(o.getAsJsonArray("functions"));
+                    case "loot_table" -> {
+                        JsonElement val = o.get("value");
+                        yield val == null
+                                ? 0
+                                : val.isJsonPrimitive()
+                                        ? value(ResourceLocation.parse(val.getAsString()), depth + 1)
+                                        : table(val.getAsJsonObject(), depth + 1);
+                    }
+                    case "alternatives", "group", "sequence" -> {
+                        double s = 0;
+                        if (o.has("children"))
+                            for (JsonElement c : o.getAsJsonArray("children")) s += entry(c.getAsJsonObject(), depth);
+                        yield type.endsWith("alternatives")
+                                        && o.getAsJsonArray("children").size() > 0
+                                ? s / o.getAsJsonArray("children").size()
+                                : s;
+                    }
+                    default -> 0; // empty, dynamic...
+                };
         return p * v;
     }
 
@@ -114,7 +123,7 @@ public final class LootValues {
                 }
                 case "enchant_randomly" -> bonus *= 1 + 1.0 * c;
                 case "enchant_with_levels" -> bonus *= 1 + c * number(o.get("levels"), 15) / 15.0;
-                default -> { }
+                default -> {}
             }
         }
         return count * bonus;
@@ -148,13 +157,17 @@ public final class LootValues {
     }
 
     private static double itemValue(String id) {
-        return BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id)).map(ItemValues::get).orElse(0.0);
+        return BuiltInRegistries.ITEM
+                .getOptional(ResourceLocation.parse(id))
+                .map(ItemValues::get)
+                .orElse(0.0);
     }
 
     private static double tagValue(String id) {
         double s = 0;
         int n = 0;
-        for (Holder<Item> h : BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, ResourceLocation.parse(id)))) {
+        for (Holder<Item> h :
+                BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, ResourceLocation.parse(id)))) {
             s += ItemValues.get(h.value());
             n++;
         }

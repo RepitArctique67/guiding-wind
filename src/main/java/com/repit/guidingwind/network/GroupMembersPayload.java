@@ -12,8 +12,11 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record GroupMembersPayload(CompassTarget group, List<String> members) implements CustomPacketPayload {
     public static final Type<GroupMembersPayload> TYPE = new Type<>(GuidingWind.id("group_members"));
     public static final StreamCodec<ByteBuf, GroupMembersPayload> STREAM_CODEC = StreamCodec.composite(
-            CompassTarget.STREAM_CODEC, GroupMembersPayload::group,
-            ByteBufCodecs.stringUtf8(256).apply(ByteBufCodecs.list()), GroupMembersPayload::members, GroupMembersPayload::new);
+            CompassTarget.STREAM_CODEC,
+            GroupMembersPayload::group,
+            ByteBufCodecs.stringUtf8(256).apply(ByteBufCodecs.list()),
+            GroupMembersPayload::members,
+            GroupMembersPayload::new);
 
     @Override
     public Type<? extends CustomPacketPayload> type() {

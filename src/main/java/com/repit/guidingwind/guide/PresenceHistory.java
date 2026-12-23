@@ -2,6 +2,7 @@ package com.repit.guidingwind.guide;
 
 import com.repit.guidingwind.config.ServerConfig;
 import com.repit.guidingwind.network.SoulTrailsPayload;
+import java.util.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
@@ -12,9 +13,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.Tags;
 import org.jetbrains.annotations.Nullable;
-
-import java.util.*;
 
 /**
  * Where players and notable mobs went over the last minutes (server memory only), for the soul lantern.
@@ -39,11 +39,21 @@ public final class PresenceHistory {
             long now = level.getGameTime();
             for (Entity e : level.getAllEntities()) {
                 if (!tracked(e)) continue;
-                Track t = HISTORY.computeIfAbsent(e.getUUID(), k -> new Track(BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(),
-                        e.getUUID(), e.getName().getString(), new ArrayDeque<>()));
+                Track t = HISTORY.computeIfAbsent(
+                        e.getUUID(),
+                        k -> new Track(
+                                BuiltInRegistries.ENTITY_TYPE
+                                        .getKey(e.getType())
+                                        .toString(),
+                                e.getUUID(),
+                                e.getName().getString(),
+                                new ArrayDeque<>()));
                 ArrayDeque<Sample> h = t.samples();
                 Sample last = h.peekLast();
-                if (last == null || !last.dim.equals(level.dimension()) || Math.abs(last.x - e.getX()) + Math.abs(last.y - e.getY()) + Math.abs(last.z - e.getZ()) > 0.3) {
+                if (last == null
+                        || !last.dim.equals(level.dimension())
+                        || Math.abs(last.x - e.getX()) + Math.abs(last.y - e.getY()) + Math.abs(last.z - e.getZ())
+                                > 0.3) {
                     h.addLast(new Sample(now, level.dimension(), e.getX(), e.getY(), e.getZ(), e.getYRot()));
                 }
             }
@@ -53,7 +63,9 @@ public final class PresenceHistory {
 
     /** Forgets what is older than {@code keep} ticks, for everyone: also those who left, died or are not loaded. */
     public static void prune(long now, long keep) {
-        for (Track t : HISTORY.values()) while (!t.samples().isEmpty() && now - t.samples().peekFirst().time > keep) t.samples().removeFirst();
+        for (Track t : HISTORY.values())
+            while (!t.samples().isEmpty() && now - t.samples().peekFirst().time > keep)
+                t.samples().removeFirst();
         HISTORY.values().removeIf(t -> t.samples().isEmpty());
     }
 
@@ -61,7 +73,7 @@ public final class PresenceHistory {
         if (e instanceof Player p) return !p.isSpectator();
         if (!(e instanceof LivingEntity) || !e.isAlive()) return false;
         if (ServerConfig.DEBUG_PIGS_AS_PLAYERS.get() && e.getType() == EntityType.PIG) return true;
-        return e.getType().is(net.neoforged.neoforge.common.Tags.EntityTypes.BOSSES) || e.hasCustomName();
+        return e.getType().is(Tags.EntityTypes.BOSSES) || e.hasCustomName();
     }
 
     /**
@@ -77,7 +89,8 @@ public final class PresenceHistory {
         for (Track t : HISTORY.values()) {
             List<Sample> run = null, current = null;
             for (Sample s : t.samples()) {
-                boolean in = s.dim.equals(level.dimension()) && Math.abs(s.y - pos.getY()) < 8
+                boolean in = s.dim.equals(level.dimension())
+                        && Math.abs(s.y - pos.getY()) < 8
                         && (s.x - cx) * (s.x - cx) + (s.z - cz) * (s.z - cz) <= r2;
                 if (in) {
                     if (current == null) current = new ArrayList<>();
@@ -90,7 +103,11 @@ public final class PresenceHistory {
             if (current != null) run = current; // still inside
             if (run == null || run.isEmpty()) continue;
             long end = run.get(run.size() - 1).time;
-            if (end > bestEnd) { bestEnd = end; bestRun = run; bestTrack = t; }
+            if (end > bestEnd) {
+                bestEnd = end;
+                bestRun = run;
+                bestTrack = t;
+            }
         }
         if (bestRun == null) return null;
         List<SoulTrailsPayload.Frame> frames = new ArrayList<>();

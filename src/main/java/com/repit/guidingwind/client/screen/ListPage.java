@@ -2,18 +2,17 @@ package com.repit.guidingwind.client.screen;
 
 import static com.repit.guidingwind.client.screen.Ink.*;
 
+import com.repit.guidingwind.client.Favorites;
 import com.repit.guidingwind.client.screen.CompassScreen.*;
 import com.repit.guidingwind.network.*;
 import com.repit.guidingwind.target.CompassTarget;
 import java.util.*;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.*;
 import net.minecraft.world.item.*;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.lwjgl.glfw.GLFW;
 
 /** A page that is a list of rows: headings that fold, entries, routes; scrolled and clicked the same way everywhere. */
 abstract class ListPage extends BookPage {
@@ -21,17 +20,34 @@ abstract class ListPage extends BookPage {
         super(book, chapter);
     }
 
-    enum Kind { HEADER, ENTRY, ACTION, MISSION, UNLOCK }
+    enum Kind {
+        HEADER,
+        ENTRY,
+        ACTION,
+        MISSION,
+        UNLOCK
+    }
 
     /** The row reached with the arrows or the mouse, -1: none. */
     int cursor = -1;
     /** It was reached with the arrows: it is shown; the mouse shows its own line. */
     private boolean keyed;
 
-    record Row(Kind kind, CompassTarget target, int cost, Component title, String subtitle, ItemStack icon,
-                       String haystack, Runnable action, String ns, String missionKey, int route) {
+    record Row(
+            Kind kind,
+            CompassTarget target,
+            int cost,
+            Component title,
+            String subtitle,
+            ItemStack icon,
+            String haystack,
+            Runnable action,
+            String ns,
+            String missionKey,
+            int route) {
         Row {
-            if (kind != Kind.HEADER && title.getString().isBlank()) title = Component.translatable("screen.guidingwind.unnamed"); // a mark or a quest nobody named
+            if (kind != Kind.HEADER && title.getString().isBlank())
+                title = Component.translatable("screen.guidingwind.unnamed"); // a mark or a quest nobody named
         }
 
         int height() {
@@ -63,7 +79,11 @@ abstract class ListPage extends BookPage {
             if (ry + height(r) < listY) continue;
             if (ry > listY + listH) break;
             if (i == cursor && keyed) g.fill(listX, ry, listX + listW, ry + height(r) - 1, 0x3A603C1E);
-            boolean hover = !book.menuOpen() && mouseX >= listX && mouseX < listX + listW && mouseY >= Math.max(ry, listY) && mouseY < Math.min(ry + height(r), listY + listH);
+            boolean hover = !book.menuOpen()
+                    && mouseX >= listX
+                    && mouseX < listX + listW
+                    && mouseY >= Math.max(ry, listY)
+                    && mouseY < Math.min(ry + height(r), listY + listH);
             switch (r.kind) {
                 case HEADER -> drawHeader(g, r, ry, hover);
                 case UNLOCK -> drawUnlock(g, r, ry, mouseX, mouseY);
@@ -71,10 +91,12 @@ abstract class ListPage extends BookPage {
             }
         }
         // The buttons of a line that is partly hidden cannot be clicked.
-        for (int i = book.hits.size() - 1; i >= before; i--) if (book.hits.get(i).y0() < listY - 3 || book.hits.get(i).y1() > listY + listH + 3) book.hits.remove(i);
+        for (int i = book.hits.size() - 1; i >= before; i--)
+            if (book.hits.get(i).y0() < listY - 3 || book.hits.get(i).y1() > listY + listH + 3) book.hits.remove(i);
         if (shown.isEmpty()) {
             var lines = font.split(Component.translatable(emptyKey()), listW - 8);
-            for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), listX + 4, listY + 20 + i * 10, INK_SOFT, false);
+            for (int i = 0; i < lines.size(); i++)
+                g.drawString(font, lines.get(i), listX + 4, listY + 20 + i * 10, INK_SOFT, false);
         }
         g.disableScissor();
         if (maxScroll() > 0) { // a thin ink thread with a knob
@@ -92,23 +114,33 @@ abstract class ListPage extends BookPage {
         int lockedTier = lockedTier(r);
         if (hover && lockedTier == 0) g.fill(listX, ry, listX + listW, ry + ROW_H - 1, 0x22603C1E);
         g.renderItem(r.icon, listX + 1, ry + 3);
-        if (r.kind == Kind.ENTRY && r.target != null && com.repit.guidingwind.client.Favorites.has(r.target)) {
+        if (r.kind == Kind.ENTRY && r.target != null && Favorites.has(r.target)) {
             g.pose().pushPose();
             g.pose().translate(0, 0, 200); // above the item icon
             g.drawString(font, "\u2605", listX + 11, ry + 12, 0xFFE0B020, true);
             g.pose().popPose();
         }
-        String price = lockedTier > 0 ? Component.translatable("screen.guidingwind.tier.short", lockedTier).getString()
+        String price = lockedTier > 0
+                ? Component.translatable("screen.guidingwind.tier.short", lockedTier)
+                        .getString()
                 : r.cost > 0 ? price(r.cost).text() : "";
         int titleW = listW - 22 - (price.isEmpty() ? 0 : font.width(price) + 4);
         boolean on = hover || r == lit();
         int ink = negative(r) ? CREAM : lockedTier > 0 ? INK_SOFT : INK, soft = negative(r) ? BAND_SOFT : INK_SOFT;
         slide(g, r.title.getString(), listX + 20, ry + 3, titleW, ink, on);
         slide(g, r.subtitle, listX + 20, ry + 13, listW - 22, soft, on);
-        if (hover && (font.width(r.title) > titleW || font.width(r.subtitle) > listW - 22)) book.tooltip(List.of(r.title, Component.literal(r.subtitle)));
-        if (!price.isEmpty()) g.drawString(font, price, listX + listW - font.width(price), ry + 3,
-                lockedTier > 0 ? INK_SOFT : canPay(r.cost) ? INK_GREEN : INK_RED, false);
-        if (lockedTier > 0) g.fill(listX, ry, listX + listW, ry + ROW_H - 1, 0x33E9D9B5); // faded ink: not yet in the grimoire
+        if (hover && (font.width(r.title) > titleW || font.width(r.subtitle) > listW - 22))
+            book.tooltip(List.of(r.title, Component.literal(r.subtitle)));
+        if (!price.isEmpty())
+            g.drawString(
+                    font,
+                    price,
+                    listX + listW - font.width(price),
+                    ry + 3,
+                    lockedTier > 0 ? INK_SOFT : canPay(r.cost) ? INK_GREEN : INK_RED,
+                    false);
+        if (lockedTier > 0)
+            g.fill(listX, ry, listX + listW, ry + ROW_H - 1, 0x33E9D9B5); // faded ink: not yet in the grimoire
         rule(g, listX + 4, ry + ROW_H - 1, listW - 8);
     }
 
@@ -116,11 +148,26 @@ abstract class ListPage extends BookPage {
     void drawUnlock(GuiGraphics g, Row r, int ry, int mouseX, int mouseY) {
         boolean can = canUnlock(r);
         int y = ry + 2;
-        book.button(g, listX, y, listW, fit(r.title, listW - 6), can ? Style.WAX : Style.LOCKED, mouseX, mouseY,
-                can ? () -> PacketDistributor.sendToServer(new com.repit.guidingwind.network.UnlockTierPayload(r.route)) : null);
+        book.button(
+                g,
+                listX,
+                y,
+                listW,
+                fit(r.title, listW - 6),
+                can ? Style.WAX : Style.LOCKED,
+                mouseX,
+                mouseY,
+                can ? () -> PacketDistributor.sendToServer(new UnlockTierPayload(r.route)) : null);
         String price = (can || progress.tierMode() == 1 ? "" : CROSS) + r.subtitle;
-        g.drawString(font, fit(price, listW), listX + Math.max(0, listW - font.width(price)) / 2, ry + 19, can ? INK_SOFT : INK_RED, false);
-        if (inList(mouseX, mouseY) && mouseY >= ry && mouseY < ry + UNLOCK_H) book.tooltip(List.of(r.title, Component.literal(r.subtitle), Component.literal(r.haystack)));
+        g.drawString(
+                font,
+                fit(price, listW),
+                listX + Math.max(0, listW - font.width(price)) / 2,
+                ry + 19,
+                can ? INK_SOFT : INK_RED,
+                false);
+        if (inList(mouseX, mouseY) && mouseY >= ry && mouseY < ry + UNLOCK_H)
+            book.tooltip(List.of(r.title, Component.literal(r.subtitle), Component.literal(r.haystack)));
         g.fill(listX, ry + UNLOCK_H - 2, listX + listW, ry + UNLOCK_H - 1, 0x99603C1E);
     }
 
@@ -141,14 +188,23 @@ abstract class ListPage extends BookPage {
     boolean canUnlock(Row r) {
         if (progress.tierMode() == 1) return false; // quests only
         var p = minecraft.player;
-        return p == null || p.getInventory().countItem(Items.EMERALD) >= r.cost; // creative pays too (tiers are tested by hand)
+        return p == null
+                || p.getInventory().countItem(Items.EMERALD) >= r.cost; // creative pays too (tiers are tested by hand)
     }
 
     /** Mod section heading: illuminated initial, name, number of entries, fold mark. */
     void drawHeader(GuiGraphics g, Row r, int ry, boolean hover) {
         boolean closed = r.route == 1;
         hover |= keyed && cursor >= 0 && cursor < shown.size() && shown.get(cursor) == r; // reached with the arrows
-        if (closed) raised(g, listX - 1, ry, listX + listW - 1, ry + HEAD_H - 2, STRIP, hover); // to be opened: it looks like it
+        if (closed)
+            raised(
+                    g,
+                    listX - 1,
+                    ry,
+                    listX + listW - 1,
+                    ry + HEAD_H - 2,
+                    STRIP,
+                    hover); // to be opened: it looks like it
         else g.fill(listX - 2, ry, listX + listW, ry + HEAD_H - 2, hover ? 0x70482A12 : 0x50482A12);
         String mark = r.route == 1 ? "▸" : "▾";
         g.drawString(font, mark, listX + 2, ry + 3, INK_RED, false);
@@ -190,8 +246,12 @@ abstract class ListPage extends BookPage {
 
     /** The same line as before, after the list was made again. */
     static boolean same(Row a, Row b) {
-        return a.kind() == b.kind() && (a.route() == b.route() || a.kind() == Kind.HEADER) && Objects.equals(a.target(), b.target())
-                && Objects.equals(a.ns(), b.ns()) && Objects.equals(a.missionKey(), b.missionKey()) && a.title().getString().equals(b.title().getString());
+        return a.kind() == b.kind()
+                && (a.route() == b.route() || a.kind() == Kind.HEADER)
+                && Objects.equals(a.target(), b.target())
+                && Objects.equals(a.ns(), b.ns())
+                && Objects.equals(a.missionKey(), b.missionKey())
+                && a.title().getString().equals(b.title().getString());
     }
 
     private Row kept;
@@ -230,9 +290,18 @@ abstract class ListPage extends BookPage {
 
     String narrate(Row r) {
         String text = r.title().getString();
-        if (r.kind() == Kind.HEADER) return text + ", " + r.subtitle() + ", " + Component.translatable(r.route() == 1 ? "screen.guidingwind.narrate.closed" : "screen.guidingwind.narrate.open").getString();
+        if (r.kind() == Kind.HEADER)
+            return text + ", " + r.subtitle() + ", "
+                    + Component.translatable(
+                                    r.route() == 1
+                                            ? "screen.guidingwind.narrate.closed"
+                                            : "screen.guidingwind.narrate.open")
+                            .getString();
         int tier = lockedTier(r);
-        if (tier > 0) text += ", " + Component.translatable("screen.guidingwind.tier.short", tier).getString();
+        if (tier > 0)
+            text += ", "
+                    + Component.translatable("screen.guidingwind.tier.short", tier)
+                            .getString();
         else if (r.cost() != 0) text += ", " + price(r.cost()).text();
         return r.subtitle().isEmpty() ? text : text + ", " + r.subtitle();
     }
@@ -240,15 +309,17 @@ abstract class ListPage extends BookPage {
     @Override
     boolean key(int key) {
         switch (key) {
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN -> move(1);
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_UP -> move(-1);
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN -> move(6);
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP -> move(-6);
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER -> {
+            case GLFW.GLFW_KEY_DOWN -> move(1);
+            case GLFW.GLFW_KEY_UP -> move(-1);
+            case GLFW.GLFW_KEY_PAGE_DOWN -> move(6);
+            case GLFW.GLFW_KEY_PAGE_UP -> move(-6);
+            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
                 if (cursor < 0 || cursor >= shown.size()) return false;
                 choose(shown.get(cursor));
             }
-            default -> { return false; }
+            default -> {
+                return false;
+            }
         }
         return true;
     }
@@ -277,9 +348,15 @@ abstract class ListPage extends BookPage {
     /** A row was clicked. */
     void choose(Row r) {
         switch (r.kind()) {
-            case HEADER -> { if (!CompassScreen.FOLDED_MODS.remove(r.ns())) CompassScreen.FOLDED_MODS.add(r.ns()); refresh(); }
-            case ACTION -> { book.onClose(); r.action().run(); }
-            default -> { } // the buttons of a row are clickable areas of their own
+            case HEADER -> {
+                if (!CompassScreen.FOLDED_MODS.remove(r.ns())) CompassScreen.FOLDED_MODS.add(r.ns());
+                refresh();
+            }
+            case ACTION -> {
+                book.onClose();
+                r.action().run();
+            }
+            default -> {} // the buttons of a row are clickable areas of their own
         }
     }
 
@@ -317,12 +394,32 @@ abstract class ListPage extends BookPage {
 
     /** "Unlock the next tier", at the top of a chapter that has tiers. */
     void unlockRow(int chapter) {
-        if (chapter >= 0 && progress.tiersEnabled() && progress.tier(chapter) < 3) { // "unlock the next tier" at the top
+        if (chapter >= 0
+                && progress.tiersEnabled()
+                && progress.tier(chapter) < 3) { // "unlock the next tier" at the top
             int next = progress.tier(chapter) + 1;
-            String how = progress.tierMode() == 1 ? Component.translatable("screen.guidingwind.tier.by_quests").getString()
-                    : Component.translatable(progress.tierMode() == 2 ? "screen.guidingwind.tier.cost_or_quest" : "screen.guidingwind.tier.cost", progress.cost(next)).getString();
-            shown.add(new Row(Kind.UNLOCK, null, progress.cost(next), Component.translatable("screen.guidingwind.tier.unlock", next),
-                    how, new ItemStack(Items.EMERALD), Component.translatable("screen.guidingwind.tier.open", progress.tier(chapter)).getString(), null, "", null, chapter));
+            String how = progress.tierMode() == 1
+                    ? Component.translatable("screen.guidingwind.tier.by_quests")
+                            .getString()
+                    : Component.translatable(
+                                    progress.tierMode() == 2
+                                            ? "screen.guidingwind.tier.cost_or_quest"
+                                            : "screen.guidingwind.tier.cost",
+                                    progress.cost(next))
+                            .getString();
+            shown.add(new Row(
+                    Kind.UNLOCK,
+                    null,
+                    progress.cost(next),
+                    Component.translatable("screen.guidingwind.tier.unlock", next),
+                    how,
+                    new ItemStack(Items.EMERALD),
+                    Component.translatable("screen.guidingwind.tier.open", progress.tier(chapter))
+                            .getString(),
+                    null,
+                    "",
+                    null,
+                    chapter));
         }
     }
 }

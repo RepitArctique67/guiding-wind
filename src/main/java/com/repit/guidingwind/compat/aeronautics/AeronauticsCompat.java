@@ -1,6 +1,7 @@
 package com.repit.guidingwind.compat.aeronautics;
 
 import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.config.CommonConfig;
 import com.repit.guidingwind.guide.GuideManager;
 import com.repit.guidingwind.guide.GuidingWindApi;
 import com.repit.guidingwind.item.CompassData;
@@ -8,13 +9,31 @@ import com.repit.guidingwind.item.GuidingCompassItem;
 import com.repit.guidingwind.network.OpenCompassPayload;
 import com.repit.guidingwind.registry.ModRegistry;
 import com.repit.guidingwind.search.TargetCatalog;
+import java.lang.ref.WeakReference;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -23,7 +42,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.IEventBus;
@@ -34,15 +55,6 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.registries.DeferredRegister;
-
-import java.lang.ref.WeakReference;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-import java.util.function.Supplier;
 
 /**
  * M10, bridge with Create: Aeronautics (its Simulated core: the Navigation Table). No compile dependency: reflection,
@@ -71,7 +83,7 @@ public final class AeronauticsCompat {
 
     /** Installed and switched on in the common config (features.aeronautics). */
     private static boolean enabled() {
-        return on && com.repit.guidingwind.config.CommonConfig.AERONAUTICS.get();
+        return on && CommonConfig.AERONAUTICS.get();
     }
 
     /** Called from the mod constructor: registers the compass as a navigation target when Simulated is there. */
@@ -79,18 +91,27 @@ public final class AeronauticsCompat {
     public static void init(IEventBus modBus) {
         if (!ModList.get().isLoaded("simulated")) return;
         try {
-            Class<?> targetClass = Class.forName("dev.simulated_team.simulated.content.blocks.nav_table.navigation_target.NavigationTarget");
-            ResourceKey key = (ResourceKey) Class.forName("dev.simulated_team.simulated.index.SimRegistries$Keys").getField("NAVIGATION_TARGET").get(null);
-            Object target = Proxy.newProxyInstance(targetClass.getClassLoader(), new Class<?>[]{targetClass}, handler());
-            DeferredRegister register = DeferredRegister.create((ResourceKey<? extends Registry<Object>>) key, GuidingWind.MODID);
+            Class<?> targetClass = Class.forName(
+                    "dev.simulated_team.simulated.content.blocks.nav_table.navigation_target.NavigationTarget");
+            ResourceKey key = (ResourceKey) Class.forName("dev.simulated_team.simulated.index.SimRegistries$Keys")
+                    .getField("NAVIGATION_TARGET")
+                    .get(null);
+            Object target =
+                    Proxy.newProxyInstance(targetClass.getClassLoader(), new Class<?>[] {targetClass}, handler());
+            DeferredRegister register =
+                    DeferredRegister.create((ResourceKey<? extends Registry<Object>>) key, GuidingWind.MODID);
             Supplier<Object> entry = register.register("guiding_compass", () -> target);
             register.register(modBus);
             modBus.addListener((ModifyDefaultComponentsEvent e) -> {
                 try {
-                    DataComponentType type = (DataComponentType) Class.forName("dev.simulated_team.simulated.index.SimDataComponents").getField("TARGET").get(null);
+                    DataComponentType type =
+                            (DataComponentType) Class.forName("dev.simulated_team.simulated.index.SimDataComponents")
+                                    .getField("TARGET")
+                                    .get(null);
                     e.modify(ModRegistry.GUIDING_COMPASS.get(), b -> b.set(type, entry.get()));
                 } catch (ReflectiveOperationException | RuntimeException ex) {
-                    GuidingWind.LOGGER.warn("Guiding Wind: compass not usable in the Navigation Table ({})", ex.toString());
+                    GuidingWind.LOGGER.warn(
+                            "Guiding Wind: compass not usable in the Navigation Table ({})", ex.toString());
                 }
             });
             NeoForge.EVENT_BUS.addListener(AeronauticsCompat::onUseBlock);
@@ -105,7 +126,10 @@ public final class AeronauticsCompat {
     private static InvocationHandler handler() {
         return (proxy, m, args) -> switch (m.getName()) {
             case "getTarget" -> target((BlockEntity) args[0], (ItemStack) args[1]);
-            case "onInsert" -> { onInsert((ItemStack) args[0], args[2]); yield null; }
+            case "onInsert" -> {
+                onInsert((ItemStack) args[0], args[2]);
+                yield null;
+            }
             case "hashCode" -> System.identityHashCode(proxy);
             case "equals" -> proxy == args[0];
             case "toString" -> "GuidingWindNavigationTarget";
@@ -121,11 +145,16 @@ public final class AeronauticsCompat {
             GlobalPos now = locate(table.getLevel().getServer(), link);
             if (now != null && now.dimension().equals(table.getLevel().dimension())) {
                 Vec3 self = worldPos(table);
-                return new Vec3(now.pos().getX() + 0.5, self == null ? now.pos().getY() : self.y, now.pos().getZ() + 0.5);
+                return new Vec3(
+                        now.pos().getX() + 0.5,
+                        self == null ? now.pos().getY() : self.y,
+                        now.pos().getZ() + 0.5);
             }
         }
         CompassData d = stack.getOrDefault(ModRegistry.COMPASS_DATA.get(), CompassData.EMPTY);
-        if (d.found().isEmpty() || table.getLevel() == null || !d.found().get().dimension().equals(table.getLevel().dimension())) return null;
+        if (d.found().isEmpty()
+                || table.getLevel() == null
+                || !d.found().get().dimension().equals(table.getLevel().dimension())) return null;
         BlockPos p = d.found().get().pos();
         Vec3 self = worldPos(table);
         return new Vec3(p.getX() + 0.5, self == null ? p.getY() : self.y, p.getZ() + 0.5);
@@ -162,14 +191,14 @@ public final class AeronauticsCompat {
     }
 
     /** Remembered aircraft (several), oldest first: {dim, table, last}. An older single entry is read as a list of one. */
-    private static net.minecraft.nbt.ListTag aircraft(ServerPlayer player) {
+    private static ListTag aircraft(ServerPlayer player) {
         var data = player.getPersistentData();
         if (data.get(TAG) instanceof CompoundTag one) {
-            var l = new net.minecraft.nbt.ListTag();
+            var l = new ListTag();
             l.add(one);
             data.put(TAG, l);
         }
-        return data.getList(TAG, net.minecraft.nbt.Tag.TAG_COMPOUND);
+        return data.getList(TAG, Tag.TAG_COMPOUND);
     }
 
     /** Sneak + use the compass on a Navigation Table: this aircraft joins the remembered ones (8 at most). */
@@ -185,7 +214,10 @@ public final class AeronauticsCompat {
         String dim = e.getLevel().dimension().location().toString();
         for (int i = list.size() - 1; i >= 0; i--) { // the same table again: moved to the end, not doubled
             CompoundTag old = list.getCompound(i);
-            if (old.getString("dim").equals(dim) && NbtUtils.readBlockPos(old, "table").map(e.getPos()::equals).orElse(false)) list.remove(i);
+            if (old.getString("dim").equals(dim)
+                    && NbtUtils.readBlockPos(old, "table")
+                            .map(e.getPos()::equals)
+                            .orElse(false)) list.remove(i);
         }
         CompoundTag t = new CompoundTag();
         t.putString("dim", dim);
@@ -218,14 +250,18 @@ public final class AeronauticsCompat {
     }
 
     /** The remembered aircraft as book marks ("guidingwind:aircraft/<n>"): listed on the Aircraft page and drawn on the Atlas map. */
-    public static java.util.List<OpenCompassPayload.AtlasMark> marks(ServerPlayer player) {
-        java.util.List<OpenCompassPayload.AtlasMark> out = new java.util.ArrayList<>();
+    public static List<OpenCompassPayload.AtlasMark> marks(ServerPlayer player) {
+        List<OpenCompassPayload.AtlasMark> out = new ArrayList<>();
         if (!enabled()) return out;
         var list = aircraft(player);
         for (int i = 0; i < list.size(); i++) {
             GlobalPos p = locate(player.server, list.getCompound(i));
             if (p == null || !p.dimension().equals(player.level().dimension())) continue;
-            out.add(new OpenCompassPayload.AtlasMark(AIRCRAFT_MARK + "/" + i, Component.translatable("screen.guidingwind.aircraft.name", i + 1).getString(), p.pos()));
+            out.add(new OpenCompassPayload.AtlasMark(
+                    AIRCRAFT_MARK + "/" + i,
+                    Component.translatable("screen.guidingwind.aircraft.name", i + 1)
+                            .getString(),
+                    p.pos()));
         }
         return out;
     }
@@ -233,36 +269,44 @@ public final class AeronauticsCompat {
     private static final Map<UUID, Long> PLANNED = new HashMap<>();
 
     /** The blocks of a remembered aircraft, for the book; empty if it is not loaded (or asked again at once). */
-    public static java.util.List<Long> plan(ServerPlayer player, String mark) {
-        if (!enabled()) return java.util.List.of();
+    public static List<Long> plan(ServerPlayer player, String mark) {
+        if (!enabled()) return List.of();
         Long last = PLANNED.put(player.getUUID(), player.serverLevel().getGameTime());
-        if (last != null && last == player.serverLevel().getGameTime()) return java.util.List.of();
+        if (last != null && last == player.serverLevel().getGameTime()) return List.of();
         try {
             CompoundTag t = aircraft(player).getCompound(Integer.parseInt(mark.substring(AIRCRAFT_MARK.length() + 1)));
             ResourceLocation dim = ResourceLocation.tryParse(t.getString("dim"));
-            ServerLevel level = dim == null ? null : player.server.getLevel(ResourceKey.create(Registries.DIMENSION, dim));
+            ServerLevel level =
+                    dim == null ? null : player.server.getLevel(ResourceKey.create(Registries.DIMENSION, dim));
             BlockPos table = NbtUtils.readBlockPos(t, "table").orElse(null);
-            return level == null || table == null || !level.isLoaded(table) || !isTable(level.getBlockEntity(table)) ? java.util.List.of() : blocksAround(level, table);
+            return level == null || table == null || !level.isLoaded(table) || !isTable(level.getBlockEntity(table))
+                    ? List.of()
+                    : blocksAround(level, table);
         } catch (RuntimeException e) {
-            return java.util.List.of();
+            return List.of();
         }
     }
 
     private static final int PLAN_BLOCKS = 6000, PLAN_REACH = 60;
 
     /** Every block that holds to this one, packed as the previews are (an aircraft flies alone: nothing else touches it). */
-    public static java.util.List<Long> blocksAround(Level level, BlockPos from) {
-        java.util.ArrayDeque<BlockPos> next = new java.util.ArrayDeque<>(java.util.List.of(from));
-        java.util.Set<BlockPos> seen = new java.util.HashSet<>(next);
-        java.util.List<Long> out = new java.util.ArrayList<>();
+    public static List<Long> blocksAround(Level level, BlockPos from) {
+        ArrayDeque<BlockPos> next = new ArrayDeque<>(List.of(from));
+        Set<BlockPos> seen = new HashSet<>(next);
+        List<Long> out = new ArrayList<>();
         while (!next.isEmpty() && out.size() < PLAN_BLOCKS) {
             BlockPos p = next.poll();
             var state = level.getBlockState(p);
             if (state.isAir()) continue;
             BlockPos d = p.subtract(from).offset(PLAN_REACH, PLAN_REACH, PLAN_REACH);
-            out.add(d.getX() | (long) d.getY() << 8 | (long) d.getZ() << 16 | (long) net.minecraft.world.level.block.Block.getId(state) << 24);
+            out.add(d.getX() | (long) d.getY() << 8 | (long) d.getZ() << 16 | (long) Block.getId(state) << 24);
             for (BlockPos n : BlockPos.betweenClosed(p.offset(-1, -1, -1), p.offset(1, 1, 1)))
-                if (Math.max(Math.abs(n.getX() - from.getX()), Math.max(Math.abs(n.getY() - from.getY()), Math.abs(n.getZ() - from.getZ()))) < PLAN_REACH && level.isLoaded(n) && seen.add(n.immutable())) next.add(n.immutable());
+                if (Math.max(
+                                        Math.abs(n.getX() - from.getX()),
+                                        Math.max(Math.abs(n.getY() - from.getY()), Math.abs(n.getZ() - from.getZ())))
+                                < PLAN_REACH
+                        && level.isLoaded(n)
+                        && seen.add(n.immutable())) next.add(n.immutable());
         }
         return out;
     }
@@ -287,16 +331,18 @@ public final class AeronauticsCompat {
         }
         player.displayClientMessage(Component.translatable("message.guidingwind.aircraft_route", i + 1), true);
         CompoundTag link = t.copy();
-        GuidingWindApi.updateCompasses(player, d -> new CompassData(java.util.Optional.empty(), CompassData.State.FOUND, java.util.Optional.of(pos)));
-        forCompasses(player, s -> net.minecraft.world.item.component.CustomData.update(net.minecraft.core.component.DataComponents.CUSTOM_DATA, s, c -> c.put(TAG, link)));
+        GuidingWindApi.updateCompasses(
+                player, d -> new CompassData(Optional.empty(), CompassData.State.FOUND, Optional.of(pos)));
+        forCompasses(player, s -> CustomData.update(DataComponents.CUSTOM_DATA, s, c -> c.put(TAG, link)));
         GuidingWindApi.guideTo(player, pos, GuidingWindApi.Source.COMPASS, null);
         FOLLOWING.put(player.getUUID(), pos.pos());
         FOLLOWED.put(player.getUUID(), link);
     }
 
-    private static void forCompasses(ServerPlayer player, java.util.function.Consumer<ItemStack> fn) {
+    private static void forCompasses(ServerPlayer player, Consumer<ItemStack> fn) {
         var inv = player.getInventory();
-        for (int k = 0; k < inv.getContainerSize(); k++) if (inv.getItem(k).getItem() instanceof GuidingCompassItem) fn.accept(inv.getItem(k));
+        for (int k = 0; k < inv.getContainerSize(); k++)
+            if (inv.getItem(k).getItem() instanceof GuidingCompassItem) fn.accept(inv.getItem(k));
         ItemStack table = tableCompass(player);
         if (table != null) fn.accept(table);
     }
@@ -305,7 +351,7 @@ public final class AeronauticsCompat {
     private static CompoundTag link(ItemStack stack) {
         CompassData d = stack.getOrDefault(ModRegistry.COMPASS_DATA.get(), CompassData.EMPTY);
         if (d.target().isPresent()) return null; // a structure, biome... was chosen since
-        var custom = stack.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
+        var custom = stack.get(DataComponents.CUSTOM_DATA);
         return custom == null || !custom.contains(TAG) ? null : custom.copyTag().getCompound(TAG);
     }
 
@@ -319,10 +365,15 @@ public final class AeronauticsCompat {
             CompoundTag t = FOLLOWED.get(entry.getKey());
             if (player == null || t == null) return true;
             var guide = GuideManager.get(player);
-            if (guide == null || !guide.pos().pos().equals(entry.getValue())) return true; // the player chose something else
+            if (guide == null || !guide.pos().pos().equals(entry.getValue()))
+                return true; // the player chose something else
             GlobalPos now = locate(e.getServer(), t);
             if (now == null || now.pos().distSqr(entry.getValue()) < 36) return false;
-            GuideManager.start(player, now, GuidingWindApi.Source.COMPASS, null); // the same journey: a search asked meanwhile goes on
+            GuideManager.start(
+                    player,
+                    now,
+                    GuidingWindApi.Source.COMPASS,
+                    null); // the same journey: a search asked meanwhile goes on
             entry.setValue(now.pos());
             return false;
         });

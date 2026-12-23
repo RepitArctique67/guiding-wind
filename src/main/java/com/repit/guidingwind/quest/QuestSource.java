@@ -26,7 +26,8 @@ public interface QuestSource {
      * @param followed journeys may begin by themselves without the quest asking (the player works on it now)
      * @param settings what the quest itself says of its journeys, or null
      */
-    record Active(ResourceLocation id, Component title, boolean followed, @Nullable JsonObject settings, List<Step> steps) {}
+    record Active(
+            ResourceLocation id, Component title, boolean followed, @Nullable JsonObject settings, List<Step> steps) {}
 
     /** @param data the objective as its mod writes it; {@code settings}: what it says of its own journey, or null */
     record Step(String key, JsonObject data, @Nullable JsonObject settings) {}

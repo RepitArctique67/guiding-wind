@@ -11,6 +11,10 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.level.block.Block;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.loading.FMLPaths;
 
 /**
  * The book's 3D previews kept on disk, shared by every world: guidingwind/previews/<signature>/ in the game folder.
@@ -31,7 +35,10 @@ public final class PreviewDiskCache {
             for (int i = 0; i < nh; i++) head.add(in.readLong());
             int nb = in.readInt();
             long prev = 0;
-            for (int i = 0; i < nb; i++) { prev += readVar(in); body.add(prev); }
+            for (int i = 0; i < nb; i++) {
+                prev += readVar(in);
+                body.add(prev);
+            }
             int nt = in.readInt();
             for (int i = 0; i < nt; i++) tail.add(in.readLong());
             List<Long> out = new ArrayList<>(head);
@@ -46,7 +53,8 @@ public final class PreviewDiskCache {
     public static synchronized void save(String id, List<Long> v) {
         Path f = file(id);
         if (f == null) return;
-        // head: a low-resolution cell size (first, small negative); body: the voxels (sorted, deltas); tail: creatures and view markers, in order.
+        // head: a low-resolution cell size (first, small negative); body: the voxels (sorted, deltas); tail: creatures
+        // and view markers, in order.
         List<Long> head = new ArrayList<>(), body = new ArrayList<>(), tail = new ArrayList<>();
         for (int i = 0; i < v.size(); i++) {
             long p = v.get(i);
@@ -63,7 +71,10 @@ public final class PreviewDiskCache {
                 for (long p : head) out.writeLong(p);
                 out.writeInt(body.size());
                 long prev = 0;
-                for (long p : body) { writeVar(out, p - prev); prev = p; }
+                for (long p : body) {
+                    writeVar(out, p - prev);
+                    prev = p;
+                }
                 out.writeInt(tail.size());
                 for (long p : tail) out.writeLong(p);
             }
@@ -76,7 +87,9 @@ public final class PreviewDiskCache {
     private static void trim() throws IOException {
         long max = CommonConfig.PREVIEW_CACHE_KB.get() * 1024L;
         List<Path> files;
-        try (var s = Files.list(dir)) { files = new ArrayList<>(s.filter(Files::isRegularFile).toList()); }
+        try (var s = Files.list(dir)) {
+            files = new ArrayList<>(s.filter(Files::isRegularFile).toList());
+        }
         long total = 0;
         for (Path p : files) total += Files.size(p);
         if (total <= max) return;
@@ -97,16 +110,27 @@ public final class PreviewDiskCache {
         if (dir == null) {
             StringBuilder mods = new StringBuilder("v" + FORMAT);
             try { // this mod's own build too: a new build of Guiding Wind draws previews anew
-                mods.append(';').append(Files.getLastModifiedTime(Path.of(PreviewDiskCache.class.getProtectionDomain().getCodeSource().getLocation().toURI())).toMillis());
+                mods.append(';')
+                        .append(Files.getLastModifiedTime(Path.of(PreviewDiskCache.class
+                                        .getProtectionDomain()
+                                        .getCodeSource()
+                                        .getLocation()
+                                        .toURI()))
+                                .toMillis());
             } catch (Exception ignored) {
             }
-            net.neoforged.fml.ModList.get().getMods().stream().map(m -> m.getModId() + "@" + m.getVersion()).sorted().forEach(s -> mods.append(';').append(s));
+            ModList.get().getMods().stream()
+                    .map(m -> m.getModId() + "@" + m.getVersion())
+                    .sorted()
+                    .forEach(s -> mods.append(';').append(s));
             // Blocks and creatures are stored by number: another order of the same mods gives other numbers.
-            int order = net.minecraft.world.level.block.Block.BLOCK_STATE_REGISTRY.size();
-            for (var k : net.minecraft.core.registries.BuiltInRegistries.BLOCK) order = order * 31 + net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(k).hashCode();
-            for (var k : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE) order = order * 31 + net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(k).hashCode();
+            int order = Block.BLOCK_STATE_REGISTRY.size();
+            for (var k : BuiltInRegistries.BLOCK)
+                order = order * 31 + BuiltInRegistries.BLOCK.getKey(k).hashCode();
+            for (var k : BuiltInRegistries.ENTITY_TYPE)
+                order = order * 31 + BuiltInRegistries.ENTITY_TYPE.getKey(k).hashCode();
             mods.append(';').append(order);
-            Path root = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get().resolve("guidingwind").resolve("previews");
+            Path root = FMLPaths.GAMEDIR.get().resolve("guidingwind").resolve("previews");
             dir = root.resolve(Integer.toHexString(mods.toString().hashCode()));
             try (var s = Files.list(root)) { // a mod changed: the previews of the old mod list go
                 for (Path old : s.filter(p -> !p.equals(dir)).toList()) deleteTree(old);
@@ -117,12 +141,18 @@ public final class PreviewDiskCache {
     }
 
     private static void deleteTree(Path p) throws IOException {
-        if (Files.isDirectory(p)) try (var s = Files.list(p)) { for (Path c : s.toList()) deleteTree(c); }
+        if (Files.isDirectory(p))
+            try (var s = Files.list(p)) {
+                for (Path c : s.toList()) deleteTree(c);
+            }
         Files.deleteIfExists(p);
     }
 
     private static void writeVar(DataOutputStream out, long v) throws IOException {
-        while ((v & ~0x7FL) != 0) { out.writeByte((int) (v & 0x7F) | 0x80); v >>>= 7; }
+        while ((v & ~0x7FL) != 0) {
+            out.writeByte((int) (v & 0x7F) | 0x80);
+            v >>>= 7;
+        }
         out.writeByte((int) v);
     }
 

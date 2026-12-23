@@ -10,5 +10,6 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 @Mixin(ParticleEngine.class)
 public interface ParticleEngineAccess {
     @Invoker("makeParticle")
-    <T extends ParticleOptions> Particle guidingwind$make(T options, double x, double y, double z, double xd, double yd, double zd);
+    <T extends ParticleOptions> Particle guidingwind$make(
+            T options, double x, double y, double z, double xd, double yd, double zd);
 }

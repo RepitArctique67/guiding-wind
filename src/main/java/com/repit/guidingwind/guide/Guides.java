@@ -6,10 +6,12 @@ import com.repit.guidingwind.network.GuideAccessPayload;
 import com.repit.guidingwind.registry.ModRegistry;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -28,7 +30,9 @@ public final class Guides {
 
     private static ListTag list(ServerPlayer player) {
         ListTag l = player.getPersistentData().getList(TAG, Tag.TAG_COMPOUND);
-        for (Tag t : l) if (t instanceof CompoundTag c && !c.contains("key")) c.putString("key", key()); // earned before posters had keys
+        for (Tag t : l)
+            if (t instanceof CompoundTag c && !c.contains("key"))
+                c.putString("key", key()); // earned before posters had keys
         return l;
     }
 
@@ -38,13 +42,14 @@ public final class Guides {
     }
 
     private static String key() {
-        return Long.toString(java.util.concurrent.ThreadLocalRandom.current().nextLong() & Long.MAX_VALUE, 36);
+        return Long.toString(ThreadLocalRandom.current().nextLong() & Long.MAX_VALUE, 36);
     }
 
     /** The creatures of the posters, each once. */
     public static List<String> owned(ServerPlayer player) {
         List<String> out = new ArrayList<>();
-        for (Tag t : list(player)) if (t instanceof CompoundTag c && !out.contains(c.getString("id"))) out.add(c.getString("id"));
+        for (Tag t : list(player))
+            if (t instanceof CompoundTag c && !out.contains(c.getString("id"))) out.add(c.getString("id"));
         return out;
     }
 
@@ -79,7 +84,9 @@ public final class Guides {
     public static boolean take(ServerPlayer player, String id) {
         ListTag l = list(player);
         List<CompoundTag> gone = new ArrayList<>();
-        for (Tag t : l) if (t instanceof CompoundTag c && (c.getString("id").equals(id) || c.getString("key").equals(id))) gone.add(c);
+        for (Tag t : l)
+            if (t instanceof CompoundTag c
+                    && (c.getString("id").equals(id) || c.getString("key").equals(id))) gone.add(c);
         if (gone.isEmpty()) return false;
         l.removeAll(gone);
         save(player, l);
@@ -105,11 +112,15 @@ public final class Guides {
                 if (data.contains("guide")) c.putString("guide", clip(data.getString("guide"), SETTINGS));
                 if (data.contains("places")) { // where it may lead; none named: everywhere
                     List<String> ok = new ArrayList<>();
-                    for (String p : data.getString("places").split(",")) if (PLACES.contains(p.trim()) && !ok.contains(p.trim())) ok.add(p.trim());
+                    for (String p : data.getString("places").split(","))
+                        if (PLACES.contains(p.trim()) && !ok.contains(p.trim())) ok.add(p.trim());
                     if (ok.isEmpty() || ok.size() == PLACES.size()) c.remove("places");
                     else c.putString("places", String.join(",", ok));
                 }
-                if (data.contains("id") && creative && ResourceLocation.tryParse(data.getString("id")) != null) { // another creature or a model: creative only
+                if (data.contains("id")
+                        && creative
+                        && ResourceLocation.tryParse(data.getString("id"))
+                                != null) { // another creature or a model: creative only
                     c.putString("id", data.getString("id"));
                     c.remove("look");
                 }
@@ -118,7 +129,9 @@ public final class Guides {
             case "pack" -> {
                 l.remove(c);
                 ItemStack out = new ItemStack(ModRegistry.CAPTURED_GUIDE.get());
-                out.set(ModRegistry.CAPTURED.get(), new Captured(c.getString("id"), c.getString("name"), c.getCompound("look"), c));
+                out.set(
+                        ModRegistry.CAPTURED.get(),
+                        new Captured(c.getString("id"), c.getString("name"), c.getCompound("look"), c));
                 if (!player.getInventory().add(out)) player.drop(out, false);
             }
             case "delete" -> {
@@ -126,25 +139,38 @@ public final class Guides {
                 l.remove(c);
                 giveBack(player, held(player, c));
             }
-            default -> { return; }
+            default -> {
+                return;
+            }
         }
         save(player, l);
     }
 
     /** It holds an item of a mod that is not installed now: kept as it is, so that it comes back with the mod. */
     private static boolean unknownHeld(ServerPlayer player, CompoundTag c) {
-        if (!c.contains("held") || c.getCompound("held").isEmpty() || !held(player, c).isEmpty() || player.getAbilities().instabuild) return false;
-        player.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.guidingwind.guide_holds_missing", c.getCompound("held").getString("id")), true);
+        if (!c.contains("held")
+                || c.getCompound("held").isEmpty()
+                || !held(player, c).isEmpty()
+                || player.getAbilities().instabuild) return false;
+        player.displayClientMessage(
+                Component.translatable(
+                        "message.guidingwind.guide_holds_missing",
+                        c.getCompound("held").getString("id")),
+                true);
         return true;
     }
 
     private static ItemStack held(ServerPlayer player, CompoundTag c) {
-        return c.contains("held") ? ItemStack.parseOptional(player.registryAccess(), c.getCompound("held")) : ItemStack.EMPTY;
+        return c.contains("held")
+                ? ItemStack.parseOptional(player.registryAccess(), c.getCompound("held"))
+                : ItemStack.EMPTY;
     }
 
     /** The item a guide held returns to the player (in creative it was only a copy). */
     private static void giveBack(ServerPlayer player, ItemStack item) {
-        if (!player.getAbilities().instabuild && !item.isEmpty() && !player.getInventory().add(item)) player.drop(item, false);
+        if (!player.getAbilities().instabuild
+                && !item.isEmpty()
+                && !player.getInventory().add(item)) player.drop(item, false);
     }
 
     /** An item to hold: in survival given from the inventory (the one held before comes back), in creative any item. */
@@ -170,6 +196,7 @@ public final class Guides {
 
     /** The four kinds of place a guide may be kept to. */
     public static final List<String> PLACES = List.of("outdoor", "cave", "water", "hot");
+
     private static final String STARTERS = "guidingwind_starters";
 
     /**
@@ -180,17 +207,41 @@ public final class Guides {
         var data = player.getPersistentData();
         if (data.getBoolean(STARTERS)) return;
         data.putBoolean(STARTERS, true);
-        starter(player, "minecraft:fox", "outdoor", "starter.fox", "{\"nearest\":4.0,\"farthest\":12.0,\"faster\":1.15,\"liveliness\":1.2,\"size\":1.0}");
-        starter(player, "minecraft:allay", "cave", "starter.allay", "{\"moves\":[\"glide\"],\"nearest\":3.0,\"farthest\":10.0,\"faster\":1.1,\"liveliness\":1.4,\"size\":1.2,\"light\":12}");
-        starter(player, "minecraft:dolphin", "water", "starter.dolphin", "{\"moves\":[\"swim\"],\"nearest\":4.0,\"farthest\":14.0,\"faster\":1.3,\"liveliness\":1.6,\"size\":0.8}");
-        starter(player, "minecraft:strider", "hot", "starter.strider", "{\"moves\":[\"lava_walk\"],\"nearest\":4.0,\"farthest\":12.0,\"faster\":1.05,\"liveliness\":0.8,\"size\":0.7}");
+        starter(
+                player,
+                "minecraft:fox",
+                "outdoor",
+                "starter.fox",
+                "{\"nearest\":4.0,\"farthest\":12.0,\"faster\":1.15,\"liveliness\":1.2,\"size\":1.0}");
+        starter(
+                player,
+                "minecraft:allay",
+                "cave",
+                "starter.allay",
+                "{\"moves\":[\"glide\"],\"nearest\":3.0,\"farthest\":10.0,\"faster\":1.1,\"liveliness\":1.4,\"size\":1.2,\"light\":12}");
+        starter(
+                player,
+                "minecraft:dolphin",
+                "water",
+                "starter.dolphin",
+                "{\"moves\":[\"swim\"],\"nearest\":4.0,\"farthest\":14.0,\"faster\":1.3,\"liveliness\":1.6,\"size\":0.8}");
+        starter(
+                player,
+                "minecraft:strider",
+                "hot",
+                "starter.strider",
+                "{\"moves\":[\"lava_walk\"],\"nearest\":4.0,\"farthest\":12.0,\"faster\":1.05,\"liveliness\":0.8,\"size\":0.7}");
     }
 
     private static void starter(ServerPlayer player, String id, String place, String key, String settings) {
         CompoundTag c = new CompoundTag();
         c.putString("id", id);
-        c.putString("name", net.minecraft.network.chat.Component.translatable("guidingwind." + key + ".name").getString()); // named on the server: in its language
-        c.putString("lore", net.minecraft.network.chat.Component.translatable("guidingwind." + key + ".lore").getString());
+        c.putString(
+                "name",
+                Component.translatable("guidingwind." + key + ".name")
+                        .getString()); // named on the server: in its language
+        c.putString(
+                "lore", Component.translatable("guidingwind." + key + ".lore").getString());
         c.putString("places", place);
         c.putString("guide", settings);
         c.putString("key", key());
@@ -207,7 +258,13 @@ public final class Guides {
     public static void sync(ServerPlayer player) {
         List<CompoundTag> posters = new ArrayList<>();
         for (Tag t : list(player)) if (t instanceof CompoundTag c) posters.add(c);
-        PacketDistributor.sendToPlayer(player, new GuideAccessPayload(posters, List.copyOf(ServerConfig.FREE_GUIDES.get()), List.copyOf(ServerConfig.LOCKED_GUIDES.get()), ServerConfig.GUIDE_TWEAKS.get()));
+        PacketDistributor.sendToPlayer(
+                player,
+                new GuideAccessPayload(
+                        posters,
+                        List.copyOf(ServerConfig.FREE_GUIDES.get()),
+                        List.copyOf(ServerConfig.LOCKED_GUIDES.get()),
+                        ServerConfig.GUIDE_TWEAKS.get()));
     }
 
     private Guides() {}

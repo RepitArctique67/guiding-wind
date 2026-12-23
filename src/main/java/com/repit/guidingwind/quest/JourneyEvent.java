@@ -27,7 +27,12 @@ public abstract class JourneyEvent extends Event {
         private final @Nullable ResourceLocation quest;
         private final String step;
 
-        public Arrived(ServerPlayer player, GlobalPos pos, Optional<CompassTarget> target, @Nullable ResourceLocation quest, String step) {
+        public Arrived(
+                ServerPlayer player,
+                GlobalPos pos,
+                Optional<CompassTarget> target,
+                @Nullable ResourceLocation quest,
+                String step) {
             super(player);
             this.pos = pos;
             this.target = target;
@@ -35,16 +40,28 @@ public abstract class JourneyEvent extends Event {
             this.step = step;
         }
 
-        public GlobalPos getPos() { return pos; }
+        public GlobalPos getPos() {
+            return pos;
+        }
         /** What was searched, if it was a structure or a biome. */
-        public Optional<CompassTarget> getTarget() { return target; }
+        public Optional<CompassTarget> getTarget() {
+            return target;
+        }
         /** The quest the journey belonged to, or null. */
-        public @Nullable ResourceLocation getQuest() { return quest; }
-        public String getStep() { return step; }
+        public @Nullable ResourceLocation getQuest() {
+            return quest;
+        }
+
+        public String getStep() {
+            return step;
+        }
 
         /** This journey was for that objective: its own journey, or one the player chose toward the same place. */
         public boolean fulfils(ResourceLocation quest, String step, @Nullable QuestTarget wanted) {
-            return quest.equals(this.quest) && (step.equals(this.step) || this.step.isEmpty()) || wanted instanceof QuestTarget.Place p && target.isPresent() && target.get().equals(p.target());
+            return quest.equals(this.quest) && (step.equals(this.step) || this.step.isEmpty())
+                    || wanted instanceof QuestTarget.Place p
+                            && target.isPresent()
+                            && target.get().equals(p.target());
         }
     }
 
@@ -58,6 +75,8 @@ public abstract class JourneyEvent extends Event {
         }
 
         /** The creature's id. */
-        public String getCreature() { return creature; }
+        public String getCreature() {
+            return creature;
+        }
     }
 }

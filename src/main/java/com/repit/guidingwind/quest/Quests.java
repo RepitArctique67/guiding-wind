@@ -9,6 +9,7 @@ import com.repit.guidingwind.mission.Missions;
 import com.repit.guidingwind.search.SearchScheduler;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,12 +17,16 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -31,7 +36,13 @@ import org.jetbrains.annotations.Nullable;
 public final class Quests {
 
     /** One objective that leads somewhere, with everything said about its journey. */
-    public record Way(ResourceLocation quest, Component title, String step, QuestTarget target, Journey journey, boolean followed) {
+    public record Way(
+            ResourceLocation quest,
+            Component title,
+            String step,
+            QuestTarget target,
+            Journey journey,
+            boolean followed) {
         String key() {
             return quest + "|" + step + "|" + target;
         }
@@ -43,12 +54,13 @@ public final class Quests {
     }
 
     private static final int EVERY = 40;
-    private static final Map<String, QuestSource> SOURCES = new java.util.LinkedHashMap<>();
+    private static final Map<String, QuestSource> SOURCES = new LinkedHashMap<>();
     private static final Map<UUID, Choice> CHOICES = new ConcurrentHashMap<>();
     /** Offered by a reward: begun when the player accepts. */
     private static final Map<UUID, JsonObject> OFFERED = new ConcurrentHashMap<>();
     /** Begun or offered already: once per objective, never again and again. */
     private static final Map<UUID, Set<String>> DONE = new ConcurrentHashMap<>();
+
     private static int ticks;
 
     public static void add(String mod, QuestSource source) {
@@ -57,12 +69,13 @@ public final class Quests {
 
     /** A quest mod may change: without it rather than without the game. */
     private static void each(Consumer<QuestSource> work) {
-        for (var e : List.copyOf(SOURCES.entrySet())) try {
-            work.accept(e.getValue());
-        } catch (RuntimeException | LinkageError x) {
-            SOURCES.remove(e.getKey());
-            GuidingWind.LOGGER.warn("{} integration disabled (another version?)", e.getKey(), x);
-        }
+        for (var e : List.copyOf(SOURCES.entrySet()))
+            try {
+                work.accept(e.getValue());
+            } catch (RuntimeException | LinkageError x) {
+                SOURCES.remove(e.getKey());
+                GuidingWind.LOGGER.warn("{} integration disabled (another version?)", e.getKey(), x);
+            }
     }
 
     public static void choose(UUID player, Choice c) {
@@ -96,8 +109,11 @@ public final class Quests {
         JsonObject whole = Journey.merge(JourneyFiles.of(q.id(), ""), used(q.settings()));
         boolean led = false;
         for (var s : q.steps()) {
-            JsonObject own = Journey.merge(JourneyFiles.about(q.id()) && !s.key().isEmpty() ? JourneyFiles.of(q.id(), s.key()) : null, used(s.settings()));
-            if (!own.has("target") && whole.has("target")) { // said for the whole quest: one journey, whatever the objective
+            JsonObject own = Journey.merge(
+                    JourneyFiles.about(q.id()) && !s.key().isEmpty() ? JourneyFiles.of(q.id(), s.key()) : null,
+                    used(s.settings()));
+            if (!own.has("target")
+                    && whole.has("target")) { // said for the whole quest: one journey, whatever the objective
                 if (!led) add(out, q, "", QuestTarget.written(whole, player.registryAccess()), whole);
                 led = true;
                 continue;
@@ -108,9 +124,15 @@ public final class Quests {
                 for (String k : List.of("target", "target_type", "dimension")) under.remove(k);
             }
             JsonObject j = Journey.merge(under, own);
-            add(out, q, s.key(), own.has("target") ? QuestTarget.written(j, player.registryAccess()) : QuestTarget.read(s.data()), j);
+            add(
+                    out,
+                    q,
+                    s.key(),
+                    own.has("target") ? QuestTarget.written(j, player.registryAccess()) : QuestTarget.read(s.data()),
+                    j);
         }
-        if (q.steps().isEmpty() && whole.has("target")) add(out, q, "", QuestTarget.written(whole, player.registryAccess()), whole);
+        if (q.steps().isEmpty() && whole.has("target"))
+            add(out, q, "", QuestTarget.written(whole, player.registryAccess()), whole);
         return out;
     }
 
@@ -161,7 +183,11 @@ public final class Quests {
     public static void turn(ServerPlayer player) {
         var ways = ways(player);
         var now = GuideManager.get(player);
-        if (now != null && now.quest() != null && ways.stream().noneMatch(w -> w.quest().equals(now.quest()) && w.step().equals(now.step()))) {
+        if (now != null
+                && now.quest() != null
+                && ways.stream()
+                        .noneMatch(
+                                w -> w.quest().equals(now.quest()) && w.step().equals(now.step()))) {
             GuideManager.release(player); // done, or no longer asked
             return;
         }
@@ -176,7 +202,8 @@ public final class Quests {
             if (done.contains(w.key())) continue;
             Journey.Mode m = mode(w, c, ServerConfig.AUTO_GUIDE_QUESTS.get());
             if (m != Journey.Mode.AUTO && m != Journey.Mode.ASK) continue;
-            if (Missions.questRoutes(player, w).stream().noneMatch(Missions::leads)) continue; // nothing to find from here for now
+            if (Missions.questRoutes(player, w).stream().noneMatch(Missions::leads))
+                continue; // nothing to find from here for now
             if (m == Journey.Mode.ASK) {
                 done.add(w.key());
                 offer(player, w);
@@ -199,14 +226,21 @@ public final class Quests {
     }
 
     private static void offer(ServerPlayer player, Way w) {
-        offer(player, Component.translatable("message.guidingwind.quest.offer", w.title(), w.target().describe()), "/guidingwind follow " + w.quest());
+        offer(
+                player,
+                Component.translatable(
+                        "message.guidingwind.quest.offer", w.title(), w.target().describe()),
+                "/guidingwind follow " + w.quest());
     }
 
-    private static void offer(ServerPlayer player, net.minecraft.network.chat.MutableComponent what, String command) {
+    private static void offer(ServerPlayer player, MutableComponent what, String command) {
         player.sendSystemMessage(what.append(" ")
-                .append(Component.translatable("message.guidingwind.quest.follow").withStyle(s -> s.withColor(ChatFormatting.GREEN)
-                        .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))
-                        .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.translatable("message.guidingwind.quest.follow.hint"))))));
+                .append(Component.translatable("message.guidingwind.quest.follow")
+                        .withStyle(s -> s.withColor(ChatFormatting.GREEN)
+                                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))
+                                .withHoverEvent(new HoverEvent(
+                                        HoverEvent.Action.SHOW_TEXT,
+                                        Component.translatable("message.guidingwind.quest.follow.hint"))))));
     }
 
     /** The player accepts the journey of one of their quests. */
@@ -228,14 +262,20 @@ public final class Quests {
         Choice c = CHOICES.getOrDefault(player.getUUID(), Choice.ALL);
         Journey.Mode m = Journey.parse(j, where).mode();
         QuestTarget t = QuestTarget.written(j, player.registryAccess());
-        boolean ask = m == Journey.Mode.ASK || c.most() != Journey.Mode.AUTO || !ServerConfig.AUTO_GUIDE_QUESTS.get() || !c.takeover() && GuideManager.isGuiding(player);
+        boolean ask = m == Journey.Mode.ASK
+                || c.most() != Journey.Mode.AUTO
+                || !ServerConfig.AUTO_GUIDE_QUESTS.get()
+                || !c.takeover() && GuideManager.isGuiding(player);
         if (t == null || !ask) {
             String why = start(player, j, where);
             if (t == null) Journey.once(where, why);
             return;
         }
         OFFERED.put(player.getUUID(), j);
-        offer(player, Component.translatable("message.guidingwind.quest.offer_reward", t.describe()), "/guidingwind follow");
+        offer(
+                player,
+                Component.translatable("message.guidingwind.quest.offer_reward", t.describe()),
+                "/guidingwind follow");
     }
 
     /**
@@ -270,11 +310,12 @@ public final class Quests {
     /** Is this creature the one asked for: "" any, an id, or "#tag". */
     public static boolean creature(String wanted, String id) {
         if (wanted.isBlank()) return true;
-        ResourceLocation rl = ResourceLocation.tryParse(id), w = ResourceLocation.tryParse(wanted.trim().replaceFirst("^#", ""));
+        ResourceLocation rl = ResourceLocation.tryParse(id),
+                w = ResourceLocation.tryParse(wanted.trim().replaceFirst("^#", ""));
         if (rl == null || w == null) return false;
         if (!wanted.trim().startsWith("#")) return rl.equals(w);
-        var type = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(rl);
-        return type.isPresent() && type.get().is(net.minecraft.tags.TagKey.create(net.minecraft.core.registries.Registries.ENTITY_TYPE, w));
+        var type = BuiltInRegistries.ENTITY_TYPE.getOptional(rl);
+        return type.isPresent() && type.get().is(TagKey.create(Registries.ENTITY_TYPE, w));
     }
 
     public static @Nullable Component sourceName(ResourceLocation quest) {

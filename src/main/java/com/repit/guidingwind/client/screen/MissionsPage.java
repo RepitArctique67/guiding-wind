@@ -4,15 +4,13 @@ import static com.repit.guidingwind.client.screen.Ink.*;
 
 import com.repit.guidingwind.client.screen.CompassScreen.*;
 import com.repit.guidingwind.network.*;
-import com.repit.guidingwind.target.CompassTarget;
 import java.util.*;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.*;
 import net.minecraft.world.item.*;
-import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** The active missions (Bountiful, QuestLog) on the left; on the right the ways the server found for the one chosen, and where they lead. */
@@ -27,8 +25,24 @@ final class MissionsPage extends SplitPage {
     void build(String q, List<String> modTokens) {
         for (var m : book.missions) {
             if (!q.isEmpty() && !m.title().getString().toLowerCase(Locale.ROOT).contains(q)) continue;
-            String ways = Component.translatable(m.routes().isEmpty() ? "screen.guidingwind.missions.noroute" : "screen.guidingwind.missions.routes", m.routes().size()).getString();
-            shown.add(new Row(Kind.MISSION, null, 0, m.title(), m.source().getString() + ", " + ways, m.icon(), "", null, "", m.key(), 0));
+            String ways = Component.translatable(
+                            m.routes().isEmpty()
+                                    ? "screen.guidingwind.missions.noroute"
+                                    : "screen.guidingwind.missions.routes",
+                            m.routes().size())
+                    .getString();
+            shown.add(new Row(
+                    Kind.MISSION,
+                    null,
+                    0,
+                    m.title(),
+                    m.source().getString() + ", " + ways,
+                    m.icon(),
+                    "",
+                    null,
+                    "",
+                    m.key(),
+                    0));
         }
     }
 
@@ -49,7 +63,9 @@ final class MissionsPage extends SplitPage {
 
     private OpenCompassPayload.RouteEntry route() {
         var m = mission();
-        return m == null || m.routes().isEmpty() ? null : m.routes().get(Math.min(way, m.routes().size() - 1));
+        return m == null || m.routes().isEmpty()
+                ? null
+                : m.routes().get(Math.min(way, m.routes().size() - 1));
     }
 
     @Override
@@ -60,7 +76,13 @@ final class MissionsPage extends SplitPage {
     @Override
     void wayChanged() {
         var r = route();
-        view.show(r == null || r.view().isEmpty() || r.view().startsWith("mob:") || r.view().startsWith("item:") ? (String) null : r.view());
+        view.show(
+                r == null
+                                || r.view().isEmpty()
+                                || r.view().startsWith("mob:")
+                                || r.view().startsWith("item:")
+                        ? (String) null
+                        : r.view());
     }
 
     @Override
@@ -78,7 +100,9 @@ final class MissionsPage extends SplitPage {
         if (r == null || r.view().isEmpty()) drawIcon(g, m.icon(), rx + RW / 2, (top + end) / 2);
         else if (r.view().startsWith("mob:")) drawMob(g, r.view().substring(4), m.icon(), end - 6);
         else if (r.view().startsWith("item:")) { // the block one goes back to
-            var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(ResourceLocation.tryParse(r.view().substring(5))).orElse(Items.AIR);
+            var item = BuiltInRegistries.ITEM
+                    .getOptional(ResourceLocation.tryParse(r.view().substring(5)))
+                    .orElse(Items.AIR);
             drawIcon(g, item == Items.AIR ? m.icon() : new ItemStack(item), rx + RW / 2, (top + end) / 2);
         } else view.draw(g, top, end, mouseX, mouseY);
         if (r != null) drawWays(g, m.routes(), mouseX, mouseY);

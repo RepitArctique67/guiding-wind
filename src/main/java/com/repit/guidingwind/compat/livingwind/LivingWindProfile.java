@@ -1,14 +1,20 @@
 package com.repit.guidingwind.compat.livingwind;
 
+import java.util.Locale;
+import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.common.TranslatableEnum;
+
 /**
  * How the world's wind (Living Wind's) behaves during a journey, with no tie to that mod: pure numbers, tested by
  * GameTests. The progress {@code p} goes from 0 (where the search began) to 1 (within the last stretch, where the wind
  * is at its strongest); a profile turns it into a strength, gusts, turbulence, direction instability and a windy period.
  */
 public final class LivingWindProfile {
-    public enum Preset implements net.neoforged.neoforge.common.TranslatableEnum {
-        GENTLE(0.15, 0.8, 0.3), NORMAL(0.5, 1.4, 0.6), STORM(0.6, 1.8, 1.0), CUSTOM(0.25, 1.4, 0.6);
-
+    public enum Preset implements TranslatableEnum {
+        GENTLE(0.15, 0.8, 0.3),
+        NORMAL(0.5, 1.4, 0.6),
+        STORM(0.6, 1.8, 1.0),
+        CUSTOM(0.25, 1.4, 0.6);
         public final double far, near, gusts;
 
         Preset(double far, double near, double gusts) {
@@ -17,13 +23,20 @@ public final class LivingWindProfile {
             this.gusts = gusts;
         }
 
-        @Override public net.minecraft.network.chat.Component getTranslatedName() {
-            return net.minecraft.network.chat.Component.translatable("screen.guidingwind.livingwind.preset." + name().toLowerCase(java.util.Locale.ROOT));
+        @Override
+        public Component getTranslatedName() {
+            return Component.translatable("screen.guidingwind.livingwind.preset." + name().toLowerCase(Locale.ROOT));
         }
     }
 
     /** What the world's wind should be at one moment of the journey. */
-    public record Values(float strength, float directionDegrees, float turbulence, float instability, float gust, boolean windyPeriod) {}
+    public record Values(
+            float strength,
+            float directionDegrees,
+            float turbulence,
+            float instability,
+            float gust,
+            boolean windyPeriod) {}
 
     /**
      * Progress of the journey. {@code start}: the distance when the search began; {@code now}: the distance left;
@@ -42,13 +55,15 @@ public final class LivingWindProfile {
     }
 
     /** The wind at progress {@code p}, toward {@code heading}, never stronger than {@code cap} (Living Wind's own limit). */
-    public static Values at(double p, float heading, double far, double near, double gusts, boolean windyNear, double cap) {
+    public static Values at(
+            double p, float heading, double far, double near, double gusts, boolean windyNear, double cap) {
         double s = smooth(clamp(p, 0, 1));
         double strength = clamp(far + (near - far) * s, 0, cap);
         double gust = Math.max(0, gusts) * s * s; // none far away, light midway, frequent close
         double turbulence = 0.2 + 0.25 * Math.sin(Math.PI * s); // calmest at both ends, liveliest midway
         double instability = 0.45 - 0.4 * s; // a wandering breeze far away, a sure heading close
-        return new Values((float) strength, heading, (float) turbulence, (float) instability, (float) gust, windyNear && p > 0.8);
+        return new Values(
+                (float) strength, heading, (float) turbulence, (float) instability, (float) gust, windyNear && p > 0.8);
     }
 
     /** Between the natural wind (w = 0) and the guiding one (w = 1); the heading takes the shortest way round. */

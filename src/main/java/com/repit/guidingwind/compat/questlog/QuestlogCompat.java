@@ -43,12 +43,36 @@ public final class QuestlogCompat implements QuestSource {
     private static final String BLOCK = "guidingwind";
 
     public static void init() {
-        QuestRewardRegistry.register(GuidingWind.id("guide"), GuideReward::new, new EditorMetadata("target", "Where to: structure, biome, creature... (#tag allowed)", null));
-        QuestRewardRegistry.register(GuidingWind.id("give_guide"), GiveGuideReward::new, new EditorMetadata("guide", "Guide: a creature's id, or a pack guide", null, EditorMetadata.SuggestionType.ENTITY_TYPE));
-        QuestRewardRegistry.register(GuidingWind.id("unlock_tier"), UnlockTierReward::new,
-                new EditorMetadata("unlock", "Book chapter:tier (structures|biomes|groups|bestiary):(2|3), e.g. biomes:2", null));
-        QuestObjectiveRegistry.register(GuidingWind.id("journey"), JourneyObjective::new, new EditorMetadata("target", "Where to: structure, biome, creature... (#tag allowed)", "required_amount"));
-        QuestObjectiveRegistry.register(GuidingWind.id("capture"), CaptureObjective::new, new EditorMetadata("entity", "Creature to capture (empty: any, #tag allowed)", "required_amount", EditorMetadata.SuggestionType.ENTITY_TYPE));
+        QuestRewardRegistry.register(
+                GuidingWind.id("guide"),
+                GuideReward::new,
+                new EditorMetadata("target", "Where to: structure, biome, creature... (#tag allowed)", null));
+        QuestRewardRegistry.register(
+                GuidingWind.id("give_guide"),
+                GiveGuideReward::new,
+                new EditorMetadata(
+                        "guide",
+                        "Guide: a creature's id, or a pack guide",
+                        null,
+                        EditorMetadata.SuggestionType.ENTITY_TYPE));
+        QuestRewardRegistry.register(
+                GuidingWind.id("unlock_tier"),
+                UnlockTierReward::new,
+                new EditorMetadata(
+                        "unlock", "Book chapter:tier (structures|biomes|groups|bestiary):(2|3), e.g. biomes:2", null));
+        QuestObjectiveRegistry.register(
+                GuidingWind.id("journey"),
+                JourneyObjective::new,
+                new EditorMetadata(
+                        "target", "Where to: structure, biome, creature... (#tag allowed)", "required_amount"));
+        QuestObjectiveRegistry.register(
+                GuidingWind.id("capture"),
+                CaptureObjective::new,
+                new EditorMetadata(
+                        "entity",
+                        "Creature to capture (empty: any, #tag allowed)",
+                        "required_amount",
+                        EditorMetadata.SuggestionType.ENTITY_TYPE));
         Questlog.EVENTS.addListener(QuestEvent.Completed.class, e -> {
             if (e.isServer && e.player instanceof ServerPlayer sp) GuideManager.stopQuest(sp, e.quest.getId());
         });
@@ -84,13 +108,19 @@ public final class QuestlogCompat implements QuestSource {
     private static List<Quest> open(ServerPlayer player) {
         ServerPlayerManager spm = ServerPlayerManager.INSTANCE;
         QuestManager qm = spm == null ? null : spm.getManagerIfPresent(player);
-        return qm == null ? List.of() : qm.getAllQuests().stream().filter(q -> q.isTriggered() && !q.isCompleted() && !q.isFailed()).toList();
+        return qm == null
+                ? List.of()
+                : qm.getAllQuests().stream()
+                        .filter(q -> q.isTriggered() && !q.isCompleted() && !q.isFailed())
+                        .toList();
     }
 
     /** Unfinished objectives with their own data, groups opened: "1", "2", "2.1"... Never what must NOT be done. */
-    private static void walk(List<Objective> objectives, JsonObject json, String prefix, BiConsumer<Objective, Step> each) {
+    private static void walk(
+            List<Objective> objectives, JsonObject json, String prefix, BiConsumer<Objective, Step> each) {
         List<JsonObject> written = new ArrayList<>();
-        if (json.get("objectives") instanceof JsonArray a) for (JsonElement e : a) if (e instanceof JsonObject o) written.add(o);
+        if (json.get("objectives") instanceof JsonArray a)
+            for (JsonElement e : a) if (e instanceof JsonObject o) written.add(o);
         for (int i = 0; i < objectives.size() && i < written.size(); i++) {
             Objective o = objectives.get(i);
             if (o.isCompleted() || o instanceof NotObjective) continue;
@@ -109,7 +139,9 @@ public final class QuestlogCompat implements QuestSource {
     /** The words of a journey written straight on a reward or an objective; what the editor left empty does not count. */
     private static JsonObject filled(JsonObject from) {
         JsonObject out = Journey.only(from);
-        out.entrySet().removeIf(e -> e.getValue().isJsonPrimitive() && e.getValue().getAsString().isBlank());
+        out.entrySet()
+                .removeIf(e -> e.getValue().isJsonPrimitive()
+                        && e.getValue().getAsString().isBlank());
         return out;
     }
 
@@ -123,9 +155,13 @@ public final class QuestlogCompat implements QuestSource {
     public void arrived(ServerPlayer player, JourneyEvent.Arrived journey) {
         for (Quest q : open(player)) {
             JsonObject json = DefinitionUtil.getCachedQuest(q.getId());
-            if (json != null) walk(q.objectives, json, "", (o, s) -> {
-                if (o instanceof JourneyObjective && journey.fulfils(q.getId(), s.key(), QuestTarget.written(filled(s.data()), player.registryAccess()))) o.setUnits(o.getUnits() + 1);
-            });
+            if (json != null)
+                walk(q.objectives, json, "", (o, s) -> {
+                    if (o instanceof JourneyObjective
+                            && journey.fulfils(
+                                    q.getId(), s.key(), QuestTarget.written(filled(s.data()), player.registryAccess())))
+                        o.setUnits(o.getUnits() + 1);
+                });
         }
     }
 
@@ -133,9 +169,11 @@ public final class QuestlogCompat implements QuestSource {
     public void captured(ServerPlayer player, String creature) {
         for (Quest q : open(player)) {
             JsonObject json = DefinitionUtil.getCachedQuest(q.getId());
-            if (json != null) walk(q.objectives, json, "", (o, s) -> {
-                if (o instanceof CaptureObjective c && Quests.creature(c.creature, creature)) o.setUnits(o.getUnits() + 1);
-            });
+            if (json != null)
+                walk(q.objectives, json, "", (o, s) -> {
+                    if (o instanceof CaptureObjective c && Quests.creature(c.creature, creature))
+                        o.setUnits(o.getUnits() + 1);
+                });
         }
     }
 
@@ -152,7 +190,9 @@ public final class QuestlogCompat implements QuestSource {
 
         public CaptureObjective(JsonObject json) {
             super(json);
-            creature = json.has("entity") && json.get("entity").isJsonPrimitive() ? json.get("entity").getAsString() : "";
+            creature = json.has("entity") && json.get("entity").isJsonPrimitive()
+                    ? json.get("entity").getAsString()
+                    : "";
         }
     }
 
@@ -165,10 +205,14 @@ public final class QuestlogCompat implements QuestSource {
 
         public UnlockTierReward(JsonObject json) {
             super(json);
-            String raw = json.has("unlock") ? json.get("unlock").getAsString() : json.get("chapter").getAsString() + ":" + json.get("tier").getAsInt();
+            String raw = json.has("unlock")
+                    ? json.get("unlock").getAsString()
+                    : json.get("chapter").getAsString() + ":" + json.get("tier").getAsInt();
             int c = raw.indexOf(':');
             this.chapter = Tiers.Chapter.byKey(c > 0 ? raw.substring(0, c).trim() : raw.trim());
-            if (chapter == null) throw new IllegalArgumentException("Unknown Guiding Wind chapter in '" + raw + "' (structures, biomes, groups, bestiary)");
+            if (chapter == null)
+                throw new IllegalArgumentException(
+                        "Unknown Guiding Wind chapter in '" + raw + "' (structures, biomes, groups, bestiary)");
             this.tier = c > 0 ? Integer.parseInt(raw.substring(c + 1).trim()) : Tiers.MAX;
         }
 
@@ -207,7 +251,10 @@ public final class QuestlogCompat implements QuestSource {
 
         @Override
         public void applyReward(ServerPlayer player) {
-            Quests.reward(player, journey, getParent() == null ? "a reward" : getParent().getId().toString());
+            Quests.reward(
+                    player,
+                    journey,
+                    getParent() == null ? "a reward" : getParent().getId().toString());
             super.applyReward(player);
         }
     }

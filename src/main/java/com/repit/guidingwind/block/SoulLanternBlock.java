@@ -1,7 +1,7 @@
 package com.repit.guidingwind.block;
 
-import com.repit.guidingwind.registry.ModRegistry;
 import com.mojang.serialization.MapCodec;
+import com.repit.guidingwind.registry.ModRegistry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -51,8 +51,11 @@ public class SoulLanternBlock extends BaseEntityBlock {
     }
 
     @Override
-    public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        return createTickerHelper(type, ModRegistry.SOUL_LANTERN_BE.get(),
+    public @Nullable <T extends BlockEntity> BlockEntityTicker<T> getTicker(
+            Level level, BlockState state, BlockEntityType<T> type) {
+        return createTickerHelper(
+                type,
+                ModRegistry.SOUL_LANTERN_BE.get(),
                 level.isClientSide ? SoulLanternBlockEntity::clientTick : SoulLanternBlockEntity::serverTick);
     }
 }

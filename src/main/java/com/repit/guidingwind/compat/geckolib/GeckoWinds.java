@@ -4,6 +4,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.repit.guidingwind.GuidingWind;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
@@ -42,13 +44,17 @@ public final class GeckoWinds {
     }
 
     /** The models whose files follow our layout (shape and texture of the same name). */
-    public static java.util.List<String> ids() {
+    public static List<String> ids() {
         try {
-            return GeckoLibCache.getBakedModels().keySet().stream().filter(k -> k.getPath().startsWith("geo/") && k.getPath().endsWith(".geo.json"))
-                .map(k -> k.getNamespace() + ":" + k.getPath().substring(4, k.getPath().length() - 9)).filter(GeckoWinds::has).toList();
+            return GeckoLibCache.getBakedModels().keySet().stream()
+                    .filter(k -> k.getPath().startsWith("geo/") && k.getPath().endsWith(".geo.json"))
+                    .map(k -> k.getNamespace() + ":"
+                            + k.getPath().substring(4, k.getPath().length() - 9))
+                    .filter(GeckoWinds::has)
+                    .toList();
         } catch (LinkageError e) { // another GeckoLib: its models are not offered
             changed(e);
-            return java.util.List.of();
+            return List.of();
         }
     }
 
@@ -73,8 +79,12 @@ public final class GeckoWinds {
 
     private static boolean load(String id) {
         Wind w = Wind.of(id);
-        if (w == null || !GeckoLibCache.getBakedModels().containsKey(w.geo)
-                || Minecraft.getInstance().getResourceManager().getResource(w.texture).isEmpty()) return false;
+        if (w == null
+                || !GeckoLibCache.getBakedModels().containsKey(w.geo)
+                || Minecraft.getInstance()
+                        .getResourceManager()
+                        .getResource(w.texture)
+                        .isEmpty()) return false;
         WINDS.put(id, w);
         return true;
     }
@@ -82,7 +92,15 @@ public final class GeckoWinds {
     private static final Map<String, Wind> GUIDES = new HashMap<>();
 
     /** A guide's model, with the animation of what it does now ({@code names}: the pack's own names), at this pace. */
-    public static void renderGuide(String id, String motion, double pace, Map<String, String> names, PoseStack pose, MultiBufferSource buffers, int light, float partialTick) {
+    public static void renderGuide(
+            String id,
+            String motion,
+            double pace,
+            Map<String, String> names,
+            PoseStack pose,
+            MultiBufferSource buffers,
+            int light,
+            float partialTick) {
         if (!has(id)) return;
         Wind w = GUIDES.computeIfAbsent(id, Wind::of);
         w.motion = motion;
@@ -107,7 +125,8 @@ public final class GeckoWinds {
         draw(id, w, pose, buffers, light, partialTick);
     }
 
-    private static void draw(String id, Wind w, PoseStack pose, MultiBufferSource buffers, int light, float partialTick) {
+    private static void draw(
+            String id, Wind w, PoseStack pose, MultiBufferSource buffers, int light, float partialTick) {
         PoseStack own = new PoseStack(); // a copy: a failure halfway cannot unbalance the caller's
         own.last().pose().set(pose.last().pose());
         own.last().normal().set(pose.last().normal());
@@ -130,6 +149,7 @@ public final class GeckoWinds {
         private @Nullable RawAnimation loop;
         /** A guide: what it does now, how fast, and the pack's names for its animations. */
         private @Nullable String motion;
+
         private double pace = 1;
         private Map<String, String> names = Map.of();
         private final Map<String, String> found = new HashMap<>();
@@ -138,16 +158,17 @@ public final class GeckoWinds {
         private String find(Map<String, ?> all, String m) {
             String own = names.get(m);
             if (own != null && all.containsKey(own)) return own;
-            for (String word : switch (m) {
-                case "run" -> new String[]{"run", "walk"};
-                case "swim" -> new String[]{"swim", "walk"};
-                case "glide" -> new String[]{"glide", "fly", "hover", "walk"};
-                case "jump" -> new String[]{"jump", "walk"};
-                case "idle" -> new String[]{"idle", "stand", "living"};
-                default -> new String[]{m, "walk"};
-            }) {
-                for (String k : new String[]{"move." + word, "misc." + word, word}) if (all.containsKey(k)) return k;
-                for (String k : all.keySet()) if (k.toLowerCase(java.util.Locale.ROOT).contains(word)) return k;
+            for (String word :
+                    switch (m) {
+                        case "run" -> new String[] {"run", "walk"};
+                        case "swim" -> new String[] {"swim", "walk"};
+                        case "glide" -> new String[] {"glide", "fly", "hover", "walk"};
+                        case "jump" -> new String[] {"jump", "walk"};
+                        case "idle" -> new String[] {"idle", "stand", "living"};
+                        default -> new String[] {m, "walk"};
+                    }) {
+                for (String k : new String[] {"move." + word, "misc." + word, word}) if (all.containsKey(k)) return k;
+                for (String k : all.keySet()) if (k.toLowerCase(Locale.ROOT).contains(word)) return k;
             }
             return all.keySet().iterator().next();
         }
@@ -174,20 +195,25 @@ public final class GeckoWinds {
             file = animations;
             if (all.containsKey(animations)) return file;
             String mine = plain(geo);
-            for (ResourceLocation a : all.keySet()) if (a.getNamespace().equals(geo.getNamespace()) && (plain(a).contains(mine) || mine.contains(plain(a)))) file = a;
+            for (ResourceLocation a : all.keySet())
+                if (a.getNamespace().equals(geo.getNamespace()) && (plain(a).contains(mine) || mine.contains(plain(a))))
+                    file = a;
             return file;
         }
 
         private static String plain(ResourceLocation l) {
             String p = l.getPath();
-            return p.substring(p.lastIndexOf('/') + 1).replaceAll("\\.(geo|animation)?\\.?json$", "").replaceAll("[._-]?(animations?|anims?|geo|model)$", "");
+            return p.substring(p.lastIndexOf('/') + 1)
+                    .replaceAll("\\.(geo|animation)?\\.?json$", "")
+                    .replaceAll("[._-]?(animations?|anims?|geo|model)$", "");
         }
 
         /** The animation to loop, or null (no file, or not that name): the model then stands still. */
         private @Nullable String pick() {
             var baked = GeckoLibCache.getBakedAnimations().get(animations());
             if (baked == null || baked.animations().isEmpty()) return null;
-            if (motion != null && animation == null) return found.computeIfAbsent(motion, m -> find(baked.animations(), m));
+            if (motion != null && animation == null)
+                return found.computeIfAbsent(motion, m -> find(baked.animations(), m));
             if (animation != null) return baked.animations().containsKey(animation) ? animation : null;
             return baked.animations().keySet().iterator().next();
         }

@@ -18,7 +18,8 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
  */
 public class RandomBookmark extends LootItemConditionalFunction {
     public static final MapCodec<RandomBookmark> CODEC = RecordCodecBuilder.mapCodec(i -> commonFields(i)
-            .and(Codec.STRING.listOf().fieldOf("chapters").forGetter(f -> f.chapters)).apply(i, RandomBookmark::new));
+            .and(Codec.STRING.listOf().fieldOf("chapters").forGetter(f -> f.chapters))
+            .apply(i, RandomBookmark::new));
     private final List<String> chapters;
 
     private RandomBookmark(List<LootItemCondition> conditions, List<String> chapters) {
@@ -33,7 +34,13 @@ public class RandomBookmark extends LootItemConditionalFunction {
 
     @Override
     protected ItemStack run(ItemStack stack, LootContext context) {
-        List<CompassFeature> can = chapters.stream().map(CompassFeature::byName).filter(Objects::nonNull).filter(CompassFeature::offered).toList();
-        return can.isEmpty() ? ItemStack.EMPTY : BookmarkItem.of(can.get(context.getRandom().nextInt(can.size())));
+        List<CompassFeature> can = chapters.stream()
+                .map(CompassFeature::byName)
+                .filter(Objects::nonNull)
+                .filter(CompassFeature::offered)
+                .toList();
+        return can.isEmpty()
+                ? ItemStack.EMPTY
+                : BookmarkItem.of(can.get(context.getRandom().nextInt(can.size())));
     }
 }

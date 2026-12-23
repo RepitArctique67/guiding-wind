@@ -2,6 +2,8 @@ package com.repit.guidingwind.client;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.repit.guidingwind.client.wind.WindFolder;
+import com.repit.guidingwind.client.wind.WindPacks;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -20,7 +22,16 @@ public final class GuideAccess {
     public static final String POSTER = "guidingwind:poster/";
 
     /** A poster: its creature, its name, story and price, what it looked like, what it holds, its settings (may be empty). */
-    public record Poster(String key, String subject, String name, String lore, int price, CompoundTag look, ItemStack held, JsonObject settings, List<String> places) {
+    public record Poster(
+            String key,
+            String subject,
+            String name,
+            String lore,
+            int price,
+            CompoundTag look,
+            ItemStack held,
+            JsonObject settings,
+            List<String> places) {
         public String choice() {
             return POSTER + key;
         }
@@ -43,12 +54,25 @@ public final class GuideAccess {
         for (CompoundTag c : tags) {
             JsonObject settings = new JsonObject();
             try {
-                if (!c.getString("guide").isEmpty()) settings = JsonParser.parseString(c.getString("guide")).getAsJsonObject();
+                if (!c.getString("guide").isEmpty())
+                    settings = JsonParser.parseString(c.getString("guide")).getAsJsonObject();
             } catch (RuntimeException ignored) {
             }
-            ItemStack held = level != null && c.contains("held") ? ItemStack.parseOptional(level.registryAccess(), c.getCompound("held")) : ItemStack.EMPTY;
-            out.add(new Poster(c.getString("key"), c.getString("id"), c.getString("name"), c.getString("lore"), c.getInt("price"), c.getCompound("look"), held, settings,
-                    c.getString("places").isEmpty() ? List.of() : List.of(c.getString("places").split(","))));
+            ItemStack held = level != null && c.contains("held")
+                    ? ItemStack.parseOptional(level.registryAccess(), c.getCompound("held"))
+                    : ItemStack.EMPTY;
+            out.add(new Poster(
+                    c.getString("key"),
+                    c.getString("id"),
+                    c.getString("name"),
+                    c.getString("lore"),
+                    c.getInt("price"),
+                    c.getCompound("look"),
+                    held,
+                    settings,
+                    c.getString("places").isEmpty()
+                            ? List.of()
+                            : List.of(c.getString("places").split(","))));
         }
         posters = List.copyOf(out);
         subjects = Set.copyOf(out.stream().map(Poster::subject).toList());
@@ -85,7 +109,7 @@ public final class GuideAccess {
         Poster p = poster(choice);
         if (p != null) return p.places();
         ResourceLocation id = choice.isEmpty() ? null : ResourceLocation.tryParse(choice);
-        var pack = id == null ? null : com.repit.guidingwind.client.wind.WindPacks.all().get(id);
+        var pack = id == null ? null : WindPacks.all().get(id);
         if (pack != null && pack.guide() != null && pack.guide().has("places")) {
             return GuideDef.strings(pack.guide().get("places"));
         }
@@ -104,9 +128,9 @@ public final class GuideAccess {
         if (choice.startsWith(POSTER)) return poster(choice) != null;
         if (creative() || subjects.contains(choice)) return true;
         ResourceLocation id = ResourceLocation.tryParse(choice);
-        var pack = id == null ? null : com.repit.guidingwind.client.wind.WindPacks.all().get(id);
+        var pack = id == null ? null : WindPacks.all().get(id);
         if (pack != null && pack.guide() != null) {
-            if (com.repit.guidingwind.client.wind.WindFolder.ownGuide(choice)) return allowed(pack.subject()); // made in creative: as its creature
+            if (WindFolder.ownGuide(choice)) return allowed(pack.subject()); // made in creative: as its creature
             return !locked.contains(choice);
         }
         return free.contains(choice);

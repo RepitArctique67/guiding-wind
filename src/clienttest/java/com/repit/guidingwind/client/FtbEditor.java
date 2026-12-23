@@ -16,7 +16,9 @@ final class FtbEditor {
         var file = ClientQuestFile.INSTANCE;
         Quest q = new Quest(1, new Chapter(2, file, file.getDefaultChapterGroup()));
         var id = GuidingWind.id(kind);
-        QuestObjectBase o = TaskTypes.TYPES.containsKey(id) ? TaskTypes.TYPES.get(id).createTask(3, q) : RewardTypes.TYPES.get(id).createReward(3, q);
+        QuestObjectBase o = TaskTypes.TYPES.containsKey(id)
+                ? TaskTypes.TYPES.get(id).createTask(3, q)
+                : RewardTypes.TYPES.get(id).createReward(3, q);
         ConfigGroup group = new ConfigGroup("ftbquests", accepted -> {});
         o.fillConfigGroup(o.createSubGroup(group));
         new EditConfigScreen(group).openGui();

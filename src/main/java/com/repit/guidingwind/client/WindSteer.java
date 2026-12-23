@@ -2,6 +2,7 @@ package com.repit.guidingwind.client;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 
@@ -16,19 +17,31 @@ public final class WindSteer {
 
     /** Current velocity, blocks per tick. */
     public double xd, yd, zd;
+
     private final double dirX, dirZ, speed, clearance;
     private final boolean wet;
     /** Stays on the ground: goes around obstacles, never over them. */
     private final boolean grounded;
+
     private int sampleAge = Integer.MIN_VALUE / 2, groundAhead;
     private double sampleX, sampleZ;
     private boolean skyOpen;
 
-    public WindSteer(ClientLevel level, double x, double y, double z, double vx, double vy, double vz, RandomSource random) {
+    public WindSteer(
+            ClientLevel level, double x, double y, double z, double vx, double vy, double vz, RandomSource random) {
         this(level, x, y, z, vx, vy, vz, random, false);
     }
 
-    public WindSteer(ClientLevel level, double x, double y, double z, double vx, double vy, double vz, RandomSource random, boolean grounded) {
+    public WindSteer(
+            ClientLevel level,
+            double x,
+            double y,
+            double z,
+            double vx,
+            double vy,
+            double vz,
+            RandomSource random,
+            boolean grounded) {
         this.grounded = grounded;
         xd = vx;
         yd = vy;
@@ -38,7 +51,7 @@ public final class WindSteer {
         double h = Math.sqrt(vx * vx + vz * vz);
         dirX = h > 1.0E-6 ? vx / h : 1;
         dirZ = h > 1.0E-6 ? vz / h : 0;
-        wet = level.getFluidState(PROBE.set(x, y, z)).is(net.minecraft.tags.FluidTags.WATER);
+        wet = level.getFluidState(PROBE.set(x, y, z)).is(FluidTags.WATER);
     }
 
     /** How long the wind carries something, in ticks: 5.5 to 7.5 s in the breeze, 2.5 to 3 s in a gust. */
@@ -62,9 +75,15 @@ public final class WindSteer {
         long here = BlockPos.asLong(Mth.floor(x), Mth.floor(y), Mth.floor(z));
         long next = WindField.nextKey(here);
         if (next != Long.MIN_VALUE) {
-            double nx = BlockPos.getX(next) + 0.5 - x, ny = BlockPos.getY(next) + 0.5 - y, nz = BlockPos.getZ(next) + 0.5 - z;
+            double nx = BlockPos.getX(next) + 0.5 - x,
+                    ny = BlockPos.getY(next) + 0.5 - y,
+                    nz = BlockPos.getZ(next) + 0.5 - z;
             double l = Math.sqrt(nx * nx + ny * ny + nz * nz);
-            if (l > 1.0E-4) { tx = nx / l * speed; ty = ny / l * speed; tz = nz / l * speed; }
+            if (l > 1.0E-4) {
+                tx = nx / l * speed;
+                ty = ny / l * speed;
+                tz = nz / l * speed;
+            }
         } else if (!wet) {
             // Sky and terrain read every 4 ticks, or as soon as it has moved 1 block (fast gusts):
             // the terrain is read 6 blocks ahead, so this never lets it hit a hill.
@@ -74,21 +93,48 @@ public final class WindSteer {
                 sampleX = x;
                 sampleZ = z;
                 skyOpen = level.canSeeSky(PROBE.set(here));
-                if (skyOpen) groundAhead = Math.max(WindField.ground(level, x, z), WindField.ground(level, x + dirX * 6, z + dirZ * 6));
+                if (skyOpen)
+                    groundAhead = Math.max(
+                            WindField.ground(level, x, z), WindField.ground(level, x + dirX * 6, z + dirZ * 6));
             }
-            if (skyOpen) ty = Mth.clamp((groundAhead + clearance - y) * 0.05, -Math.min(0.06, speed), Math.min(0.1, speed * 1.5)); // a slow wind also climbs slowly
+            if (skyOpen)
+                ty = Mth.clamp(
+                        (groundAhead + clearance - y) * 0.05,
+                        -Math.min(0.06, speed),
+                        Math.min(0.1, speed * 1.5)); // a slow wind also climbs slowly
         }
         // Obstacle right ahead: try up, then 45/90 degrees left and right (no array garbage).
         if (!free(level, x, y, z, tx, ty, tz)) {
             double a = tx, b = ty, c = tz;
-            if (!grounded && free(level, x, y, z, a, b + speed, c)) { ty = b + speed; }
-            else if (free(level, x, y, z, a - c, b, c + a)) { tx = a - c; tz = c + a; }
-            else if (free(level, x, y, z, a + c, b, c - a)) { tx = a + c; tz = c - a; }
-            else if (!grounded && skyOpen && free(level, x, y, z, 0, speed, 0)) { tx = 0; ty = speed; tz = 0; } // outdoors: straight up and over
-            else if (free(level, x, y, z, -c, b, a)) { tx = -c; tz = a; }
-            else if (free(level, x, y, z, c, b, -a)) { tx = c; tz = -a; }
-            else if (!grounded && free(level, x, y, z, 0, speed, 0)) { tx = 0; ty = speed; tz = 0; }
-            else { tx = a * 0.2; ty = 0.02; tz = c * 0.2; ok = false; }
+            if (!grounded && free(level, x, y, z, a, b + speed, c)) {
+                ty = b + speed;
+            } else if (free(level, x, y, z, a - c, b, c + a)) {
+                tx = a - c;
+                tz = c + a;
+            } else if (free(level, x, y, z, a + c, b, c - a)) {
+                tx = a + c;
+                tz = c - a;
+            } else if (!grounded && skyOpen && free(level, x, y, z, 0, speed, 0)) {
+                tx = 0;
+                ty = speed;
+                tz = 0;
+            } // outdoors: straight up and over
+            else if (free(level, x, y, z, -c, b, a)) {
+                tx = -c;
+                tz = a;
+            } else if (free(level, x, y, z, c, b, -a)) {
+                tx = c;
+                tz = -a;
+            } else if (!grounded && free(level, x, y, z, 0, speed, 0)) {
+                tx = 0;
+                ty = speed;
+                tz = 0;
+            } else {
+                tx = a * 0.2;
+                ty = 0.02;
+                tz = c * 0.2;
+                ok = false;
+            }
         }
         xd += (tx - xd) * 0.15;
         yd += (ty - yd) * 0.15;
@@ -106,7 +152,8 @@ public final class WindSteer {
         double l = Math.sqrt(vx * vx + vy * vy + vz * vz);
         if (l < 1.0E-5) return true;
         // Two looks, less than a block apart: a wall one block thick cannot hide between them.
-        return open(level, x + vx / l * 0.75, y + vy / l * 0.75, z + vz / l * 0.75) && open(level, x + vx / l * 1.5, y + vy / l * 1.5, z + vz / l * 1.5);
+        return open(level, x + vx / l * 0.75, y + vy / l * 0.75, z + vz / l * 0.75)
+                && open(level, x + vx / l * 1.5, y + vy / l * 1.5, z + vz / l * 1.5);
     }
 
     private boolean open(ClientLevel level, double x, double y, double z) {

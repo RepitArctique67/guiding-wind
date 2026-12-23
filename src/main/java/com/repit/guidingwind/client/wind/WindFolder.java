@@ -1,15 +1,35 @@
 package com.repit.guidingwind.client.wind;
 
+import com.google.gson.GsonBuilder;
+import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.client.GuideDef;
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardWatchEventKinds;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackSelectionConfig;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.PathPackResources;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.PackSource;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.event.AddPackFindersEvent;
 
 /**
  * The player's wind folder, {@code guidingwind/winds} in the game folder: a resource pack that is always on, on top of
@@ -21,7 +41,7 @@ public final class WindFolder {
     private static boolean watching;
 
     public static Path root() {
-        return net.neoforged.fml.loading.FMLPaths.GAMEDIR.get().resolve("guidingwind").resolve("winds");
+        return FMLPaths.GAMEDIR.get().resolve("guidingwind").resolve("winds");
     }
 
     /** Makes the folder a valid resource pack (pack.mcmeta, assets) if it is not one yet. */
@@ -33,14 +53,16 @@ public final class WindFolder {
             if (!Files.exists(meta))
                 Files.writeString(meta, "{\"pack\":{\"pack_format\":34,\"description\":\"Guiding Wind: my winds\"}}");
         } catch (IOException e) {
-            com.repit.guidingwind.GuidingWind.LOGGER.warn("Wind folder not created", e);
+            GuidingWind.LOGGER.warn("Wind folder not created", e);
         }
         return r;
     }
 
     private static Path guideFile(String id) {
-        var rl = net.minecraft.resources.ResourceLocation.tryParse(id);
-        return rl == null || !rl.getNamespace().equals("guidingwind") ? null : root().resolve("assets/guidingwind/guidingwind/winds").resolve(rl.getPath() + ".json");
+        var rl = ResourceLocation.tryParse(id);
+        return rl == null || !rl.getNamespace().equals("guidingwind")
+                ? null
+                : root().resolve("assets/guidingwind/guidingwind/winds").resolve(rl.getPath() + ".json");
     }
 
     /** A guide kept in the player's own folder: it can be changed and deleted from the game. */
@@ -54,36 +76,44 @@ public final class WindFolder {
             Files.deleteIfExists(guideFile(id));
             WindPacks.refresh();
         } catch (IOException e) {
-            com.repit.guidingwind.GuidingWind.LOGGER.warn("Guide not deleted", e);
+            GuidingWind.LOGGER.warn("Guide not deleted", e);
         }
     }
 
     /** Writes a guide as a wind of the folder ({@code name.json}): it can be chosen, changed by hand and shared. */
-    public static boolean saveGuide(String file, String name, com.repit.guidingwind.client.GuideDef guide) {
+    public static boolean saveGuide(String file, String name, GuideDef guide) {
         try {
             var settings = guide.toJson();
             var old = WindPacks.all().get(WindDef.id(file));
-            if (old != null && old.guide() != null) for (String k : List.of("places", "lore")) if (old.guide().has(k)) settings.add(k, old.guide().get(k)); // written by hand, not on the page
+            if (old != null && old.guide() != null)
+                for (String k : List.of("places", "lore"))
+                    if (old.guide().has(k)) settings.add(k, old.guide().get(k)); // written by hand, not on the page
             WindDef d = WindDef.neutral("ally").withGuide(name, guide.subject(), settings);
-            Files.writeString(ensure().resolve("assets/guidingwind/guidingwind/winds/" + file + ".json"), new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(d.toJson()));
+            Files.writeString(
+                    ensure().resolve("assets/guidingwind/guidingwind/winds/" + file + ".json"),
+                    new GsonBuilder().setPrettyPrinting().create().toJson(d.toJson()));
             WindPacks.refresh(); // ready to be chosen at once
             return true;
         } catch (IOException e) {
-            com.repit.guidingwind.GuidingWind.LOGGER.warn("Guide not saved", e);
+            GuidingWind.LOGGER.warn("Guide not saved", e);
             return false;
         }
     }
 
     /** Registered with the client resources: always on, above the other packs. */
-    public static void addPack(net.neoforged.neoforge.event.AddPackFindersEvent e) {
-        if (e.getPackType() != net.minecraft.server.packs.PackType.CLIENT_RESOURCES) return;
+    public static void addPack(AddPackFindersEvent e) {
+        if (e.getPackType() != PackType.CLIENT_RESOURCES) return;
         Path r = ensure();
         e.addRepositorySource(consumer -> {
-            var pack = net.minecraft.server.packs.repository.Pack.readMetaAndCreate(
-                    new net.minecraft.server.packs.PackLocationInfo("guidingwind_winds", net.minecraft.network.chat.Component.literal("Guiding Wind: my winds"),
-                            net.minecraft.server.packs.repository.PackSource.BUILT_IN, java.util.Optional.empty()),
-                    new net.minecraft.server.packs.PathPackResources.PathResourcesSupplier(r), net.minecraft.server.packs.PackType.CLIENT_RESOURCES,
-                    new net.minecraft.server.packs.PackSelectionConfig(true, net.minecraft.server.packs.repository.Pack.Position.TOP, false));
+            var pack = Pack.readMetaAndCreate(
+                    new PackLocationInfo(
+                            "guidingwind_winds",
+                            Component.literal("Guiding Wind: my winds"),
+                            PackSource.BUILT_IN,
+                            Optional.empty()),
+                    new PathPackResources.PathResourcesSupplier(r),
+                    PackType.CLIENT_RESOURCES,
+                    new PackSelectionConfig(true, Pack.Position.TOP, false));
             if (pack != null) consumer.accept(pack);
         });
         watch(r);
@@ -93,38 +123,54 @@ public final class WindFolder {
     private static void watch(Path r) {
         if (watching) return;
         watching = true;
-        Thread t = new Thread(() -> {
-            try (var ws = FileSystems.getDefault().newWatchService()) {
-                try (var dirs = Files.walk(r)) {
-                    for (Path d : dirs.filter(Files::isDirectory).toList())
-                        d.register(ws, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY, StandardWatchEventKinds.ENTRY_DELETE);
-                }
-                while (true) {
-                    var key = ws.take();
-                    Thread.sleep(1500); // let a copy finish; one reload for a burst of changes
-                    int what = 0; // 1: only winds and guides; 2: images or models, that need the game to load its resources again
-                    while (key != null) {
-                        for (var ev : key.pollEvents()) {
-                            String name = String.valueOf(ev.context());
-                            if (name.startsWith(".")) continue; // the system's own files
-                            boolean wind = name.endsWith(".json") && key.watchable() instanceof Path dir && dir.endsWith("winds");
-                            Path there = key.watchable() instanceof Path dir ? dir.resolve(name) : r;
-                            what = Math.max(what, wind ? 1 : Files.isDirectory(there) && empty(there) ? 0 : 2);
+        Thread t = new Thread(
+                () -> {
+                    try (var ws = FileSystems.getDefault().newWatchService()) {
+                        try (var dirs = Files.walk(r)) {
+                            for (Path d : dirs.filter(Files::isDirectory).toList())
+                                d.register(
+                                        ws,
+                                        StandardWatchEventKinds.ENTRY_CREATE,
+                                        StandardWatchEventKinds.ENTRY_MODIFY,
+                                        StandardWatchEventKinds.ENTRY_DELETE);
                         }
-                        key.reset();
-                        key = ws.poll();
+                        while (true) {
+                            var key = ws.take();
+                            Thread.sleep(1500); // let a copy finish; one reload for a burst of changes
+                            int what =
+                                    0; // 1: only winds and guides; 2: images or models, that need the game to load its
+                            // resources again
+                            while (key != null) {
+                                for (var ev : key.pollEvents()) {
+                                    String name = String.valueOf(ev.context());
+                                    if (name.startsWith(".")) continue; // the system's own files
+                                    boolean wind = name.endsWith(".json")
+                                            && key.watchable() instanceof Path dir
+                                            && dir.endsWith("winds");
+                                    Path there = key.watchable() instanceof Path dir ? dir.resolve(name) : r;
+                                    what = Math.max(what, wind ? 1 : Files.isDirectory(there) && empty(there) ? 0 : 2);
+                                }
+                                key.reset();
+                                key = ws.poll();
+                            }
+                            try (var dirs = Files.walk(r)) { // new sub-folders are watched too
+                                for (Path d : dirs.filter(Files::isDirectory).toList())
+                                    d.register(
+                                            ws,
+                                            StandardWatchEventKinds.ENTRY_CREATE,
+                                            StandardWatchEventKinds.ENTRY_MODIFY,
+                                            StandardWatchEventKinds.ENTRY_DELETE);
+                            }
+                            if (what == 1) Minecraft.getInstance().execute(WindPacks::refresh);
+                            else if (what == 2)
+                                Minecraft.getInstance()
+                                        .execute(() -> Minecraft.getInstance().reloadResourcePacks());
+                        }
+                    } catch (Exception e) {
+                        watching = false;
                     }
-                    try (var dirs = Files.walk(r)) { // new sub-folders are watched too
-                        for (Path d : dirs.filter(Files::isDirectory).toList())
-                            d.register(ws, StandardWatchEventKinds.ENTRY_CREATE, StandardWatchEventKinds.ENTRY_MODIFY, StandardWatchEventKinds.ENTRY_DELETE);
-                    }
-                    if (what == 1) Minecraft.getInstance().execute(WindPacks::refresh);
-                    else if (what == 2) Minecraft.getInstance().execute(() -> Minecraft.getInstance().reloadResourcePacks());
-                }
-            } catch (Exception e) {
-                watching = false;
-            }
-        }, "GuidingWind-wind-folder");
+                },
+                "GuidingWind-wind-folder");
         t.setDaemon(true);
         t.start();
     }
@@ -133,7 +179,7 @@ public final class WindFolder {
     private static boolean empty(Path dir) {
         try (var all = Files.walk(dir)) {
             return all.noneMatch(Files::isRegularFile);
-        } catch (IOException | java.io.UncheckedIOException e) {
+        } catch (IOException | UncheckedIOException e) {
             return true;
         }
     }
@@ -141,7 +187,11 @@ public final class WindFolder {
     /** A name the game accepts for a resource: {@code Blue wind (1).json} gives {@code blue_wind_1.json}. */
     static String clean(String name) {
         int dot = name.indexOf('.');
-        String stem = (dot < 0 ? name : name.substring(0, dot)).toLowerCase(java.util.Locale.ROOT), end = dot < 0 ? "" : name.substring(dot).toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]", "");
+        String stem = (dot < 0 ? name : name.substring(0, dot)).toLowerCase(Locale.ROOT),
+                end =
+                        dot < 0
+                                ? ""
+                                : name.substring(dot).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", "");
         String c = stem.replaceAll("[^a-z0-9_-]+", "_").replaceAll("^_+|_+$", "");
         return (c.isEmpty() ? "file_" + Integer.toHexString(stem.hashCode()) : c) + end;
     }
@@ -156,22 +206,33 @@ public final class WindFolder {
         for (Path f : files) {
             String name = clean(f.getFileName().toString());
             try {
-                if (name.endsWith(".zip")) { unzip(f, r); n++; continue; }
+                if (name.endsWith(".zip")) {
+                    unzip(f, r);
+                    n++;
+                    continue;
+                }
                 Path to;
-                if (name.endsWith(".png") || name.endsWith(".mcmeta")) to = r.resolve("assets/guidingwind/textures/guidingwind").resolve(name);
+                if (name.endsWith(".png") || name.endsWith(".mcmeta"))
+                    to = r.resolve("assets/guidingwind/textures/guidingwind").resolve(name);
                 else if (name.endsWith(".json")) {
                     String s = Files.readString(f);
                     // GeckoLib's shape and animation files, a Blockbench block model, or a wind.
-                    to = s.contains("\"minecraft:geometry\"") ? r.resolve("assets/guidingwind/geo/guidingwind").resolve(suffixed(name, ".geo.json"))
-                            : s.contains("\"animations\"") ? r.resolve("assets/guidingwind/animations/guidingwind").resolve(suffixed(name, ".animation.json"))
-                            : s.contains("\"elements\"") ? r.resolve("assets/guidingwind/models/guidingwind").resolve(name)
-                            : r.resolve("assets/guidingwind/guidingwind/winds").resolve(name);
+                    to = s.contains("\"minecraft:geometry\"")
+                            ? r.resolve("assets/guidingwind/geo/guidingwind").resolve(suffixed(name, ".geo.json"))
+                            : s.contains("\"animations\"")
+                                    ? r.resolve("assets/guidingwind/animations/guidingwind")
+                                            .resolve(suffixed(name, ".animation.json"))
+                                    : s.contains("\"elements\"")
+                                            ? r.resolve("assets/guidingwind/models/guidingwind")
+                                                    .resolve(name)
+                                            : r.resolve("assets/guidingwind/guidingwind/winds")
+                                                    .resolve(name);
                 } else continue;
                 Files.createDirectories(to.getParent());
-                Files.copy(f, to, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(f, to, StandardCopyOption.REPLACE_EXISTING);
                 n++;
             } catch (IOException e) {
-                com.repit.guidingwind.GuidingWind.LOGGER.warn("Wind import of {} failed", f, e);
+                GuidingWind.LOGGER.warn("Wind import of {} failed", f, e);
             }
         }
         return n;
@@ -188,7 +249,10 @@ public final class WindFolder {
                 Path to = into.resolve(e.getName()).normalize();
                 if (!to.startsWith(into)) continue; // never outside the folder
                 if (e.isDirectory()) Files.createDirectories(to);
-                else { Files.createDirectories(to.getParent()); Files.copy(in, to, java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
+                else {
+                    Files.createDirectories(to.getParent());
+                    Files.copy(in, to, StandardCopyOption.REPLACE_EXISTING);
+                }
             }
         }
     }
@@ -200,26 +264,33 @@ public final class WindFolder {
     public static Path export() {
         Path r = ensure();
         try {
-            var gson = new com.google.gson.GsonBuilder().setPrettyPrinting().create();
+            var gson = new GsonBuilder().setPrettyPrinting().create();
             String dir = "assets/guidingwind/guidingwind/winds/";
-            var tweaked = new java.util.TreeMap<String, String>();
-            for (String style : List.of("own", "own_fire", "firefly", "bubble", "dust_ball", "mist", "tumbleweed", "ally", "footprint")) {
+            var tweaked = new TreeMap<String, String>();
+            for (String style : List.of(
+                    "own", "own_fire", "firefly", "bubble", "dust_ball", "mist", "tumbleweed", "ally", "footprint")) {
                 WindDef d = WindPacks.raw(style);
                 if (d.equals(WindPacks.packOf(style))) continue; // not tweaked
                 tweaked.put(dir + style + ".json", gson.toJson(d.toJson()));
             }
             for (String style : WindPacks.customs()) { // a mix goes out under its name, so that it meets no other one
                 if (!WindPacks.mine(style) || WindPacks.raw(style).particles().isEmpty()) continue;
-                String name = WindPacks.name(style).getString(), base = "custom_" + clean(name.replace('.', ' ')), file = base;
-                for (int n = 2; tweaked.containsKey(dir + file + ".json"); n++) file = base + "_" + n; // two mixes of the same name
-                tweaked.put(dir + file + ".json", gson.toJson(WindPacks.raw(style).withName(name).as(file).toJson()));
+                String name = WindPacks.name(style).getString(),
+                        base = "custom_" + clean(name.replace('.', ' ')),
+                        file = base;
+                for (int n = 2; tweaked.containsKey(dir + file + ".json"); n++)
+                    file = base + "_" + n; // two mixes of the same name
+                tweaked.put(
+                        dir + file + ".json",
+                        gson.toJson(WindPacks.raw(style).withName(name).as(file).toJson()));
             }
-            Path out = r.getParent().resolve("exports").resolve("guidingwind-winds-" + java.time.LocalDate.now() + ".zip");
+            Path out = r.getParent().resolve("exports").resolve("guidingwind-winds-" + LocalDate.now() + ".zip");
             Files.createDirectories(out.getParent());
-            try (var zip = new ZipOutputStream(Files.newOutputStream(out)); var all = Files.walk(r)) {
+            try (var zip = new ZipOutputStream(Files.newOutputStream(out));
+                    var all = Files.walk(r)) {
                 for (var e : tweaked.entrySet()) {
                     zip.putNextEntry(new ZipEntry(e.getKey()));
-                    zip.write(e.getValue().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    zip.write(e.getValue().getBytes(StandardCharsets.UTF_8));
                     zip.closeEntry();
                 }
                 for (Path p : all.filter(Files::isRegularFile).toList()) {
@@ -232,7 +303,7 @@ public final class WindFolder {
             }
             return out;
         } catch (IOException e) {
-            com.repit.guidingwind.GuidingWind.LOGGER.warn("Wind export failed", e);
+            GuidingWind.LOGGER.warn("Wind export failed", e);
             return null;
         }
     }

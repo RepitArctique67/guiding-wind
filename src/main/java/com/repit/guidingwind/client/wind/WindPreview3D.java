@@ -1,10 +1,16 @@
 package com.repit.guidingwind.client.wind;
 
+import com.google.gson.JsonParser;
+import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.math.Axis;
+import com.repit.guidingwind.client.screen.PreviewMeshAccess;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -12,12 +18,18 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
 
 /**
  * The workshop's 3D window: a small turning patch of grass with the chosen wind blowing over it, with its real images
@@ -25,13 +37,30 @@ import org.joml.Vector3f;
  * the workshop's settings. Everything is carried at the same pace, like in the world. Pure drawing: nothing is spawned.
  */
 public final class WindPreview3D {
-    private static final Map<String, String> PARTICLE = Map.of("own", "guidingwind:wind_streak", "own_fire", "guidingwind:wind_streak_fire",
-            "windy", "guidingwind:windy_streak", "windy_fire", "guidingwind:windy_streak_fire", "firefly", "guidingwind:firefly",
-            "bubble", "guidingwind:bubble", "footprint", "guidingwind:footprint", "dust_ball", "guidingwind:dust_ball", "mist", "guidingwind:mist");
+    private static final Map<String, String> PARTICLE = Map.of(
+            "own",
+            "guidingwind:wind_streak",
+            "own_fire",
+            "guidingwind:wind_streak_fire",
+            "windy",
+            "guidingwind:windy_streak",
+            "windy_fire",
+            "guidingwind:windy_streak_fire",
+            "firefly",
+            "guidingwind:firefly",
+            "bubble",
+            "guidingwind:bubble",
+            "footprint",
+            "guidingwind:footprint",
+            "dust_ball",
+            "guidingwind:dust_ball",
+            "mist",
+            "guidingwind:mist");
     private static final Map<String, List<ResourceLocation>> FRAMES = new HashMap<>();
     /** How far the scene leans toward the viewer (radians). */
     static final float TILT = 0.45f;
-    private static com.mojang.blaze3d.vertex.VertexBuffer ground;
+
+    private static VertexBuffer ground;
     /** Blocks the wind has travelled in the window, up to the last drawing (seconds). */
     private static double pace, last;
 
@@ -47,12 +76,17 @@ public final class WindPreview3D {
     static List<ResourceLocation> framesOf(ResourceLocation particle) {
         return FRAMES.computeIfAbsent("#" + particle, s -> {
             List<ResourceLocation> out = new ArrayList<>();
-            var res = Minecraft.getInstance().getResourceManager().getResource(ResourceLocation.fromNamespaceAndPath(particle.getNamespace(), "particles/" + particle.getPath() + ".json"));
-            if (res.isPresent()) try (var r = res.get().openAsReader()) {
-                var j = com.google.gson.JsonParser.parseReader(r).getAsJsonObject();
-                if (j.has("textures")) for (var e : j.getAsJsonArray("textures")) out.add(ResourceLocation.parse(e.getAsString()));
-            } catch (Exception ignored) {
-            }
+            var res = Minecraft.getInstance()
+                    .getResourceManager()
+                    .getResource(ResourceLocation.fromNamespaceAndPath(
+                            particle.getNamespace(), "particles/" + particle.getPath() + ".json"));
+            if (res.isPresent())
+                try (var r = res.get().openAsReader()) {
+                    var j = JsonParser.parseReader(r).getAsJsonObject();
+                    if (j.has("textures"))
+                        for (var e : j.getAsJsonArray("textures")) out.add(ResourceLocation.parse(e.getAsString()));
+                } catch (Exception ignored) {
+                }
             return out;
         });
     }
@@ -62,15 +96,23 @@ public final class WindPreview3D {
         String style = WindSkin.draw(chosen);
         Component note = null;
         String subject = style.equals("tumbleweed") || style.equals("ally") ? WindObjects.usable(d) : null;
-        if (subject != null && mc.level == null) { subject = null; note = Component.translatable("screen.guidingwind.workshop.preview.world"); }
-        if (subject == null && (style.equals("tumbleweed") || style.equals("ally"))) style = WindSkin.draw("own"); // as in the world: the plain wind
+        if (subject != null && mc.level == null) {
+            subject = null;
+            note = Component.translatable("screen.guidingwind.workshop.preview.world");
+        }
+        if (subject == null && (style.equals("tumbleweed") || style.equals("ally")))
+            style = WindSkin.draw("own"); // as in the world: the plain wind
         g.fill(x0, y0, x1, y1, 0xFF1A1410);
         if (ground == null) { // a 7 x 7 patch of grass, two blocks deep
             List<Long> v = new ArrayList<>();
-            long grass = net.minecraft.world.level.block.Block.getId(net.minecraft.world.level.block.Blocks.GRASS_BLOCK.defaultBlockState());
-            long dirt = net.minecraft.world.level.block.Block.getId(net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState());
-            for (int x = 0; x < 7; x++) for (int z = 0; z < 7; z++) { v.add(x | 1L << 8 | (long) z << 16 | grass << 24); v.add(x | (long) z << 16 | dirt << 24); }
-            ground = com.repit.guidingwind.client.screen.PreviewMeshAccess.build(v);
+            long grass = Block.getId(Blocks.GRASS_BLOCK.defaultBlockState());
+            long dirt = Block.getId(Blocks.DIRT.defaultBlockState());
+            for (int x = 0; x < 7; x++)
+                for (int z = 0; z < 7; z++) {
+                    v.add(x | 1L << 8 | (long) z << 16 | grass << 24);
+                    v.add(x | (long) z << 16 | dirt << 24);
+                }
+            ground = PreviewMeshAccess.build(v);
         }
         double t = System.currentTimeMillis() / 1000.0;
         float scale = Math.min(x1 - x0, y1 - y0) / (y1 - y0 < 70 ? 8f : 13f); // closer in the small windows
@@ -82,19 +124,25 @@ public final class WindPreview3D {
         pose.scale(scale, -scale, scale);
         // It lingers where the wind crosses the view, and passes quickly where one would look along it.
         float angle = (float) (t * 0.3 - 0.35 * Math.sin(t * 0.6));
-        var turn = com.mojang.math.Axis.XP.rotation(TILT).mul(com.mojang.math.Axis.YP.rotation(angle));
+        var turn = Axis.XP.rotation(TILT).mul(Axis.YP.rotation(angle));
         pose.mulPose(turn);
         // The screen's right, up and depth as seen from the turning patch: the particles face the viewer.
-        var back = turn.conjugate(new org.joml.Quaternionf());
-        Vector3f right = back.transform(new Vector3f(1, 0, 0)), up = back.transform(new Vector3f(0, 1, 0)), eye = back.transform(new Vector3f(0, 0, 1));
+        var back = turn.conjugate(new Quaternionf());
+        Vector3f right = back.transform(new Vector3f(1, 0, 0)),
+                up = back.transform(new Vector3f(0, 1, 0)),
+                eye = back.transform(new Vector3f(0, 0, 1));
         pose.translate(-3.5f, -1.5f, -3.5f);
         RenderSystem.enableDepthTest();
         if (ground != null) {
-            var rt = net.minecraft.client.renderer.RenderType.cutout();
+            var rt = RenderType.cutout();
             rt.setupRenderState();
             ground.bind();
-            ground.drawWithShader(new org.joml.Matrix4f(RenderSystem.getModelViewMatrix()).mul(pose.last().pose()), RenderSystem.getProjectionMatrix(), RenderSystem.getShader());
-            com.mojang.blaze3d.vertex.VertexBuffer.unbind();
+            ground.drawWithShader(
+                    new Matrix4f(RenderSystem.getModelViewMatrix())
+                            .mul(pose.last().pose()),
+                    RenderSystem.getProjectionMatrix(),
+                    RenderSystem.getShader());
+            VertexBuffer.unbind();
             rt.clearRenderState();
         }
         // The same wind for all: 2 blocks per second, from one side of the patch to the other, then again.
@@ -104,26 +152,44 @@ public final class WindPreview3D {
         if (subject != null) {
             boolean ally = d.family().equals("ally"), walks = subject.startsWith("gecko:");
             int n = (int) Mth.clamp(Math.round(2 * d.density()), 1, 4);
-            com.mojang.blaze3d.platform.Lighting.setupForEntityInInventory();
+            Lighting.setupForEntityInInventory();
             var erd = mc.getEntityRenderDispatcher();
             erd.setRenderShadow(false);
             for (int i = 0; i < n; i++) {
                 double x = Mth.positiveModulo(pace + i * 9.0 / n, 9) - 1;
-                double y = 2 + (ally ? 1.0 + Math.sin(t * 3 + i) * 0.15 : walks ? 0 : 0.4 + Math.abs(Math.sin(t * 5 + i)) * 0.35);
+                double y = 2
+                        + (ally
+                                ? 1.0 + Math.sin(t * 3 + i) * 0.15
+                                : walks ? 0 : 0.4 + Math.abs(Math.sin(t * 5 + i)) * 0.35);
                 pose.pushPose();
                 pose.translate(x, y, 1.6 + i * 3.3 % 5);
                 float fade = (float) Mth.clamp(Math.min(x + 1, 8 - x), 0, 1);
-                WindObjects.draw(subject, ally, d, 1, 0, (float) (pace * 60), (int) (t * 20) & 0xFFFFF, (float) (t * 20 % 1), (float) (1.4 * d.length() * fade), Math.max(0.05f, fade), 0xF000F0, pose, g.bufferSource());
+                WindObjects.draw(
+                        subject,
+                        ally,
+                        d,
+                        1,
+                        0,
+                        (float) (pace * 60),
+                        (int) (t * 20) & 0xFFFFF,
+                        (float) (t * 20 % 1),
+                        (float) (1.4 * d.length() * fade),
+                        Math.max(0.05f, fade),
+                        0xF000F0,
+                        pose,
+                        g.bufferSource());
                 pose.popPose();
             }
             g.bufferSource().endBatch();
             erd.setRenderShadow(true);
-            com.mojang.blaze3d.platform.Lighting.setupFor3DItems();
+            Lighting.setupFor3DItems();
         } else if (WindPacks.custom(style)) {
             note = PreviewParticles.draw(style, pose.last().pose(), angle, eye, d, t, pace);
         } else if (mc.getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES) instanceof TextureAtlas atlas) {
-            boolean print = style.equals("footprint"), streak = PARTICLE.containsKey(style) && (style.startsWith("own") || style.startsWith("windy"));
-            List<ResourceLocation> fr = framesOf(ResourceLocation.parse(PARTICLE.getOrDefault(style, "guidingwind:wind_streak")));
+            boolean print = style.equals("footprint"),
+                    streak = PARTICLE.containsKey(style) && (style.startsWith("own") || style.startsWith("windy"));
+            List<ResourceLocation> fr =
+                    framesOf(ResourceLocation.parse(PARTICLE.getOrDefault(style, "guidingwind:wind_streak")));
             RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
             RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_PARTICLES);
             RenderSystem.enableBlend();
@@ -133,39 +199,86 @@ public final class WindPreview3D {
             var b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
             float glow = 0.8f + 0.2f * d.light() / 15f; // a wind that glows is a little brighter
             int n = fr.isEmpty() ? 0 : (int) Mth.clamp(Math.round((streak ? 5 : 8) * d.density()), 1, 40);
-            // A streak's height: leaning to the viewer, but standing up as the view comes along the wind (never on its side).
+            // A streak's height: leaning to the viewer, but standing up as the view comes along the wind (never on its
+            // side).
             Vector3f side = new Vector3f(0, 1, -eye.y * eye.z).normalize();
             // Seen along the wind a streak would be a thin line: the guide never puts one there, so it fades here.
             float along = streak ? Mth.clamp((Math.abs(eye.z) - 0.12f) / 0.2f, 0, 1) : 1;
             for (int i = 0; i < n; i++) {
                 double phase = Mth.positiveModulo(t / life + i * 0.618, 1);
-                float len = (float) ((style.startsWith("windy") ? 6.0 : 4.2) * d.length()), margin = streak ? len / 2 : 0.5f, span = 7 + 2 * margin;
-                float x = (float) Mth.positiveModulo(pace + i * span * 0.71, span) - margin, z = (float) (0.8 + (i * 2.17) % 5.4);
-                double a = Math.min(1, 0.95 * d.opacity()) * along * Mth.clamp(Math.min(phase / 0.06, (1 - phase) / 0.08), 0, 1)
+                float len = (float) ((style.startsWith("windy") ? 6.0 : 4.2) * d.length()),
+                        margin = streak ? len / 2 : 0.5f,
+                        span = 7 + 2 * margin;
+                float x = (float) Mth.positiveModulo(pace + i * span * 0.71, span) - margin,
+                        z = (float) (0.8 + (i * 2.17) % 5.4);
+                double a = Math.min(1, 0.95 * d.opacity())
+                        * along
+                        * Mth.clamp(Math.min(phase / 0.06, (1 - phase) / 0.08), 0, 1)
                         * (print ? 1 : Mth.clamp(Math.min(x + margin, span - margin - x) / 0.8, 0, 1));
-                int argb = (int) (255 * a) << 24 | channel(glow, d.tint() >> 16) << 16 | channel(glow, d.tint() >> 8) << 8 | channel(glow, d.tint());
+                int argb = (int) (255 * a) << 24
+                        | channel(glow, d.tint() >> 16) << 16
+                        | channel(glow, d.tint() >> 8) << 8
+                        | channel(glow, d.tint());
                 int f; // the image of this moment, played as in the world
-                if (streak) { int per = style.startsWith("windy") ? 31 : 32, kinds = Math.max(1, fr.size() / per); f = i % kinds * per + (int) (phase * per); }
-                else if (style.equals("firefly")) f = (int) (t * 7 + i) % fr.size();
-                else if (style.equals("bubble")) f = phase < 0.93 ? 0 : 1 + (int) ((phase - 0.93) / 0.07 * (fr.size() - 1));
+                if (streak) {
+                    int per = style.startsWith("windy") ? 31 : 32, kinds = Math.max(1, fr.size() / per);
+                    f = i % kinds * per + (int) (phase * per);
+                } else if (style.equals("firefly")) f = (int) (t * 7 + i) % fr.size();
+                else if (style.equals("bubble"))
+                    f = phase < 0.93 ? 0 : 1 + (int) ((phase - 0.93) / 0.07 * (fr.size() - 1));
                 else if (style.equals("dust_ball")) f = (int) ((pace + i) / 0.25) % fr.size();
                 else if (style.equals("mist")) f = (int) (t * 20 / 12 + i) % fr.size();
                 else f = (int) (phase * fr.size());
                 TextureAtlasSprite sp = atlas.getSprite(fr.get(Mth.clamp(f, 0, fr.size() - 1)));
                 float u0 = sp.getU0(), u1 = sp.getU1(), v0 = sp.getV0(), v1 = sp.getV1();
                 if (print) { // prints lying on the grass, one step after the other
-                    float s = (float) (0.35 * d.length()), px = 0.5f + i * 6f / n, pz = 3.5f + (i % 2 == 0 ? 0.45f : -0.45f), y = 2.02f;
-                    quad(b, m, px - s, y, pz - s, px + s, y, pz - s, px + s, y, pz + s, px - s, y, pz + s, u0, v0, u1, v1, argb);
+                    float s = (float) (0.35 * d.length()),
+                            px = 0.5f + i * 6f / n,
+                            pz = 3.5f + (i % 2 == 0 ? 0.45f : -0.45f),
+                            y = 2.02f;
+                    quad(
+                            b, m, px - s, y, pz - s, px + s, y, pz - s, px + s, y, pz + s, px - s, y, pz + s, u0, v0,
+                            u1, v1, argb);
                     continue;
                 }
                 float y, w, h;
                 Vector3f ox = right, oy = up;
-                if (streak) { ox = new Vector3f(1, 0, 0); oy = side; w = len / 2; h = w * (style.startsWith("windy") ? 1 : 0.5f); y = 3.0f + (i % 3) * 0.6f; }
-                else if (style.equals("mist")) { w = h = (float) (1.1 * d.length()); y = 2.5f; }
-                else if (style.equals("dust_ball")) { w = h = (float) (0.35 * d.length()); y = 2 + h; }
-                else { w = h = (float) (0.32 * d.length()); y = (float) (2.9 + (i % 3) * 0.5 + 0.2 * Math.sin(t * 2 + i)); }
-                quad(b, m, x - ox.x * w - oy.x * h, y - ox.y * w - oy.y * h, z - ox.z * w - oy.z * h, x + ox.x * w - oy.x * h, y + ox.y * w - oy.y * h, z + ox.z * w - oy.z * h,
-                        x + ox.x * w + oy.x * h, y + ox.y * w + oy.y * h, z + ox.z * w + oy.z * h, x - ox.x * w + oy.x * h, y - ox.y * w + oy.y * h, z - ox.z * w + oy.z * h, u0, v1, u1, v0, argb);
+                if (streak) {
+                    ox = new Vector3f(1, 0, 0);
+                    oy = side;
+                    w = len / 2;
+                    h = w * (style.startsWith("windy") ? 1 : 0.5f);
+                    y = 3.0f + (i % 3) * 0.6f;
+                } else if (style.equals("mist")) {
+                    w = h = (float) (1.1 * d.length());
+                    y = 2.5f;
+                } else if (style.equals("dust_ball")) {
+                    w = h = (float) (0.35 * d.length());
+                    y = 2 + h;
+                } else {
+                    w = h = (float) (0.32 * d.length());
+                    y = (float) (2.9 + (i % 3) * 0.5 + 0.2 * Math.sin(t * 2 + i));
+                }
+                quad(
+                        b,
+                        m,
+                        x - ox.x * w - oy.x * h,
+                        y - ox.y * w - oy.y * h,
+                        z - ox.z * w - oy.z * h,
+                        x + ox.x * w - oy.x * h,
+                        y + ox.y * w - oy.y * h,
+                        z + ox.z * w - oy.z * h,
+                        x + ox.x * w + oy.x * h,
+                        y + ox.y * w + oy.y * h,
+                        z + ox.z * w + oy.z * h,
+                        x - ox.x * w + oy.x * h,
+                        y - ox.y * w + oy.y * h,
+                        z - ox.z * w + oy.z * h,
+                        u0,
+                        v1,
+                        u1,
+                        v0,
+                        argb);
             }
             var mesh = b.build();
             if (mesh != null) BufferUploader.drawWithShader(mesh);
@@ -173,8 +286,10 @@ public final class WindPreview3D {
             RenderSystem.disableBlend();
         }
         pose.popPose();
-        RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-        if (note != null) g.drawWordWrap(mc.font, note, x0 + 4, y1 - 4 - mc.font.wordWrapHeight(note, x1 - x0 - 8), x1 - x0 - 8, 0xFFE8DCC0);
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+        if (note != null)
+            g.drawWordWrap(
+                    mc.font, note, x0 + 4, y1 - 4 - mc.font.wordWrapHeight(note, x1 - x0 - 8), x1 - x0 - 8, 0xFFE8DCC0);
         g.disableScissor();
     }
 
@@ -183,8 +298,26 @@ public final class WindPreview3D {
         return (int) (Mth.clamp(own, 0, 1) * (tint & 255));
     }
 
-    private static void quad(com.mojang.blaze3d.vertex.BufferBuilder b, org.joml.Matrix4f m, float ax, float ay, float az, float bx, float by, float bz,
-                             float cx, float cy, float cz, float dx, float dy, float dz, float u0, float v0, float u1, float v1, int argb) {
+    private static void quad(
+            BufferBuilder b,
+            Matrix4f m,
+            float ax,
+            float ay,
+            float az,
+            float bx,
+            float by,
+            float bz,
+            float cx,
+            float cy,
+            float cz,
+            float dx,
+            float dy,
+            float dz,
+            float u0,
+            float v0,
+            float u1,
+            float v1,
+            int argb) {
         b.addVertex(m, ax, ay, az).setUv(u0, v0).setColor(argb);
         b.addVertex(m, bx, by, bz).setUv(u1, v0).setColor(argb);
         b.addVertex(m, cx, cy, cz).setUv(u1, v1).setColor(argb);

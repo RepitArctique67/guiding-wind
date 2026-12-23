@@ -1,5 +1,10 @@
 package com.repit.guidingwind.value;
 
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -10,10 +15,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeHolder;
-
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * An "EMC-like" value for every item, vanilla or modded, since Minecraft has none:
@@ -27,24 +28,62 @@ public final class ItemValues {
     public static final Map<String, Double> BASE = new LinkedHashMap<>();
 
     static {
-        b("#c:nuggets", 1); b("#c:ingots/copper", 3); b("#c:ingots/iron", 8); b("#c:ingots/gold", 16);
-        b("#c:gems/lapis", 4); b("#c:dusts/redstone", 3); b("#c:gems/quartz", 4); b("#c:gems/amethyst", 6);
-        b("#c:gems/emerald", 24); b("#c:gems/diamond", 64); b("#c:ingots/netherite", 1200);
-        b("#c:ingots", 8); b("#c:gems", 16); b("#c:raw_materials", 6); b("#c:ores", 10);
-        b("minecraft:netherite_scrap", 280); b("minecraft:ancient_debris", 280); b("minecraft:coal", 2);
-        b("minecraft:ender_pearl", 20); b("minecraft:blaze_rod", 16); b("minecraft:ghast_tear", 30);
-        b("minecraft:nether_star", 3000); b("minecraft:totem_of_undying", 600); b("minecraft:elytra", 2500);
-        b("minecraft:enchanted_golden_apple", 1500); b("minecraft:heart_of_the_sea", 400);
-        b("minecraft:nautilus_shell", 30); b("minecraft:echo_shard", 120); b("minecraft:heavy_core", 900);
-        b("minecraft:trial_key", 40); b("minecraft:ominous_trial_key", 160); b("minecraft:sniffer_egg", 300);
-        b("minecraft:shulker_shell", 150); b("minecraft:dragon_egg", 5000); b("minecraft:wither_skeleton_skull", 200);
-        b("minecraft:saddle", 40); b("minecraft:name_tag", 40); b("minecraft:experience_bottle", 10);
-        b("minecraft:diamond_horse_armor", 200); b("minecraft:golden_horse_armor", 60); b("minecraft:iron_horse_armor", 30);
-        b("minecraft:book", 4); b("minecraft:enchanted_book", 40); b("minecraft:string", 1); b("minecraft:leather", 3);
-        b("minecraft:bone", 1); b("minecraft:gunpowder", 3); b("minecraft:slime_ball", 4); b("minecraft:prismarine_shard", 3);
-        b("minecraft:wheat", 1); b("minecraft:sponge", 60); b("minecraft:wet_sponge", 60);
-        b("#minecraft:trim_templates", 250); b("minecraft:netherite_upgrade_smithing_template", 1500);
-        b("#c:music_discs", 150); b("#minecraft:decorated_pot_sherds", 40);
+        b("#c:nuggets", 1);
+        b("#c:ingots/copper", 3);
+        b("#c:ingots/iron", 8);
+        b("#c:ingots/gold", 16);
+        b("#c:gems/lapis", 4);
+        b("#c:dusts/redstone", 3);
+        b("#c:gems/quartz", 4);
+        b("#c:gems/amethyst", 6);
+        b("#c:gems/emerald", 24);
+        b("#c:gems/diamond", 64);
+        b("#c:ingots/netherite", 1200);
+        b("#c:ingots", 8);
+        b("#c:gems", 16);
+        b("#c:raw_materials", 6);
+        b("#c:ores", 10);
+        b("minecraft:netherite_scrap", 280);
+        b("minecraft:ancient_debris", 280);
+        b("minecraft:coal", 2);
+        b("minecraft:ender_pearl", 20);
+        b("minecraft:blaze_rod", 16);
+        b("minecraft:ghast_tear", 30);
+        b("minecraft:nether_star", 3000);
+        b("minecraft:totem_of_undying", 600);
+        b("minecraft:elytra", 2500);
+        b("minecraft:enchanted_golden_apple", 1500);
+        b("minecraft:heart_of_the_sea", 400);
+        b("minecraft:nautilus_shell", 30);
+        b("minecraft:echo_shard", 120);
+        b("minecraft:heavy_core", 900);
+        b("minecraft:trial_key", 40);
+        b("minecraft:ominous_trial_key", 160);
+        b("minecraft:sniffer_egg", 300);
+        b("minecraft:shulker_shell", 150);
+        b("minecraft:dragon_egg", 5000);
+        b("minecraft:wither_skeleton_skull", 200);
+        b("minecraft:saddle", 40);
+        b("minecraft:name_tag", 40);
+        b("minecraft:experience_bottle", 10);
+        b("minecraft:diamond_horse_armor", 200);
+        b("minecraft:golden_horse_armor", 60);
+        b("minecraft:iron_horse_armor", 30);
+        b("minecraft:book", 4);
+        b("minecraft:enchanted_book", 40);
+        b("minecraft:string", 1);
+        b("minecraft:leather", 3);
+        b("minecraft:bone", 1);
+        b("minecraft:gunpowder", 3);
+        b("minecraft:slime_ball", 4);
+        b("minecraft:prismarine_shard", 3);
+        b("minecraft:wheat", 1);
+        b("minecraft:sponge", 60);
+        b("minecraft:wet_sponge", 60);
+        b("#minecraft:trim_templates", 250);
+        b("minecraft:netherite_upgrade_smithing_template", 1500);
+        b("#c:music_discs", 150);
+        b("#minecraft:decorated_pot_sherds", 40);
     }
 
     private static void b(String key, double v) {
@@ -73,7 +112,12 @@ public final class ItemValues {
             case UNCOMMON -> 6;
             case RARE -> 30;
             case EPIC -> 150;
-            default -> 150 * (1 << Math.min(4, stack.getRarity().ordinal() - 3)); // a modded rarity (NeoForge lets mods add some): above epic
+            default -> 150
+                    * (1
+                            << Math.min(
+                                    4,
+                                    stack.getRarity().ordinal()
+                                            - 3)); // a modded rarity (NeoForge lets mods add some): above epic
         };
     }
 
@@ -90,40 +134,45 @@ public final class ItemValues {
         }
         for (var e : BASE.entrySet()) {
             if (!e.getKey().startsWith("#")) {
-                BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(e.getKey())).ifPresent(i -> v.put(i, e.getValue()));
+                BuiltInRegistries.ITEM
+                        .getOptional(ResourceLocation.parse(e.getKey()))
+                        .ifPresent(i -> v.put(i, e.getValue()));
             }
         }
         Map<Item, Double> base = new HashMap<>(v);
         // 2. Recipes, fixed point (cheapest recipe wins, base values are never overwritten).
         var access = server.registryAccess();
         var recipes = server.getRecipeManager().getRecipes();
-        java.util.Set<Object> unreadable = new java.util.HashSet<>(); // a mod's recipe that fails: left out
+        Set<Object> unreadable = new HashSet<>(); // a mod's recipe that fails: left out
         for (int pass = 0; pass < 8; pass++) {
             boolean changed = false;
             for (RecipeHolder<?> rh : recipes) {
                 if (unreadable.contains(rh.id())) continue;
                 try {
-                ItemStack out = rh.value().getResultItem(access);
-                if (out.isEmpty() || base.containsKey(out.getItem())) continue;
-                double sum = 0;
-                boolean known = true;
-                for (Ingredient ing : rh.value().getIngredients()) {
-                    if (ing.isEmpty()) continue;
-                    double best = Double.MAX_VALUE;
-                    for (ItemStack s : ing.getItems()) {
-                        Double iv = v.get(s.getItem());
-                        best = Math.min(best, iv != null ? iv : rarityValue(s));
+                    ItemStack out = rh.value().getResultItem(access);
+                    if (out.isEmpty() || base.containsKey(out.getItem())) continue;
+                    double sum = 0;
+                    boolean known = true;
+                    for (Ingredient ing : rh.value().getIngredients()) {
+                        if (ing.isEmpty()) continue;
+                        double best = Double.MAX_VALUE;
+                        for (ItemStack s : ing.getItems()) {
+                            Double iv = v.get(s.getItem());
+                            best = Math.min(best, iv != null ? iv : rarityValue(s));
+                        }
+                        if (best == Double.MAX_VALUE) {
+                            known = false;
+                            break;
+                        }
+                        sum += best;
                     }
-                    if (best == Double.MAX_VALUE) { known = false; break; }
-                    sum += best;
-                }
-                if (!known || sum <= 0) continue;
-                double val = sum / Math.max(1, out.getCount());
-                Double old = v.get(out.getItem());
-                if (old == null || val < old - 1.0E-6) {
-                    v.put(out.getItem(), val);
-                    changed = true;
-                }
+                    if (!known || sum <= 0) continue;
+                    double val = sum / Math.max(1, out.getCount());
+                    Double old = v.get(out.getItem());
+                    if (old == null || val < old - 1.0E-6) {
+                        v.put(out.getItem(), val);
+                        changed = true;
+                    }
                 } catch (RuntimeException | LinkageError e) {
                     unreadable.add(rh.id());
                 }

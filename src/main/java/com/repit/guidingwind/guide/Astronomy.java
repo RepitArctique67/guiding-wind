@@ -1,17 +1,19 @@
 package com.repit.guidingwind.guide;
 
 import com.repit.guidingwind.config.CommonConfig;
+import com.repit.guidingwind.item.CompassFeature;
 import com.repit.guidingwind.item.GuidingCompassItem;
 import com.repit.guidingwind.registry.ModRegistry;
 import com.repit.guidingwind.search.TargetCatalog;
 import com.repit.guidingwind.target.CompassTarget;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
-
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Astronomy (M9), server side: echo fragments are earned by discovering the guiding constellation
@@ -23,7 +25,7 @@ public final class Astronomy {
 
     public static void observed(ServerPlayer player) {
         if (!CommonConfig.ASTRONOMY.get()) return;
-        if (!com.repit.guidingwind.item.CompassFeature.STARS.allowedFor(player)) return;
+        if (!CompassFeature.STARS.allowedFor(player)) return;
         long day = player.level().getDayTime() / 24000;
         if (!night(player)) return;
         if (!player.isScoping()) return;
@@ -32,13 +34,16 @@ public final class Astronomy {
         if (compass == null) return;
         player.getPersistentData().putLong(LAST_NIGHT, day + 1);
         give(compass, RUNE);
-        player.displayClientMessage(Component.translatable("message.guidingwind.echo_gained", compass.get(ModRegistry.ECHO.get())), true);
+        player.displayClientMessage(
+                Component.translatable("message.guidingwind.echo_gained", compass.get(ModRegistry.ECHO.get())), true);
     }
 
     /** Night, under the open sky. */
     private static boolean night(ServerPlayer player) {
         long t = player.level().getDayTime() % 24000;
-        return t > 13000 && t < 23000 && player.level().canSeeSky(player.blockPosition().above());
+        return t > 13000
+                && t < 23000
+                && player.level().canSeeSky(player.blockPosition().above());
     }
 
     /** Most fragments won in one night by naming constellations. */
@@ -48,26 +53,33 @@ public final class Astronomy {
     public static void constellation(ServerPlayer player, String said) {
         if (!CommonConfig.ASTRONOMY.get() || said.isBlank() || said.length() > 200) return;
         String name = said.length() > 48 ? said.substring(0, 48) : said;
-        if (!com.repit.guidingwind.item.CompassFeature.STARS.allowedFor(player) || !night(player)) return;
+        if (!CompassFeature.STARS.allowedFor(player) || !night(player)) return;
         var data = player.getPersistentData();
         long now = player.level().getGameTime(), night = player.level().getDayTime() / 24000 + 1;
         if (now >= data.getLong("guidingwind:echo_last") && now - data.getLong("guidingwind:echo_last") < 400) return;
         int tonight = data.getLong("guidingwind:echo_names_night") == night ? data.getInt("guidingwind:echo_names") : 0;
         if (tonight >= NAMED_PER_NIGHT) return;
-        var names = data.getList("guidingwind:constellations", net.minecraft.nbt.Tag.TAG_STRING);
+        var names = data.getList("guidingwind:constellations", Tag.TAG_STRING);
         for (var t : names) if (t.getAsString().equals(name)) return;
         ItemStack compass = null;
-        for (ItemStack s : player.getInventory().items) if (s.getItem() instanceof GuidingCompassItem) { compass = s; break; }
+        for (ItemStack s : player.getInventory().items)
+            if (s.getItem() instanceof GuidingCompassItem) {
+                compass = s;
+                break;
+            }
         if (compass == null) compass = compass(player);
         if (compass == null) return;
-        names.add(net.minecraft.nbt.StringTag.valueOf(name));
+        names.add(StringTag.valueOf(name));
         while (names.size() > 256) names.remove(0);
         data.putLong("guidingwind:echo_names_night", night);
         data.putInt("guidingwind:echo_names", tonight + 1);
         data.put("guidingwind:constellations", names);
         data.putLong("guidingwind:echo_last", now);
         give(compass, name);
-        player.displayClientMessage(Component.translatable("message.guidingwind.echo_constellation", name, compass.get(ModRegistry.ECHO.get())), true);
+        player.displayClientMessage(
+                Component.translatable(
+                        "message.guidingwind.echo_constellation", name, compass.get(ModRegistry.ECHO.get())),
+                true);
     }
 
     public static int echoes(ServerPlayer player) {
@@ -108,7 +120,7 @@ public final class Astronomy {
 
     public static void use(ServerPlayer player, String name) {
         if (!CommonConfig.ASTRONOMY.get()) return;
-        if (!com.repit.guidingwind.item.CompassFeature.STARS.allowedFor(player)) {
+        if (!CompassFeature.STARS.allowedFor(player)) {
             player.displayClientMessage(Component.translatable("message.guidingwind.need_stars"), true);
             return;
         }
@@ -119,14 +131,21 @@ public final class Astronomy {
         }
         var level = player.serverLevel();
         List<CompassTarget> structures = new ArrayList<>();
-        for (CompassTarget t : TargetCatalog.get(level).all()) if (t.kind() == CompassTarget.Kind.STRUCTURE) structures.add(t);
+        for (CompassTarget t : TargetCatalog.get(level).all())
+            if (t.kind() == CompassTarget.Kind.STRUCTURE) structures.add(t);
         if (structures.isEmpty()) return;
-        structures.sort(Comparator.comparingInt((CompassTarget t) -> XpEconomy.cost(level, t)).reversed());
+        structures.sort(Comparator.comparingInt((CompassTarget t) -> XpEconomy.cost(level, t))
+                .reversed());
         CompassTarget pick = structures.get(player.getRandom().nextInt(Math.min(5, structures.size())));
         String taken = take(c, name);
         player.displayClientMessage(Component.translatable("message.guidingwind.echo_used"), true);
-        GuidingWindApi.searchAndGuide(player, pick, GuidingWindApi.Source.COMPASS, null,
-                () -> GuidingWindApi.giveBack(player, p -> giveBack(p, c, taken))); // nothing found, or interrupted: the fragment comes back
+        GuidingWindApi.searchAndGuide(
+                player,
+                pick,
+                GuidingWindApi.Source.COMPASS,
+                null,
+                () -> GuidingWindApi.giveBack(
+                        player, p -> giveBack(p, c, taken))); // nothing found, or interrupted: the fragment comes back
     }
 
     /** On the compass it was taken from if the player still has it, else on another one of theirs. */
@@ -135,7 +154,10 @@ public final class Astronomy {
         var inv = player.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack s = inv.getItem(i);
-            if (s == from) { to = from; break; }
+            if (s == from) {
+                to = from;
+                break;
+            }
             if (to == from && s.getItem() instanceof GuidingCompassItem) to = s;
         }
         give(to, name);

@@ -3,6 +3,7 @@ package com.repit.guidingwind.client.wind;
 import com.mojang.serialization.DynamicOps;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -16,7 +17,9 @@ import net.minecraft.core.particles.ParticleType;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
@@ -24,6 +27,8 @@ import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.network.connection.ConnectionType;
 
 /**
  * Understands the settings of any particle type by asking its own codec, never by knowing the type: which fields there
@@ -32,7 +37,14 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
  * something visible and kept only if the codec accepts it.
  */
 final class ParticleSettings {
-    enum Kind { COLOR, NUMBER, SWITCH, BLOCK, ITEM, FLUID }
+    enum Kind {
+        COLOR,
+        NUMBER,
+        SWITCH,
+        BLOCK,
+        ITEM,
+        FLUID
+    }
 
     /**
      * One thing to edit. {@code paths}: where it is stored (three places for a colour kept as red, green and blue).
@@ -46,8 +58,12 @@ final class ParticleSettings {
 
     private static final Pattern MISSING = Pattern.compile("No key (\\S+) in ");
     /** Words of a field's own name (the codec's, not the particle's). */
-    private static final Pattern COLOR = Pattern.compile("(?i).*(colou?r|tint|rgb).*"), TIME = Pattern.compile("(?i).*(duration|life|ticks|time|age|span).*"),
-            ALPHA = Pattern.compile("(?i)a|alpha|opacity"), ANGLE = Pattern.compile("(?i).*(yaw|pitch|roll|angle).*"), CHOICE = Pattern.compile("(?i).*(id|mode|type|behaviou?r|index|delay)");
+    private static final Pattern COLOR = Pattern.compile("(?i).*(colou?r|tint|rgb).*"),
+            TIME = Pattern.compile("(?i).*(duration|life|ticks|time|age|span).*"),
+            ALPHA = Pattern.compile("(?i)a|alpha|opacity"),
+            ANGLE = Pattern.compile("(?i).*(yaw|pitch|roll|angle).*"),
+            CHOICE = Pattern.compile("(?i).*(id|mode|type|behaviou?r|index|delay)");
+
     private static final String[][] RGB = {{"r", "g", "b"}, {"red", "green", "blue"}};
 
     private static final Map<ParticleType<?>, Optional<CompoundTag>> DEFAULTS = new HashMap<>();
@@ -69,18 +85,23 @@ final class ParticleSettings {
     /** Settings this type works with, found by trying; null if none were. */
     static CompoundTag defaults(ParticleType<?> type, ClientLevel level) {
         return DEFAULTS.computeIfAbsent(type, t -> {
-            try {
-                return Optional.ofNullable(new ParticleSettings(t, level).find());
-            } catch (Exception | LinkageError | StackOverflowError e) { // a codec that does not like questions
-                return Optional.empty();
-            }
-        }).orElse(null);
+                    try {
+                        return Optional.ofNullable(new ParticleSettings(t, level).find());
+                    } catch (Exception | LinkageError | StackOverflowError e) { // a codec that does not like questions
+                        return Optional.empty();
+                    }
+                })
+                .orElse(null);
     }
 
     /** The names of the settings, for the text box's hint. */
     List<String> names() {
         try {
-            return type.codec().keys(NbtOps.INSTANCE).map(Tag::getAsString).distinct().toList();
+            return type.codec()
+                    .keys(NbtOps.INSTANCE)
+                    .map(Tag::getAsString)
+                    .distinct()
+                    .toList();
         } catch (RuntimeException e) {
             return List.of();
         }
@@ -97,12 +118,15 @@ final class ParticleSettings {
     }
 
     /** The same, and no number so big that the particle could never be drawn (a colour may be). Null if all is right. */
-    net.minecraft.network.chat.Component problem(CompoundTag v) {
+    Component problem(CompoundTag v) {
         String e = error(v);
-        if (e != null) return net.minecraft.network.chat.Component.literal(e.length() > 160 ? e.substring(0, 160) + "..." : e);
-        if (options(v).getType() != type) return net.minecraft.network.chat.Component.translatable("screen.guidingwind.settings.other");
-        for (Field f : fields(v)) if (f.kind == Kind.NUMBER && get(v, f.paths.getFirst()) instanceof NumericTag n && !(Math.abs(n.getAsDouble()) <= 1000))
-            return net.minecraft.network.chat.Component.translatable("screen.guidingwind.settings.big", f.name());
+        if (e != null) return Component.literal(e.length() > 160 ? e.substring(0, 160) + "..." : e);
+        if (options(v).getType() != type) return Component.translatable("screen.guidingwind.settings.other");
+        for (Field f : fields(v))
+            if (f.kind == Kind.NUMBER
+                    && get(v, f.paths.getFirst()) instanceof NumericTag n
+                    && !(Math.abs(n.getAsDouble()) <= 1000))
+                return Component.translatable("screen.guidingwind.settings.big", f.name());
         return null;
     }
 
@@ -129,7 +153,8 @@ final class ParticleSettings {
     private CompoundTag find() {
         CompoundTag v = null;
         try { // an empty network message: zeros everywhere, and the first choice of each list of choices
-            var empty = new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(new byte[4096]), level.registryAccess(), net.neoforged.neoforge.network.connection.ConnectionType.NEOFORGE);
+            var empty = new RegistryFriendlyByteBuf(
+                    Unpooled.wrappedBuffer(new byte[4096]), level.registryAccess(), ConnectionType.NEOFORGE);
             v = write(type.streamCodec().decode(empty));
         } catch (RuntimeException ignored) {
         }
@@ -157,7 +182,8 @@ final class ParticleSettings {
         for (String k : keys) {
             Tag had = part.get(k);
             int before = cost(root);
-            if (had == null && !String.valueOf(error(root)).contains("No key " + k + " in ")) continue; // optional: leave it out
+            if (had == null && !String.valueOf(error(root)).contains("No key " + k + " in "))
+                continue; // optional: leave it out
             boolean done = false;
             for (Tag c : candidates(k, had)) {
                 part.put(k, c);
@@ -171,7 +197,8 @@ final class ParticleSettings {
                 }
             }
             if (done) continue;
-            if (had != null) part.put(k, had); else part.remove(k);
+            if (had != null) part.put(k, had);
+            else part.remove(k);
             if (depth > 2 || had != null && !(had instanceof CompoundTag)) continue;
             // A group of settings inside this one.
             CompoundTag inner = had instanceof CompoundTag c ? c : new CompoundTag();
@@ -187,7 +214,9 @@ final class ParticleSettings {
     private boolean kept(CompoundTag root, Tag value) {
         ParticleOptions o = options(root);
         CompoundTag back = o == null ? null : write(o);
-        String id = value instanceof CompoundTag c ? c.contains("Name") ? c.getString("Name") : c.getString("id") : value.getAsString();
+        String id = value instanceof CompoundTag c
+                ? c.contains("Name") ? c.getString("Name") : c.getString("id")
+                : value.getAsString();
         return back == null || back.toString().contains(id);
     }
 
@@ -196,11 +225,16 @@ final class ParticleSettings {
         List<Tag> out = new ArrayList<>();
         boolean color = COLOR.matcher(k).matches(), part = ALPHA.matcher(k).matches();
         for (String[] rgb : RGB) for (String s : rgb) part |= s.equals(k);
-        if (had instanceof ByteTag) { out.add(ByteTag.valueOf(false)); return out; }
+        if (had instanceof ByteTag) {
+            out.add(ByteTag.valueOf(false));
+            return out;
+        }
         if (had instanceof NumericTag n) {
             if (TIME.matcher(k).matches()) out.add(IntTag.valueOf(40));
             else if (ANGLE.matcher(k).matches()) out.add(IntTag.valueOf(0));
-            else if (!decimal(n)) out.add(IntTag.valueOf(color ? -1 : part ? 255 : CHOICE.matcher(k).matches() ? 0 : 8));
+            else if (!decimal(n))
+                out.add(IntTag.valueOf(
+                        color ? -1 : part ? 255 : CHOICE.matcher(k).matches() ? 0 : 8));
             out.add(FloatTag.valueOf(1));
             out.add(FloatTag.valueOf(10));
             return out;
@@ -217,7 +251,9 @@ final class ParticleSettings {
             out.add(FloatTag.valueOf(1));
             out.add(FloatTag.valueOf(10));
         }
-        if (had == null || had instanceof StringTag) for (String id : new String[]{own, "minecraft:stone", "minecraft:water", "north", "x", "white"}) out.add(StringTag.valueOf(id));
+        if (had == null || had instanceof StringTag)
+            for (String id : new String[] {own, "minecraft:stone", "minecraft:water", "north", "x", "white"})
+                out.add(StringTag.valueOf(id));
         if (had == null || had instanceof CompoundTag) {
             out.add(named("Name", "minecraft:stone", null));
             out.add(named("id", "minecraft:stone", "count"));
@@ -225,8 +261,8 @@ final class ParticleSettings {
         }
         if (had == null) {
             out.add(new ListTag());
-            out.add(new net.minecraft.nbt.IntArrayTag(new int[3]));
-            out.add(new net.minecraft.nbt.IntArrayTag(new int[4]));
+            out.add(new IntArrayTag(new int[3]));
+            out.add(new IntArrayTag(new int[4]));
         }
         return out;
     }
@@ -253,14 +289,22 @@ final class ParticleSettings {
             fields(v, v, List.of(), out);
         } catch (RuntimeException ignored) {
         }
-        out.sort(java.util.Comparator.comparingInt(f -> switch (f.kind) { case COLOR -> 0; case BLOCK, ITEM, FLUID -> 1; case NUMBER -> 2; case SWITCH -> 3; }));
+        out.sort(Comparator.comparingInt(f -> switch (f.kind) {
+            case COLOR -> 0;
+            case BLOCK, ITEM, FLUID -> 1;
+            case NUMBER -> 2;
+            case SWITCH -> 3;
+        }));
         return out;
     }
 
     private void fields(CompoundTag root, CompoundTag part, List<String> at, List<Field> out) {
         Set<String> keys = new LinkedHashSet<>(part.getAllKeys());
         for (String[] rgb : RGB) {
-            if (!keys.containsAll(List.of(rgb)) || !(part.get(rgb[0]) instanceof NumericTag n) || !(part.get(rgb[1]) instanceof NumericTag) || !(part.get(rgb[2]) instanceof NumericTag)) continue;
+            if (!keys.containsAll(List.of(rgb))
+                    || !(part.get(rgb[0]) instanceof NumericTag n)
+                    || !(part.get(rgb[1]) instanceof NumericTag)
+                    || !(part.get(rgb[2]) instanceof NumericTag)) continue;
             out.add(new Field(Kind.COLOR, List.of(path(at, rgb[0]), path(at, rgb[1]), path(at, rgb[2])), !decimal(n)));
             for (String s : rgb) keys.remove(s);
         }
@@ -273,9 +317,15 @@ final class ParticleSettings {
                 boolean color = !decimal(n) && (COLOR.matcher(k).matches() || accepts(root, p, list(4)));
                 out.add(new Field(color ? Kind.COLOR : Kind.NUMBER, List.of(p), !decimal(n)));
             } else if (t instanceof ListTag l) {
-                if ((l.size() == 3 || l.size() == 4) && l.getFirst() instanceof NumericTag n && COLOR.matcher(k).matches()) out.add(new Field(Kind.COLOR, List.of(p), !decimal(n)));
+                if ((l.size() == 3 || l.size() == 4)
+                        && l.getFirst() instanceof NumericTag n
+                        && COLOR.matcher(k).matches()) out.add(new Field(Kind.COLOR, List.of(p), !decimal(n)));
             } else {
-                List<String> id = t instanceof CompoundTag c ? c.contains("Name", Tag.TAG_STRING) ? path(p, "Name") : c.contains("id", Tag.TAG_STRING) ? path(p, "id") : null : t instanceof StringTag ? p : null;
+                List<String> id = t instanceof CompoundTag c
+                        ? c.contains("Name", Tag.TAG_STRING)
+                                ? path(p, "Name")
+                                : c.contains("id", Tag.TAG_STRING) ? path(p, "id") : null
+                        : t instanceof StringTag ? p : null;
                 Kind kind = id == null ? null : kind(root, id);
                 if (kind != null) out.add(new Field(kind, List.of(id), false));
                 else if (t instanceof CompoundTag c) fields(root, c, p, out);
@@ -297,7 +347,7 @@ final class ParticleSettings {
     }
 
     private static boolean decimal(NumericTag n) {
-        return n instanceof FloatTag || n instanceof net.minecraft.nbt.DoubleTag;
+        return n instanceof FloatTag || n instanceof DoubleTag;
     }
 
     private static List<String> path(List<String> at, String k) {
@@ -325,9 +375,14 @@ final class ParticleSettings {
     /** Red, green, blue (0 to 1) of a colour field. */
     static float[] color(CompoundTag v, Field f) {
         float[] out = new float[3];
-        if (f.paths.size() == 3) for (int i = 0; i < 3; i++) out[i] = get(v, f.paths.get(i)) instanceof NumericTag n ? n.getAsFloat() / (f.whole ? 255 : 1) : 0;
-        else if (get(v, f.paths.getFirst()) instanceof ListTag l) for (int i = 0; i < 3; i++) out[i] = l.get(i) instanceof NumericTag n ? n.getAsFloat() / (f.whole ? 255 : 1) : 0;
-        else if (get(v, f.paths.getFirst()) instanceof NumericTag n) for (int i = 0; i < 3; i++) out[i] = (n.getAsInt() >> 16 - 8 * i & 255) / 255f;
+        if (f.paths.size() == 3)
+            for (int i = 0; i < 3; i++)
+                out[i] = get(v, f.paths.get(i)) instanceof NumericTag n ? n.getAsFloat() / (f.whole ? 255 : 1) : 0;
+        else if (get(v, f.paths.getFirst()) instanceof ListTag l)
+            for (int i = 0; i < 3; i++)
+                out[i] = l.get(i) instanceof NumericTag n ? n.getAsFloat() / (f.whole ? 255 : 1) : 0;
+        else if (get(v, f.paths.getFirst()) instanceof NumericTag n)
+            for (int i = 0; i < 3; i++) out[i] = (n.getAsInt() >> 16 - 8 * i & 255) / 255f;
         return out;
     }
 

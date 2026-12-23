@@ -5,7 +5,10 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.repit.guidingwind.target.CompassTarget;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -42,7 +45,8 @@ public sealed interface QuestTarget {
             case Position p -> Component.literal(p.pos().getX() + ", " + p.pos().getZ());
             case Creature c -> name(c.id(), false);
             case Thing t -> name(t.id(), true);
-            case World w -> Component.translatableWithFallback("dimension." + w.id().toLanguageKey(), CompassTarget.pretty(w.id().getPath()));
+            case World w -> Component.translatableWithFallback(
+                    "dimension." + w.id().toLanguageKey(), CompassTarget.pretty(w.id().getPath()));
         };
     }
 
@@ -50,14 +54,17 @@ public sealed interface QuestTarget {
         ResourceLocation rl = ResourceLocation.tryParse(id.startsWith("#") ? id.substring(1) : id);
         if (rl == null) return Component.literal(id);
         if (id.startsWith("#")) return Component.literal(CompassTarget.clean(rl.getPath()));
-        return item ? BuiltInRegistries.ITEM.get(rl).getDescription() : BuiltInRegistries.ENTITY_TYPE.get(rl).getDescription();
+        return item
+                ? BuiltInRegistries.ITEM.get(rl).getDescription()
+                : BuiltInRegistries.ENTITY_TYPE.get(rl).getDescription();
     }
 
     // ------------------------------------------------------------------ an objective's own data
 
     /** The most precise place the objective names, or null when it leads nowhere. */
     static @Nullable QuestTarget read(JsonObject o) {
-        CompassTarget.Kind[] s = {CompassTarget.Kind.STRUCTURE, CompassTarget.Kind.STRUCTURE_TAG}, b = {CompassTarget.Kind.BIOME, CompassTarget.Kind.BIOME_TAG};
+        CompassTarget.Kind[] s = {CompassTarget.Kind.STRUCTURE, CompassTarget.Kind.STRUCTURE_TAG},
+                b = {CompassTarget.Kind.BIOME, CompassTarget.Kind.BIOME_TAG};
         QuestTarget t = place(text(o, "structure"), s);
         if (t == null) t = position(o);
         if (t == null) t = place(text(o, "biome"), b);
@@ -74,18 +81,24 @@ public sealed interface QuestTarget {
     }
 
     private static @Nullable QuestTarget creature(JsonObject o) {
-        for (String k : List.of("entityTypeTag", "entity_type_tag", "entity_tag")) // a tag goes before the single creature some mods always write beside it
-            if (id(text(o, k).replace("#", "")) instanceof ResourceLocation tag) return new Creature("#" + tag);
+        for (String k : List.of(
+                "entityTypeTag",
+                "entity_type_tag",
+                "entity_tag")) // a tag goes before the single creature some mods always write beside it
+        if (id(text(o, k).replace("#", "")) instanceof ResourceLocation tag) return new Creature("#" + tag);
         String one = "";
         if (o.get("entity") instanceof JsonObject e) one = text(e, e.has("id") ? "id" : "type");
         else if (o.has("entity")) one = text(o, "entity");
-        else if (text(o, "observation_type").toUpperCase(java.util.Locale.ROOT).startsWith("ENTITY")) {
+        else if (text(o, "observation_type").toUpperCase(Locale.ROOT).startsWith("ENTITY")) {
             one = text(o, "to_observe");
-            if (text(o, "observation_type").toUpperCase(java.util.Locale.ROOT).endsWith("TAG") && !one.startsWith("#")) one = "#" + one;
+            if (text(o, "observation_type").toUpperCase(Locale.ROOT).endsWith("TAG") && !one.startsWith("#"))
+                one = "#" + one;
         }
         boolean tag = one.startsWith("#");
         ResourceLocation id = id(tag ? one.substring(1) : one);
-        return id == null || !tag && !BuiltInRegistries.ENTITY_TYPE.containsKey(id) ? null : new Creature((tag ? "#" : "") + id);
+        return id == null || !tag && !BuiltInRegistries.ENTITY_TYPE.containsKey(id)
+                ? null
+                : new Creature((tag ? "#" : "") + id);
     }
 
     /** "position" (with a "size"), or the "bounds" of a box: its middle. */
@@ -93,14 +106,17 @@ public sealed interface QuestTarget {
         int[] at = null;
         if (o.has("position")) {
             int[] p = numbers(o.get("position")), size = numbers(o.get("size"));
-            if (p != null && p.length >= 3) at = size != null && size.length >= 3 ? new int[]{p[0] + size[0] / 2, p[1], p[2] + size[2] / 2} : p;
+            if (p != null && p.length >= 3)
+                at = size != null && size.length >= 3 ? new int[] {p[0] + size[0] / 2, p[1], p[2] + size[2] / 2} : p;
         } else if (o.has("bounds")) {
             int[] b = numbers(o.get("bounds"));
-            if (b != null && b.length >= 6) at = new int[]{Math.floorDiv(b[0] + b[3], 2), Math.min(b[1], b[4]), Math.floorDiv(b[2] + b[5], 2)};
+            if (b != null && b.length >= 6)
+                at = new int[] {Math.floorDiv(b[0] + b[3], 2), Math.min(b[1], b[4]), Math.floorDiv(b[2] + b[5], 2)};
             else if (b != null && b.length >= 3) at = b;
         }
         if (at == null) return null;
-        boolean any = o.get("ignore_dimension") instanceof JsonPrimitive p && (p.isBoolean() ? p.getAsBoolean() : p.getAsString().equals("1"));
+        boolean any = o.get("ignore_dimension") instanceof JsonPrimitive p
+                && (p.isBoolean() ? p.getAsBoolean() : p.getAsString().equals("1"));
         return new Position(any ? null : id(text(o, "dimension")), new BlockPos(at[0], at[1], at[2]));
     }
 
@@ -108,26 +124,37 @@ public sealed interface QuestTarget {
     static int @Nullable [] numbers(@Nullable JsonElement e) {
         try {
             if (e instanceof JsonArray a) {
-                List<Integer> out = new java.util.ArrayList<>();
+                List<Integer> out = new ArrayList<>();
                 for (JsonElement x : a) {
-                    int[] in = x.isJsonPrimitive() ? new int[]{(int) Math.floor(x.getAsDouble())} : numbers(x); // two corners, each a list
+                    int[] in = x.isJsonPrimitive()
+                            ? new int[] {(int) Math.floor(x.getAsDouble())}
+                            : numbers(x); // two corners, each a list
                     if (in == null) return null;
                     for (int i : in) out.add(i);
                 }
                 return out.stream().mapToInt(i -> i).toArray();
             }
             if (e instanceof JsonObject o) {
-                if (o.has("x") && o.has("y") && o.has("z") && !o.has("x2")) return new int[]{o.get("x").getAsInt(), o.get("y").getAsInt(), o.get("z").getAsInt()};
-                for (String[] k : new String[][]{{"x1", "y1", "z1", "x2", "y2", "z2"}, {"minX", "minY", "minZ", "maxX", "maxY", "maxZ"}, {"min_x", "min_y", "min_z", "max_x", "max_y", "max_z"}}) {
-                    if (!java.util.Arrays.stream(k).allMatch(o::has)) continue;
-                    return java.util.Arrays.stream(k).mapToInt(n -> o.get(n).getAsInt()).toArray();
+                if (o.has("x") && o.has("y") && o.has("z") && !o.has("x2"))
+                    return new int[] {
+                        o.get("x").getAsInt(), o.get("y").getAsInt(), o.get("z").getAsInt()
+                    };
+                for (String[] k : new String[][] {
+                    {"x1", "y1", "z1", "x2", "y2", "z2"},
+                    {"minX", "minY", "minZ", "maxX", "maxY", "maxZ"},
+                    {"min_x", "min_y", "min_z", "max_x", "max_y", "max_z"}
+                }) {
+                    if (!Arrays.stream(k).allMatch(o::has)) continue;
+                    return Arrays.stream(k).mapToInt(n -> o.get(n).getAsInt()).toArray();
                 }
                 return null;
             }
             if (e instanceof JsonPrimitive p && p.isString()) {
                 String s = p.getAsString().replaceAll("[^0-9,\\-\\s.]", "").trim();
                 if (s.isEmpty()) return null;
-                return java.util.Arrays.stream(s.split("[,\\s]+")).mapToInt(n -> (int) Math.floor(Double.parseDouble(n))).toArray();
+                return Arrays.stream(s.split("[,\\s]+"))
+                        .mapToInt(n -> (int) Math.floor(Double.parseDouble(n)))
+                        .toArray();
             }
         } catch (RuntimeException ignored) { // not numbers
         }
@@ -135,10 +162,13 @@ public sealed interface QuestTarget {
     }
 
     private static @Nullable String item(@Nullable JsonElement e) {
-        String raw = e instanceof JsonObject o ? text(o, "id") : e != null && e.isJsonPrimitive() ? e.getAsString() : "";
+        String raw =
+                e instanceof JsonObject o ? text(o, "id") : e != null && e.isJsonPrimitive() ? e.getAsString() : "";
         boolean tag = raw.startsWith("#");
         ResourceLocation id = id(tag ? raw.substring(1) : raw);
-        return id == null || id.toString().equals("minecraft:air") || !tag && !BuiltInRegistries.ITEM.containsKey(id) ? null : (tag ? "#" : "") + id;
+        return id == null || id.toString().equals("minecraft:air") || !tag && !BuiltInRegistries.ITEM.containsKey(id)
+                ? null
+                : (tag ? "#" : "") + id;
     }
 
     // ------------------------------------------------------------------ a target written for this mod
@@ -149,21 +179,33 @@ public sealed interface QuestTarget {
     static @Nullable QuestTarget written(JsonObject j, @Nullable RegistryAccess registries) {
         JsonElement e = j.get("target");
         if (e == null || e.isJsonNull()) return null;
-        String type = text(j, "target_type"), raw = e.isJsonPrimitive() ? e.getAsString().trim() : "";
+        String type = text(j, "target_type"),
+                raw = e.isJsonPrimitive() ? e.getAsString().trim() : "";
         if (raw.isEmpty() && e.isJsonPrimitive()) return null;
-        if (type.equals("position") || type.isEmpty() && (!e.isJsonPrimitive() || raw.matches("-?\\d+(\\.\\d+)?[,\\s]+-?\\d+(\\.\\d+)?[,\\s]+-?\\d+(\\.\\d+)?"))) {
+        if (type.equals("position")
+                || type.isEmpty()
+                        && (!e.isJsonPrimitive()
+                                || raw.matches("-?\\d+(\\.\\d+)?[,\\s]+-?\\d+(\\.\\d+)?[,\\s]+-?\\d+(\\.\\d+)?"))) {
             int[] n = numbers(e);
-            return n == null || n.length < 3 ? null : new Position(id(text(j, "dimension")), new BlockPos(n[0], n[1], n[2]));
+            return n == null || n.length < 3
+                    ? null
+                    : new Position(id(text(j, "dimension")), new BlockPos(n[0], n[1], n[2]));
         }
         boolean tag = raw.startsWith("#");
         ResourceLocation id = id(tag ? raw.substring(1) : raw);
         if (id == null) return null;
         if (type.isEmpty()) type = guess(id, tag, registries);
         return switch (type) {
-            case "structure" -> new Place(new CompassTarget(tag ? CompassTarget.Kind.STRUCTURE_TAG : CompassTarget.Kind.STRUCTURE, id));
-            case "biome" -> new Place(new CompassTarget(tag ? CompassTarget.Kind.BIOME_TAG : CompassTarget.Kind.BIOME, id));
-            case "entity" -> tag || BuiltInRegistries.ENTITY_TYPE.containsKey(id) ? new Creature(raw.startsWith("#") ? "#" + id : id.toString()) : null;
-            case "item" -> tag || BuiltInRegistries.ITEM.containsKey(id) ? new Thing(raw.startsWith("#") ? "#" + id : id.toString()) : null;
+            case "structure" -> new Place(
+                    new CompassTarget(tag ? CompassTarget.Kind.STRUCTURE_TAG : CompassTarget.Kind.STRUCTURE, id));
+            case "biome" -> new Place(
+                    new CompassTarget(tag ? CompassTarget.Kind.BIOME_TAG : CompassTarget.Kind.BIOME, id));
+            case "entity" -> tag || BuiltInRegistries.ENTITY_TYPE.containsKey(id)
+                    ? new Creature(raw.startsWith("#") ? "#" + id : id.toString())
+                    : null;
+            case "item" -> tag || BuiltInRegistries.ITEM.containsKey(id)
+                    ? new Thing(raw.startsWith("#") ? "#" + id : id.toString())
+                    : null;
             case "dimension" -> new World(id);
             default -> null;
         };
@@ -176,8 +218,12 @@ public sealed interface QuestTarget {
         if (tag) {
             if (structures.getTagNames().anyMatch(t -> t.location().equals(id))) return "structure";
             if (biomes.getTagNames().anyMatch(t -> t.location().equals(id))) return "biome";
-            if (BuiltInRegistries.ENTITY_TYPE.getTagNames().anyMatch(t -> t.location().equals(id))) return "entity";
-            return BuiltInRegistries.ITEM.getTagNames().anyMatch(t -> t.location().equals(id)) ? "item" : "structure";
+            if (BuiltInRegistries.ENTITY_TYPE.getTagNames().anyMatch(t -> t.location()
+                    .equals(id))) return "entity";
+            return BuiltInRegistries.ITEM.getTagNames().anyMatch(t -> t.location()
+                            .equals(id))
+                    ? "item"
+                    : "structure";
         }
         if (structures.containsKey(id)) return "structure";
         if (biomes.containsKey(id)) return "biome";
