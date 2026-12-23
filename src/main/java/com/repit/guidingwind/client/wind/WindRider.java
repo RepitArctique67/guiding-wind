@@ -36,7 +36,8 @@ final class WindRider extends Particle {
         super(level, x, y, z);
         this.inner = inner;
         this.def = def;
-        this.steer = new WindSteer(level, x, y, z, vx * def.speed(), vy * def.speed(), vz * def.speed(), random);
+        this.steer = new WindSteer(level, x, y, z, vx * def.speed(), vy * def.speed(), vz * def.speed(), random)
+                .raise(def.height());
         // The wind's own time, whatever the forward setting.
         this.lifetime = (int) Math.max(
                 1, Math.round(WindSteer.life(Math.sqrt(vx * vx + vy * vy + vz * vz), random) * def.lifetime()));

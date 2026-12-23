@@ -118,7 +118,7 @@ public class WindStreakParticle extends TextureSheetParticle {
         if (firefly) this.lifetime = 90 + random.nextInt(50);
         this.lifetime = (int) Math.max(1, Math.round(lifetime * def.lifetime()));
         length *= (float) def.length();
-        this.steer = new WindSteer(level, x, y, z, vx, vy, vz, random);
+        this.steer = new WindSteer(level, x, y, z, vx, vy, vz, random).raise(def.height());
         this.maxAlpha =
                 (float) Math.min(1, ClientConfig.OPACITY.get() * (0.8 + random.nextFloat() * 0.2) * def.opacity());
         this.hasPhysics = false;

@@ -39,6 +39,8 @@ public record WindDef(
         @Nullable JsonObject guide) {
     /** White: the sprite keeps its own colours. */
     public static final int NO_TINT = 0xFFFFFF;
+    /** The most a wind can be raised, in blocks. */
+    public static final double MAX_HEIGHT = 16;
 
     public static WindDef parse(ResourceLocation id, JsonObject json) {
         JsonObject motion = json.has("motion") ? json.getAsJsonObject("motion") : new JsonObject();
@@ -58,7 +60,7 @@ public record WindDef(
                 num(motion, "lifetime"),
                 num(motion, "density"),
                 motion.has("speed") && motion.get("speed").getAsDouble() <= 0 ? 0 : num(motion, "speed"),
-                look.has("height") ? num0(look, "height") : num0(motion, "height"),
+                Math.clamp(look.has("height") ? num0(look, "height") : num0(motion, "height"), 0, MAX_HEIGHT),
                 num(look, "opacity"),
                 Integer.parseInt(tint, 16) & 0xFFFFFF,
                 look.has("light") ? Math.max(0, Math.min(15, look.get("light").getAsInt())) : 0,
@@ -96,6 +98,13 @@ public record WindDef(
                 particles, subject, guide);
     }
 
+    /** Same wind, blowing this many blocks higher. */
+    public WindDef withHeight(double height) {
+        return new WindDef(
+                id, family, style, name, contexts, length, lifetime, density, speed, height, opacity, tint, light,
+                particles, subject, guide);
+    }
+
     /** Same wind, another name. */
     WindDef withName(String name) {
         return new WindDef(
@@ -124,6 +133,7 @@ public record WindDef(
                 && lifetime == 1
                 && density == 1
                 && speed == 1
+                && height == 0
                 && opacity == 1
                 && tint == NO_TINT
                 && light == neutral(style).light;
@@ -194,7 +204,7 @@ public record WindDef(
                 0,
                 1,
                 NO_TINT,
-                style.equals("firefly") || style.endsWith("_fire") ? 15 : 0,
+                style.equals("firefly") || style.equals("bubble") || style.endsWith("_fire") ? 15 : 0,
                 List.of(),
                 style.equals("tumbleweed") ? "minecraft:dead_bush" : style.equals("ally") ? "minecraft:allay" : "",
                 null);
