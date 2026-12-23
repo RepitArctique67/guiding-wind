@@ -81,6 +81,8 @@ The defaults are made for normal survival play.
 
 The jar is written to `build/libs/`. Java 21 is required.
 
+To change the code: [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## License
 
 **All Rights Reserved.** Copyright (c) 2026 Repit.
