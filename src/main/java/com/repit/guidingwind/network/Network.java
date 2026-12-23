@@ -24,7 +24,12 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public final class Network {
     public static void register(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
-        // to the client
+        toClient(registrar);
+        askedByClient(registrar);
+        toServer(registrar);
+    }
+
+    private static void toClient(PayloadRegistrar registrar) {
         registrar.playToClient(
                 WindRulesPayload.TYPE, WindRulesPayload.STREAM_CODEC, (p, ctx) -> ClientHooks.onWindRules(p));
         registrar.playToClient(
@@ -38,8 +43,10 @@ public final class Network {
                 GuideAccessPayload.TYPE, GuideAccessPayload.STREAM_CODEC, (p, ctx) -> ClientHooks.onGuideAccess(p));
         registrar.playToClient(
                 DimensionPlacesPayload.TYPE, DimensionPlacesPayload.STREAM_CODEC, (p, ctx) -> ClientHooks.onPlaces(p));
+    }
 
-        // both ways: asked by the client, answered by the server
+    /** Both ways: asked by the client, answered by the server. */
+    private static void askedByClient(PayloadRegistrar registrar) {
         bothWays(
                 registrar,
                 WindSharePayload.TYPE,
@@ -58,8 +65,9 @@ public final class Network {
                 GroupMembersPayload.STREAM_CODEC,
                 ServerRequests::members,
                 p -> ClientHooks.onMembers(p));
+    }
 
-        // to the server
+    private static void toServer(PayloadRegistrar registrar) {
         toServer(
                 registrar,
                 QuestChoicePayload.TYPE,

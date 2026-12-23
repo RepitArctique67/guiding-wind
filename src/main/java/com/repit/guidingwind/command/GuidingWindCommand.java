@@ -6,6 +6,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
@@ -30,6 +31,7 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.commands.arguments.ResourceOrTagKeyArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.commands.arguments.selector.EntitySelector;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
@@ -54,88 +56,102 @@ public final class GuidingWindCommand {
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("guidingwind")
-                .then(Commands.literal("follow") // what a quest offered in the chat: every player may accept
-                        .executes(c -> Quests.follow(c.getSource().getPlayerOrException()) ? 1 : gone(c.getSource()))
-                        .then(Commands.argument("quest", ResourceLocationArgument.id())
-                                .executes(context -> Quests.follow(
-                                                context.getSource().getPlayerOrException(),
-                                                ResourceLocationArgument.getId(context, "quest"))
-                                        ? 1
-                                        : gone(context.getSource()))))
-                .then(admin("journey")
-                        .then(Commands.argument("players", EntityArgument.players())
-                                .then(Commands.argument("journey", StringArgumentType.greedyString())
-                                        .suggests((c, b) ->
-                                                SharedSuggestionProvider.suggestResource(JourneyFiles.ids(), b))
-                                        .executes(GuidingWindCommand::journey))))
-                .then(admin("unlock")
-                        .requires(s -> Tiers.enabled() && s.hasPermission(2))
-                        .then(Commands.argument("players", EntityArgument.players())
-                                .then(Commands.argument("chapter", StringArgumentType.word())
-                                        .suggests((c, b) -> SharedSuggestionProvider.suggest(
-                                                Arrays.stream(Tiers.Chapter.values())
-                                                        .map(Tiers.Chapter::key),
-                                                b))
-                                        .then(Commands.argument("tier", IntegerArgumentType.integer(1, Tiers.MAX))
-                                                .executes(GuidingWindCommand::unlock)))))
-                .then(admin("guide")
-                        .then(Commands.argument("players", EntityArgument.players())
-                                .then(Commands.literal("structure")
-                                        .then(Commands.argument(
-                                                        "target",
-                                                        ResourceOrTagKeyArgument.resourceOrTagKey(Registries.STRUCTURE))
-                                                .executes(c -> guide(
-                                                        c,
-                                                        Registries.STRUCTURE,
-                                                        CompassTarget.Kind.STRUCTURE,
-                                                        CompassTarget.Kind.STRUCTURE_TAG))))
-                                .then(Commands.literal("biome")
-                                        .then(Commands.argument(
-                                                        "target",
-                                                        ResourceOrTagKeyArgument.resourceOrTagKey(Registries.BIOME))
-                                                .executes(c -> guide(
-                                                        c,
-                                                        Registries.BIOME,
-                                                        CompassTarget.Kind.BIOME,
-                                                        CompassTarget.Kind.BIOME_TAG))))
-                                .then(Commands.literal("pos")
-                                        .then(Commands.argument("pos", BlockPosArgument.blockPos())
-                                                .executes(GuidingWindCommand::guidePos)))))
-                .then(admin("guides")
-                        .then(Commands.literal("give")
-                                .then(Commands.argument("players", EntityArgument.players())
-                                        .then(Commands.argument("guide", ResourceLocationArgument.id())
-                                                .executes(c -> guides(c, true)))))
-                        .then(Commands.literal("take")
-                                .then(Commands.argument("players", EntityArgument.players())
-                                        .then(Commands.argument("guide", ResourceLocationArgument.id())
-                                                .executes(c -> guides(c, false)))))
-                        .then(Commands.literal("list")
-                                .then(Commands.argument("players", EntityArgument.players())
-                                        .executes(c -> {
-                                            for (ServerPlayer player : EntityArgument.getPlayers(c, "players"))
-                                                c.getSource()
-                                                        .sendSystemMessage(Component.translatable(
-                                                                "message.guidingwind.guides.list",
-                                                                player.getDisplayName(),
-                                                                String.join(", ", Guides.owned(player))));
-                                            return 1;
-                                        }))))
-                .then(admin("prices")
-                        .executes(c -> prices(c.getSource(), ""))
-                        .then(Commands.argument("filter", StringArgumentType.greedyString())
-                                .executes(c -> prices(c.getSource(), StringArgumentType.getString(c, "filter")))))
-                .then(admin("stop")
-                        .then(Commands.argument("players", EntityArgument.players())
-                                .executes(c -> {
-                                    Collection<ServerPlayer> players = EntityArgument.getPlayers(c, "players");
-                                    players.forEach(GuidingWindApi::stop);
-                                    return players.size();
-                                }))));
+                .then(followCommand())
+                .then(journeyCommand())
+                .then(unlockCommand())
+                .then(guideCommand())
+                .then(guidesCommand())
+                .then(pricesCommand())
+                .then(stopCommand()));
+    }
+
+    /** What a quest offered in the chat: every player may accept. */
+    private static LiteralArgumentBuilder<CommandSourceStack> followCommand() {
+        return Commands.literal("follow")
+                .executes(c -> Quests.follow(c.getSource().getPlayerOrException()) ? 1 : gone(c.getSource()))
+                .then(Commands.argument("quest", ResourceLocationArgument.id())
+                        .executes(c -> Quests.follow(
+                                        c.getSource().getPlayerOrException(),
+                                        ResourceLocationArgument.getId(c, "quest"))
+                                ? 1
+                                : gone(c.getSource())));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> journeyCommand() {
+        return admin("journey")
+                .then(players()
+                        .then(Commands.argument("journey", StringArgumentType.greedyString())
+                                .suggests((c, b) -> SharedSuggestionProvider.suggestResource(JourneyFiles.ids(), b))
+                                .executes(GuidingWindCommand::journey)));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> unlockCommand() {
+        return admin("unlock")
+                .requires(s -> Tiers.enabled() && s.hasPermission(2))
+                .then(players()
+                        .then(Commands.argument("chapter", StringArgumentType.word())
+                                .suggests((c, b) -> SharedSuggestionProvider.suggest(
+                                        Arrays.stream(Tiers.Chapter.values()).map(Tiers.Chapter::key), b))
+                                .then(Commands.argument("tier", IntegerArgumentType.integer(1, Tiers.MAX))
+                                        .executes(GuidingWindCommand::unlock))));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> guideCommand() {
+        return admin("guide")
+                .then(players()
+                        .then(target(
+                                "structure",
+                                Registries.STRUCTURE,
+                                CompassTarget.Kind.STRUCTURE,
+                                CompassTarget.Kind.STRUCTURE_TAG))
+                        .then(target("biome", Registries.BIOME, CompassTarget.Kind.BIOME, CompassTarget.Kind.BIOME_TAG))
+                        .then(Commands.literal("pos")
+                                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                                        .executes(GuidingWindCommand::guidePos))));
+    }
+
+    /** The end of the guide command for one kind of target: its id, or a tag. */
+    private static <T> LiteralArgumentBuilder<CommandSourceStack> target(
+            String name, ResourceKey<Registry<T>> registry, CompassTarget.Kind single, CompassTarget.Kind tag) {
+        return Commands.literal(name)
+                .then(Commands.argument("target", ResourceOrTagKeyArgument.resourceOrTagKey(registry))
+                        .executes(c -> guide(c, registry, single, tag)));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> guidesCommand() {
+        return admin("guides")
+                .then(Commands.literal("give")
+                        .then(players()
+                                .then(Commands.argument("guide", ResourceLocationArgument.id())
+                                        .executes(c -> guides(c, true)))))
+                .then(Commands.literal("take")
+                        .then(players()
+                                .then(Commands.argument("guide", ResourceLocationArgument.id())
+                                        .executes(c -> guides(c, false)))))
+                .then(Commands.literal("list").then(players().executes(GuidingWindCommand::listGuides)));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> pricesCommand() {
+        return admin("prices")
+                .executes(c -> prices(c.getSource(), ""))
+                .then(Commands.argument("filter", StringArgumentType.greedyString())
+                        .executes(c -> prices(c.getSource(), StringArgumentType.getString(c, "filter"))));
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> stopCommand() {
+        return admin("stop").then(players().executes(c -> {
+            Collection<ServerPlayer> players = EntityArgument.getPlayers(c, "players");
+            players.forEach(GuidingWindApi::stop);
+            return players.size();
+        }));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> admin(String name) {
         return Commands.literal(name).requires(s -> s.hasPermission(2));
+    }
+
+    private static RequiredArgumentBuilder<CommandSourceStack, EntitySelector> players() {
+        return Commands.argument("players", EntityArgument.players());
     }
 
     private static int gone(CommandSourceStack src) {
@@ -200,6 +216,16 @@ public final class GuidingWindCommand {
                                 done),
                         true);
         return n;
+    }
+
+    private static int listGuides(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        for (ServerPlayer player : EntityArgument.getPlayers(context, "players"))
+            context.getSource()
+                    .sendSystemMessage(Component.translatable(
+                            "message.guidingwind.guides.list",
+                            player.getDisplayName(),
+                            String.join(", ", Guides.owned(player))));
+        return 1;
     }
 
     /** Lists hunting-board prices (structures, or "biomes"), with how they were computed. */
