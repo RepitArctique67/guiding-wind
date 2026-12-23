@@ -20,6 +20,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.RenderShape;
@@ -33,8 +34,11 @@ import org.joml.Matrix4f;
 final class PreviewMesh {
     private static VertexBuffer mesh;
     private static List<Long> meshOf;
-    private static final List<Object[]> creatures = new ArrayList<>(); // {entity, x, y, z}
+    private static final List<Swimmer> creatures = new ArrayList<>();
     private static boolean scanned; // the preview's creatures were looked for
+
+    /** A creature of a sea slice: where it starts, how fast it goes (negative: to the left), and its own moment of the bobbing. */
+    private record Swimmer(Entity entity, double x, double y, double z, double speed, double phase) {}
 
     static void draw(List<Long> voxels, PoseStack pose) {
         if (meshOf != voxels) {
@@ -44,6 +48,11 @@ final class PreviewMesh {
             creatures.clear();
             scanned = false;
         }
+        draw(mesh, pose);
+    }
+
+    /** One of these meshes where the pose stands; nothing when there is none. */
+    static void draw(VertexBuffer mesh, PoseStack pose) {
         if (mesh == null) return;
         RenderType rt = RenderType.cutout();
         rt.setupRenderState();
@@ -99,55 +108,26 @@ final class PreviewMesh {
         if (mc.level == null) return;
         if (!scanned) {
             scanned = true;
-            for (long packed : v) {
-                if (packed > -BiomePreview.ENTITY) continue;
-                long cell = -packed - BiomePreview.ENTITY;
-                var type = BuiltInRegistries.ENTITY_TYPE.byId((int) (cell >>> 24));
-                if (SafeDraw.failed(type)) continue;
-                Entity entity;
-                try {
-                    entity = type.create(mc.level);
-                } catch (RuntimeException | LinkageError x) {
-                    SafeDraw.fail(type, x);
-                    continue;
-                }
-                if (entity == null) continue;
-                inWater(entity);
-                int n = creatures.size();
-                double dir = ((cell * 31 + n) & 1) == 0 ? 1 : -1, speed = 0.5 + ((cell >> 3) + n * 7 & 7) * 0.12;
-                creatures.add(new Object[] {
-                    entity,
-                    (double) (cell & 255),
-                    (double) (cell >> 8 & 255),
-                    (double) (cell >> 16 & 255),
-                    dir * speed,
-                    n * 1.7
-                });
-            }
+            for (long packed : v)
+                if (packed <= -BiomePreview.ENTITY) addCreature(-packed - BiomePreview.ENTITY, mc.level);
         }
         double time = (System.currentTimeMillis() % 3_600_000L) / 1000.0, span = Math.max(8, maxX - minX + 6);
         var erd = mc.getEntityRenderDispatcher();
         erd.setRenderShadow(false);
-        for (Object[] creature : creatures) {
-            Entity shown = (Entity) creature[0];
+        for (Swimmer swimmer : creatures) {
+            Entity shown = swimmer.entity;
             if (SafeDraw.failed(shown.getType())) continue;
-            double vx = (double) creature[4], phase = (double) creature[5];
             double x = minX
                     - 3
-                    + Math.floorMod((long) (((double) creature[1] - minX + 3 + vx * time) * 1000), (long) (span * 1000))
+                    + Math.floorMod((long) ((swimmer.x - minX + 3 + swimmer.speed * time) * 1000), (long) (span * 1000))
                             / 1000.0;
-            double y = (double) creature[2] + 0.25 + 0.3 * Math.sin(time * 1.3 + phase);
-            float yaw = vx > 0 ? -90 : 90;
-            shown.setYRot(yaw);
-            shown.yRotO = yaw;
-            if (shown instanceof LivingEntity le) {
-                le.yBodyRot = le.yBodyRotO = le.yHeadRot = le.yHeadRotO = yaw;
-            }
+            double y = swimmer.y + 0.25 + 0.3 * Math.sin(time * 1.3 + swimmer.phase);
+            face(shown, swimmer.speed > 0 ? -90 : 90);
             shown.tickCount = (int) (time * 20);
             // Drawn larger than life (about two blocks long), so a fish reads at the book's scale.
             float big = (float) Math.max(1, Math.min(4, 2.2 / Math.max(0.2, shown.getBbWidth())));
             pose.pushPose();
-            pose.translate(x + 0.5, y, (double) creature[3] + 0.5);
+            pose.translate(x + 0.5, y, swimmer.z + 0.5);
             pose.scale(big, big, big);
             SafeDraw.draw(
                     pose,
@@ -157,6 +137,31 @@ final class PreviewMesh {
             pose.popPose();
         }
         erd.setRenderShadow(true);
+    }
+
+    /** Makes the creature of this cell (its type and its place, as in the server's answer), unless its mod cannot. */
+    private static void addCreature(long cell, Level level) {
+        var type = BuiltInRegistries.ENTITY_TYPE.byId((int) (cell >>> 24));
+        if (SafeDraw.failed(type)) return;
+        Entity entity;
+        try {
+            entity = type.create(level);
+        } catch (RuntimeException | LinkageError x) {
+            SafeDraw.fail(type, x);
+            return;
+        }
+        if (entity == null) return;
+        inWater(entity);
+        int n = creatures.size();
+        double way = ((cell * 31 + n) & 1) == 0 ? 1 : -1, speed = 0.5 + ((cell >> 3) + n * 7 & 7) * 0.12;
+        creatures.add(new Swimmer(entity, cell & 255, cell >> 8 & 255, cell >> 16 & 255, way * speed, n * 1.7));
+    }
+
+    /** Turned this way at once, body and head. */
+    private static void face(Entity entity, float yaw) {
+        entity.setYRot(yaw);
+        entity.yRotO = yaw;
+        if (entity instanceof LivingEntity le) le.yBodyRot = le.yBodyRotO = le.yHeadRot = le.yHeadRotO = yaw;
     }
 
     /** A creature made out of the world is "out of water" (fish flop on their side): tell it it swims. */

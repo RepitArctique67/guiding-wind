@@ -227,23 +227,10 @@ public final class PreviewView extends BookPage {
     /** Viewer's turn (added to the slow spin), tilt and zoom: drag to turn, scroll to zoom. */
     static double previewTurn, previewPitch = 0.55, previewZoom = 1;
 
-    /** The structure's start piece as coloured ink dots turning slowly, or its silhouette when it was never visited. */
-    private void drawStructurePreview(GuiGraphics graphics, int top, int bottom, int mouseX, int mouseY) {
-        boolean biome = previewFor != null && previewFor.startsWith(BiomePreview.PREFIX);
-        int cx = listX + listW / 2, cy = (top + bottom) / 2;
-        var voxels = previewVoxels;
-        if (voxels == null || voxels.isEmpty()) {
-            Component t = Component.translatable(
-                    voxels == null
-                            ? "screen.guidingwind.preview.loading"
-                            : biome ? "screen.guidingwind.preview.none_biome" : "screen.guidingwind.preview.none");
-            var lines = font.split(t, listW - 8);
-            for (int i = 0; i < lines.size(); i++)
-                graphics.drawString(font, lines.get(i), listX + 4, cy - 10 + i * 10, INK_SOFT, false);
-        } else {
+    /** What the blocks take in space (in cells of {@code cell} blocks), and how they ask to be seen. */
+    private record Shape(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, int cell, long view) {
+        static Shape of(List<Long> voxels) {
             int minX = 255, minY = 255, minZ = 255, maxX = 0, maxY = 0, maxZ = 0;
-            // cell size of a low-resolution model
-            int k = !voxels.isEmpty() && voxels.get(0) < 0 && voxels.get(0) > -100 ? (int) -voxels.get(0) : 1;
             for (long packed : voxels) {
                 if (packed < 0) continue;
                 int x = (int) (packed & 255), y = (int) (packed >> 8 & 255), z = (int) (packed >> 16 & 255);
@@ -254,131 +241,168 @@ public final class PreviewView extends BookPage {
                 minZ = Math.min(minZ, z);
                 maxZ = Math.max(maxZ, z);
             }
-            double ox = (minX + maxX) / 2.0, oy = (minY + maxY) / 2.0, oz = (minZ + maxZ) / 2.0;
-            double size = k * Math.max(1, Math.max(maxX - minX, Math.max(maxY - minY, maxZ - minZ)));
-            long last = voxels.get(voxels.size() - 1);
-            // a cave: seen through its window, from the left, a little upward
-            boolean fixed = last == BiomePreview.FIXED_VIEW;
-            boolean side = last == BiomePreview.SIDE_VIEW; // a slice of sea: flat, from the side, filling the frame
-            // A sea slice shows its whole width (no zooming out past that), its sandy floor resting on the frame's
-            // bottom.
-            double scale = side
-                    ? (listW - 2 * PORTHOLE) / (double) (k * (maxX - minX + 1)) * 1.25 * Math.max(1, previewZoom)
-                    : Math.min(86, (bottom - top) * 0.82) / size * previewZoom; // a little closer than the whole window
-            double
-                    yaw =
-                            side
-                                    ? 0
-                                    : fixed
-                                            ? 0.55 + previewTurn
-                                            : (moves() ? System.currentTimeMillis() % 16000L : 2000)
-                                                            / 16000.0
-                                                            * Math.PI
-                                                            * 2
-                                                    + previewTurn,
-                    pitch = side ? 0 : fixed ? previewPitch - 0.8 : previewPitch;
-            graphics.enableScissor(listX, top, listX + listW, bottom);
-            if (side)
-                graphics.fillGradient(
-                        listX,
-                        top,
-                        listX + listW,
-                        bottom,
-                        previewLocked ? 0xFF2A2420 : 0xFF4A9AD8,
-                        previewLocked ? 0xFF15110F : 0xFF0B2A55); // the sea behind
-            // Real blocks with their textures, built once into a mesh (cheap to draw every frame), the whole turning
-            // slowly.
-            var pose = graphics.pose();
-            pose.pushPose();
-            pose.translate(cx, side ? bottom - PORTHOLE : cy, 150); // a sea slice rests on the porthole window's bottom
-            pose.scale((float) scale, (float) -scale, (float) scale);
-            pose.mulPose(Axis.XP.rotation((float) pitch));
-            pose.mulPose(Axis.YP.rotation((float) yaw));
-            pose.translate(-(ox + 0.5) * k, side ? -minY * k : -(oy + 0.5) * k, -(oz + 0.5) * k);
-            pose.scale(k, k, k);
-            graphics.flush(); // the page's text first: the silhouette colour must touch only the blocks
-            boolean sketchy = last == StructurePreview.SILHOUETTE; // only the volumes could be drawn
-            if (previewLocked || sketchy) RenderSystem.setShaderColor(0.08f, 0.06f, 0.05f, 1); // an ink silhouette
-            PreviewMesh.draw(voxels, pose);
-            // Liquids, blocks drawn by a block-entity renderer, and creatures: few, drawn each frame.
-            Lighting.setupFor3DItems();
-            var dispatcher = minecraft.getBlockRenderer();
-            var buffers = minecraft.renderBuffers().bufferSource();
-            for (long voxel : voxels) {
-                if (voxel < 0) continue;
-                var state = Block.stateById((int) (voxel >>> 24));
-                boolean liquid = state.getBlock() instanceof LiquidBlock;
-                if (!liquid && state.getRenderShape() != RenderShape.ENTITYBLOCK_ANIMATED) continue;
-                pose.pushPose();
-                pose.translate(voxel & 255, voxel >> 8 & 255, voxel >> 16 & 255);
-                if (liquid) waterTop(pose, buffers, state); // liquids have no block model
-                else if (!SafeDraw.failed(state.getBlock()))
-                    SafeDraw.draw(
-                            pose,
-                            state.getBlock(),
-                            () -> dispatcher.renderSingleBlock(
-                                    state, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY));
-                pose.popPose();
-            }
-            PreviewMesh.drawCreatures(voxels, pose, buffers, minX, maxX);
-            buffers.endBatch();
-            RenderSystem.setShaderColor(1, 1, 1, 1);
-            pose.popPose();
-            // Forget the preview's depth: what the page draws next (lock, reveal button) must stay in front of it.
-            RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-            graphics.disableScissor();
-            // the sea is seen through a ship's porthole
-            if (side) drawPorthole(graphics, listX, top, listX + listW, bottom);
-            if (sketchy) { // a silhouette only: say so, in soft ink at the bottom of the view
-                var lines = font.split(Component.translatable("screen.guidingwind.preview.silhouette"), listW - 8);
-                for (int i = 0; i < lines.size(); i++)
-                    graphics.drawString(
-                            font, lines.get(i), listX + 4, bottom - 4 - (lines.size() - i) * 10, INK_SOFT, false);
-            }
-            if (previewLocked) {
-                drawLock(graphics, cx, bottom - top < 90 ? top + 18 : cy);
-                String reveal = Component.translatable("screen.guidingwind.preview.reveal", previewCost)
-                        .getString();
-                int rw = font.width(reveal) + 28,
-                        rx = listX + (listW - rw) / 2,
-                        ry = bottom - BTN_H - 2 * GAP - (side ? PORTHOLE : 0);
-                var pl = minecraft.player;
-                boolean rich = pl != null
-                        && (pl.getAbilities().instabuild || pl.getInventory().countItem(Items.EMERALD) >= previewCost);
-                String sid = previewFor;
-                graphics.pose().pushPose();
-                graphics.pose().translate(0, 0, 300); // in front of the blocks
-                book.button(
-                        graphics,
-                        rx,
-                        ry,
-                        rw,
-                        "",
-                        rich ? Style.WAX : Style.LOCKED,
-                        mouseX,
-                        mouseY,
-                        rich
-                                ? () -> {
-                                    previewVoxels = null;
-                                    SEEN.remove(sid);
-                                    PacketDistributor.sendToServer(new RevealPreviewPayload(sid));
-                                }
-                                : null);
-                graphics.drawString(font, reveal, rx + 6, ry + 4, CREAM, false);
-                graphics.renderItem(new ItemStack(Items.EMERALD), rx + rw - 19, ry);
-                graphics.pose().popPose();
-                book.hits.add(new Hit(
-                        rx,
-                        ry,
-                        rx + rw,
-                        ry + BTN_H,
-                        book.hits.removeLast().action(),
-                        Component.translatable("screen.guidingwind.preview.reveal.say", previewCost)
-                                .getString()));
-                if (!book.menuOpen() && mouseX >= rx && mouseX < rx + rw && mouseY >= ry && mouseY < ry + BTN_H)
-                    book.tooltip(List.of(Component.translatable("screen.guidingwind.preview.reveal.say", previewCost)));
-            }
+            long first = voxels.get(0); // a low-resolution model starts with the size of its cells
+            int cell = first < 0 && first > -100 ? (int) -first : 1;
+            return new Shape(minX, minY, minZ, maxX, maxY, maxZ, cell, voxels.get(voxels.size() - 1));
         }
+
+        /** A cave: seen through its window, from the left, a little upward. */
+        boolean cave() {
+            return view == BiomePreview.FIXED_VIEW;
+        }
+
+        /** A slice of sea: flat, from the side, filling the frame. */
+        boolean sea() {
+            return view == BiomePreview.SIDE_VIEW;
+        }
+
+        /** Only the volumes could be drawn. */
+        boolean sketchy() {
+            return view == StructurePreview.SILHOUETTE;
+        }
+
+        double size() {
+            return cell * Math.max(1, Math.max(maxX - minX, Math.max(maxY - minY, maxZ - minZ)));
+        }
+    }
+
+    /** The structure's start piece as coloured ink dots turning slowly, or its silhouette when it was never visited. */
+    private void drawStructurePreview(GuiGraphics graphics, int top, int bottom, int mouseX, int mouseY) {
+        int cx = listX + listW / 2, cy = (top + bottom) / 2;
+        var voxels = previewVoxels;
+        if (voxels == null || voxels.isEmpty()) {
+            drawNoBlocks(graphics, cy);
+            return;
+        }
+        Shape shape = Shape.of(voxels);
+        graphics.enableScissor(listX, top, listX + listW, bottom);
+        if (shape.sea())
+            graphics.fillGradient(
+                    listX,
+                    top,
+                    listX + listW,
+                    bottom,
+                    previewLocked ? 0xFF2A2420 : 0xFF4A9AD8,
+                    previewLocked ? 0xFF15110F : 0xFF0B2A55); // the sea behind
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(cx, shape.sea() ? bottom - PORTHOLE : cy, 150); // a sea slice rests on the porthole's bottom
+        aim(pose, shape, bottom - top);
+        graphics.flush(); // the page's text first: the silhouette colour must touch only the blocks
+        if (previewLocked || shape.sketchy()) RenderSystem.setShaderColor(0.08f, 0.06f, 0.05f, 1); // an ink silhouette
+        drawBlocks(pose, voxels, shape);
+        RenderSystem.setShaderColor(1, 1, 1, 1);
+        pose.popPose();
+        // Forget the preview's depth: what the page draws next (lock, reveal button) must stay in front of it.
+        RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+        graphics.disableScissor();
+        // the sea is seen through a ship's porthole
+        if (shape.sea()) drawPorthole(graphics, listX, top, listX + listW, bottom);
+        if (shape.sketchy()) { // a silhouette only: say so, in soft ink at the bottom of the view
+            var lines = font.split(Component.translatable("screen.guidingwind.preview.silhouette"), listW - 8);
+            drawLines(graphics, lines, bottom - 4 - lines.size() * 10);
+        }
+        if (previewLocked) {
+            drawLock(graphics, cx, bottom - top < 90 ? top + 18 : cy);
+            drawReveal(graphics, bottom - BTN_H - 2 * GAP - (shape.sea() ? PORTHOLE : 0), mouseX, mouseY);
+        }
+    }
+
+    /** Still waiting for the server, or nothing could be drawn. */
+    private void drawNoBlocks(GuiGraphics graphics, int cy) {
+        boolean biome = previewFor != null && previewFor.startsWith(BiomePreview.PREFIX);
+        Component text = Component.translatable(
+                previewVoxels == null
+                        ? "screen.guidingwind.preview.loading"
+                        : biome ? "screen.guidingwind.preview.none_biome" : "screen.guidingwind.preview.none");
+        drawLines(graphics, font.split(text, listW - 8), cy - 10);
+    }
+
+    private void drawLines(GuiGraphics graphics, List<FormattedCharSequence> lines, int y) {
+        for (int i = 0; i < lines.size(); i++)
+            graphics.drawString(font, lines.get(i), listX + 4, y + i * 10, INK_SOFT, false);
+    }
+
+    /** Turns and scales the pose so that the blocks' own places can be used, in a frame this high. */
+    private void aim(PoseStack pose, Shape shape, int height) {
+        int cell = shape.cell;
+        // A sea slice shows its whole width (no zooming out past that), its sandy floor resting on the frame's bottom.
+        double scale = shape.sea()
+                ? (listW - 2 * PORTHOLE)
+                        / (double) (cell * (shape.maxX - shape.minX + 1))
+                        * 1.25
+                        * Math.max(1, previewZoom)
+                : Math.min(86, height * 0.82) / shape.size() * previewZoom; // a little closer than the whole window
+        double yaw = (moves() ? System.currentTimeMillis() % 16000L : 2000) / 16000.0 * Math.PI * 2 + previewTurn;
+        double pitch = previewPitch;
+        if (shape.sea()) yaw = pitch = 0;
+        else if (shape.cave()) {
+            yaw = 0.55 + previewTurn;
+            pitch = previewPitch - 0.8;
+        }
+        pose.scale((float) scale, (float) -scale, (float) scale);
+        pose.mulPose(Axis.XP.rotation((float) pitch));
+        pose.mulPose(Axis.YP.rotation((float) yaw));
+        double ox = (shape.minX + shape.maxX) / 2.0,
+                oy = (shape.minY + shape.maxY) / 2.0,
+                oz = (shape.minZ + shape.maxZ) / 2.0;
+        pose.translate(-(ox + 0.5) * cell, shape.sea() ? -shape.minY * cell : -(oy + 0.5) * cell, -(oz + 0.5) * cell);
+        pose.scale(cell, cell, cell);
+    }
+
+    /**
+     * Real blocks with their textures, built once into a mesh (cheap to draw every frame); then the liquids, the blocks
+     * drawn by a block-entity renderer and the creatures: few, drawn each frame.
+     */
+    private void drawBlocks(PoseStack pose, List<Long> voxels, Shape shape) {
+        PreviewMesh.draw(voxels, pose);
+        Lighting.setupFor3DItems();
+        var dispatcher = minecraft.getBlockRenderer();
+        var buffers = minecraft.renderBuffers().bufferSource();
+        for (long voxel : voxels) {
+            if (voxel < 0) continue;
+            var state = Block.stateById((int) (voxel >>> 24));
+            boolean liquid = state.getBlock() instanceof LiquidBlock;
+            if (!liquid && state.getRenderShape() != RenderShape.ENTITYBLOCK_ANIMATED) continue;
+            pose.pushPose();
+            pose.translate(voxel & 255, voxel >> 8 & 255, voxel >> 16 & 255);
+            if (liquid) waterTop(pose, buffers, state); // liquids have no block model
+            else if (!SafeDraw.failed(state.getBlock()))
+                SafeDraw.draw(
+                        pose,
+                        state.getBlock(),
+                        () -> dispatcher.renderSingleBlock(
+                                state, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY));
+            pose.popPose();
+        }
+        PreviewMesh.drawCreatures(voxels, pose, buffers, shape.minX, shape.maxX);
+        buffers.endBatch();
+    }
+
+    /** The button that shows a place never visited, for some emeralds. */
+    private void drawReveal(GuiGraphics graphics, int y, int mouseX, int mouseY) {
+        String reveal = Component.translatable("screen.guidingwind.preview.reveal", previewCost)
+                .getString();
+        int w = font.width(reveal) + 28, x = listX + (listW - w) / 2;
+        var player = minecraft.player;
+        boolean rich = player != null
+                && (player.getAbilities().instabuild || player.getInventory().countItem(Items.EMERALD) >= previewCost);
+        String id = previewFor;
+        Runnable pay = () -> {
+            previewVoxels = null;
+            SEEN.remove(id);
+            PacketDistributor.sendToServer(new RevealPreviewPayload(id));
+        };
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 300); // in front of the blocks
+        book.button(graphics, x, y, w, "", rich ? Style.WAX : Style.LOCKED, mouseX, mouseY, rich ? pay : null);
+        graphics.drawString(font, reveal, x + 6, y + 4, CREAM, false);
+        graphics.renderItem(new ItemStack(Items.EMERALD), x + w - 19, y);
+        graphics.pose().popPose();
+        Component say = Component.translatable("screen.guidingwind.preview.reveal.say", previewCost);
+        book.hits.add(new Hit(x, y, x + w, y + BTN_H, book.hits.removeLast().action(), say.getString()));
+        if (!book.menuOpen() && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + BTN_H)
+            book.tooltip(List.of(say));
     }
 
     /** The top of a water (or lava) block in a preview: its still texture, tinted and see-through, a little below the rim. */
