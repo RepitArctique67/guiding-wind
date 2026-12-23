@@ -57,6 +57,11 @@ public final class Leather {
         }
     }
 
+    /** A leather button of the usual height. */
+    public static Button button(int x, int y, int w, Component text, Button.OnPress press) {
+        return Button.builder(text, press).bounds(x, y, w, 18).build(Strip::new);
+    }
+
     /** A slider: a groove in the leather, a brass knob. */
     public abstract static class Groove extends AbstractSliderButton {
         protected Groove(int x, int y, int width, int height, Component message, double value) {

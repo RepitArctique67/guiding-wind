@@ -24,6 +24,7 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 | `./gradlew runGameTestServer` | Server tests, no window |
 | `./gradlew clientTest` | Tests in a real, hidden client, with Windy. Report in `build/clienttest/report.txt`, pictures in `build/screenshots/` |
 | `./gradlew clientTest -Plw=server` | The same with Living Wind |
+| `./gradlew clientTest -Ponly=ScreensClientTests` | One test class, about 30 seconds |
 | `./gradlew clientTest -Pbench` | Performance figures in `build/bench.txt`, 2 minutes. Run nothing else meanwhile |
 | `./gradlew spotlessApply` | Formats the code. `build` fails if a file is not formatted |
 | `./gradlew installInProfile` | Copies the jar and the optional mods into a game folder of yours |
@@ -49,6 +50,7 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 `spotlessApply` takes care of the layout. The rest:
 
 - A name says what the thing is: `player`, `target`, `distance`. One letter only for coordinates, sizes (`w`, `h`), loop counters, `e` for an exception, and lambdas of a line or two.
+- A settings screen makes its buttons with `Leather.button`, one method per group of buttons.
 - A colour used more than once has a name: `Palette` for the settings screens, `Ink` for the book.
 - A `catch` that ignores an error says why in a comment. If the player or the author should know, it writes to the log.
 - A comment goes above the line it explains, or after it if both fit on one line. It says why, not what.
@@ -68,6 +70,7 @@ profile=/path/to/the/game/folder
 - `./gradlew spotlessApply build`
 - Server tests with `-Pquests=both` and `-Pquests=none`
 - `clientTest` if you touched the book, the wind or a guide, then look at the pictures
+- For a settings screen, compare `build/clienttest/screens.txt` before and after: every button, and what a click on it changes
 - `clientTest -Pbench` before and after, if you touched what runs every tick or frame
 - A test for each bug fixed
 

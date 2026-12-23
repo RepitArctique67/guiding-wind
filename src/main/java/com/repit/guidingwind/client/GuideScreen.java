@@ -33,6 +33,11 @@ import org.jetbrains.annotations.Nullable;
  * where it walks through small scenes. Everything is the player's own config; "Save as a pack" writes it as a file.
  */
 public class GuideScreen extends Screen {
+    /** The two columns, the row of the creature, the first row of settings, and the window at the right. */
+    private static final int X = 10, W = 120, X2 = X + W + 6, TOP = 28, ROW = 20, FIRST_ROW = TOP + ROW + 4;
+
+    private static final int WINDOW_X = 272;
+
     private static int scene;
     private final Screen parent;
     private Component message;
@@ -167,200 +172,227 @@ public class GuideScreen extends Screen {
     }
 
     private void build() {
-        int x = 10, w = 120, x2 = x + w + 6, y = 28, row = 20;
         follow();
-        var who = addRenderableWidget(Button.builder(
-                        Component.translatable("screen.guidingwind.guide", GuideDef.name(choice())),
-                        b -> minecraft.setScreen(IdPickerScreen.guides(this, id -> {
-                            keep();
-                            pick(id);
-                            ClientConfig.SPEC.save();
-                            rebuildWidgets();
-                        })))
-                .bounds(x, y, w * 2 + 6, 18)
-                .build(Leather.Strip::new));
-        // a poster's creature changes in creative only
-        who.active = fixed == null || poster() && GuideAccess.creative();
-        y += row + 4;
-        boolean mine = !choice().isEmpty() && (!fromPack() || own()), saved = own(), board = poster();
+        whichGuide();
+        boolean mine = !choice().isEmpty() && (!fromPack() || own());
         if (mine) {
-            int y2 = y;
-            for (String move : GuideDef.MOVES) {
-                addRenderableWidget(Button.builder(move(move), b -> {
-                            List<String> l = new ArrayList<>(moves());
-                            if (!l.remove(move)) l.add(move);
-                            ClientConfig.GUIDE_MOVES.set(l.isEmpty() ? "walk" : String.join(",", l));
-                            rebuildWidgets();
-                        })
-                        .bounds(x, y, w, 18)
-                        .build(Leather.Strip::new));
-                y += row;
-            }
-            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.auto"), b -> {
-                        ClientConfig.GUIDE_MOVES.set("");
-                        rebuildWidgets();
-                    })
-                    .bounds(x, y, w, 18)
-                    .build(Leather.Strip::new));
-            y += row;
-            toggle(x, y, w / 2 - 1, "ghost", ClientConfig.GUIDE_GHOST);
-            toggle(x + w / 2 + 1, y, w / 2 - 1, "across", ClientConfig.GUIDE_ACROSS);
-            y += row;
-            toggle(x, y, w, "windtoo", ClientConfig.GUIDE_WIND);
-            slider(x2, y2, w, "nearest", ClientConfig.GUIDE_NEAREST, 1.5, 12);
-            slider(x2, y2 + row, w, "farthest", ClientConfig.GUIDE_FARTHEST, 4, 32);
-            slider(x2, y2 + row * 2, w, "faster", ClientConfig.GUIDE_FASTER, 1, 1.6);
-            slider(x2, y2 + row * 3, w, "liveliness", ClientConfig.GUIDE_LIVELINESS, 0, 2);
-            slider(x2, y2 + row * 4, w, "size", ClientConfig.GUIDE_SIZE, 0.3, 3);
-            if (saved) { // its name, and a way to throw it away; every change is kept by itself
-                var box = new EditBox(
-                        font, x2, y2 + row * 5, w, 18, Component.translatable("screen.guidingwind.workshop.name"));
-                box.setMaxLength(24);
-                box.setValue(name);
-                box.setResponder(s -> name = s.trim());
-                addRenderableWidget(box);
-                addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.delete"), b -> {
-                            if (!sure) { // asked twice
-                                sure = true;
-                                b.setMessage(Component.translatable("screen.guidingwind.workshop.delete_sure"));
-                                return;
-                            }
-                            String subject = rest.subject(), gone = choice();
-                            editing = "";
-                            pick(subject);
-                            WindFolder.deleteGuide(gone);
-                            rebuildWidgets();
-                        })
-                        .bounds(x2, y2 + row * 6, w, 18)
-                        .build(Leather.Strip::new));
-            } else if (!board)
-                addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.save"), b -> {
-                            String file = free(choice().replaceAll(".*[:/]", "")
-                                            .toLowerCase(Locale.ROOT)
-                                            .replaceAll("[^a-z0-9_]", "_")
-                                    + "_guide");
-                            boolean ok = WindFolder.saveGuide(
-                                    file, GuideDef.name(choice()).getString(), GuideDef.mine(choice()));
-                            // chosen at once: its page has its name, and lets it be changed again
-                            if (ok) pick("guidingwind:" + file);
-                            message = ok ? null : Component.translatable("screen.guidingwind.workshop.export_failed");
-                            rebuildWidgets();
-                        })
-                        .bounds(x2, y2 + row * 5, w, 18)
-                        .build(Leather.Strip::new));
-            if (!saved && !board)
-                addRenderableWidget(Button.builder(
-                                Component.translatable("screen.guidingwind.workshop.folder"),
-                                b -> Util.getPlatform().openPath(WindFolder.ensure()))
-                        .bounds(x2, y2 + row * 6, w, 18)
-                        .build(Leather.Strip::new));
-        }
-        if (mine) {
-            int y8 = 28 + row * 8 + 4;
-            var held = GuideDef.mine(choice()).held();
-            if (!board)
-                addRenderableWidget(Button.builder(
-                                Component.translatable(
-                                        "screen.guidingwind.guide.holds",
-                                        held.isEmpty()
-                                                ? Component.translatable("screen.guidingwind.guide.nothing")
-                                                : held.getHoverName()),
-                                b -> minecraft.setScreen(IdPickerScreen.items(this, id -> {
-                                    ClientConfig.GUIDE_HOLDS.set(id);
-                                    rebuildWidgets();
-                                })))
-                        .bounds(x, y8, w, 18)
-                        .build(Leather.Strip::new));
-            addRenderableWidget(
-                            new Leather.Groove(
-                                    x2, y8, w, 18, Component.empty(), (ClientConfig.GUIDE_LIGHT.get() + 1) / 16.0) {
-                                {
-                                    updateMessage();
-                                }
-
-                                private int level() {
-                                    return (int) Math.round(value * 16) - 1;
-                                }
-
-                                @Override
-                                protected void updateMessage() {
-                                    setMessage(Component.translatable(
-                                            "screen.guidingwind.guide.light",
-                                            level() < 0
-                                                    ? Component.translatable("screen.guidingwind.guide.light_auto")
-                                                    : level() == 0
-                                                            ? Component.translatable("options.off")
-                                                            : Component.literal(String.valueOf(level()))));
-                                }
-
-                                @Override
-                                protected void applyValue() {
-                                    ClientConfig.GUIDE_LIGHT.set(level());
-                                }
-                            })
-                    .setTooltip(Tooltip.create(Component.translatable("screen.guidingwind.guide.light_hint")));
+            moves(FIRST_ROW);
+            distances(FIRST_ROW);
+            fileButtons(FIRST_ROW + 5 * ROW);
+            if (!poster()) held(FIRST_ROW + 7 * ROW);
+            light(X2, FIRST_ROW + 7 * ROW);
         }
         sure = false;
-        int wx = 272, side = window();
-        if (board && side > 70) { // where it may lead: at least one place
-            var poster = GuideAccess.poster(choice());
-            List<String> now = poster.places().isEmpty() ? WindPacks.PLACES : poster.places();
-            int py = 28 + side * 2 / 3 + 4 + 36, pw = (side - 6) / 4;
-            for (int i = 0; i < 4; i++) {
-                String pl = WindPacks.PLACES.get(i);
-                boolean on = now.contains(pl);
-                addRenderableWidget(Button.builder(
-                                Component.literal((on ? "\u2714 " : "")
-                                        + Component.translatable("screen.guidingwind.place." + pl + ".short")
-                                                .getString()),
-                                b -> {
-                                    List<String> next = new ArrayList<>(now);
-                                    if (!next.remove(pl)) next.add(pl);
-                                    if (next.isEmpty()) return; // somewhere at least
-                                    var data = new CompoundTag();
-                                    data.putString("places", String.join(",", next));
-                                    PacketDistributor.sendToServer(new GuideEditPayload("edit", poster.key(), data));
-                                    placesSent = System.currentTimeMillis();
-                                })
-                        .bounds(wx + i * (pw + 2), py, pw, 18)
-                        .tooltip(Tooltip.create(Component.translatable("screen.guidingwind.guide.places_hint")))
-                        .build(Leather.Strip::new));
-            }
+        if (window() > 70) {
+            if (poster()) places();
+            if (!choice().isEmpty()) scenes();
         }
-        if (side > 70 && !choice().isEmpty()) {
-            int by = 28 + side * 2 / 3 + 4;
-            addRenderableWidget(Button.builder(
-                            Component.literal("<"), b -> scene = Math.floorMod(scene - 1, GuideScene.NAMES.size()))
-                    .bounds(wx, by, 20, 18)
-                    .build(Leather.Strip::new));
-            addRenderableWidget(
-                    Button.builder(Component.literal(">"), b -> scene = (scene + 1) % GuideScene.NAMES.size())
-                            .bounds(wx + side - 20, by, 20, 18)
-                            .build(Leather.Strip::new));
+        bottom(FIRST_ROW + 8 * ROW + 2, mine);
+    }
+
+    /** The creature, at the top. A poster's changes in creative only. */
+    private void whichGuide() {
+        var who = addRenderableWidget(Leather.button(
+                X,
+                TOP,
+                W * 2 + 6,
+                Component.translatable("screen.guidingwind.guide", GuideDef.name(choice())),
+                b -> minecraft.setScreen(IdPickerScreen.guides(this, id -> {
+                    keep();
+                    pick(id);
+                    ClientConfig.SPEC.save();
+                    rebuildWidgets();
+                }))));
+        who.active = fixed == null || poster() && GuideAccess.creative();
+    }
+
+    /** Left column: how the creature moves, and what goes with it. */
+    private void moves(int y) {
+        for (String move : GuideDef.MOVES) {
+            addRenderableWidget(Leather.button(X, y, W, move(move), b -> {
+                List<String> l = new ArrayList<>(moves());
+                if (!l.remove(move)) l.add(move);
+                ClientConfig.GUIDE_MOVES.set(l.isEmpty() ? "walk" : String.join(",", l));
+                rebuildWidgets();
+            }));
+            y += ROW;
         }
+        addRenderableWidget(Leather.button(X, y, W, Component.translatable("screen.guidingwind.guide.auto"), b -> {
+            ClientConfig.GUIDE_MOVES.set("");
+            rebuildWidgets();
+        }));
+        y += ROW;
+        toggle(X, y, W / 2 - 1, "ghost", ClientConfig.GUIDE_GHOST);
+        toggle(X + W / 2 + 1, y, W / 2 - 1, "across", ClientConfig.GUIDE_ACROSS);
+        y += ROW;
+        toggle(X, y, W, "windtoo", ClientConfig.GUIDE_WIND);
+    }
+
+    /** Right column: how far ahead it goes, how fast, how lively, how big. */
+    private void distances(int y) {
+        slider(X2, y, W, "nearest", ClientConfig.GUIDE_NEAREST, 1.5, 12);
+        slider(X2, y + ROW, W, "farthest", ClientConfig.GUIDE_FARTHEST, 4, 32);
+        slider(X2, y + ROW * 2, W, "faster", ClientConfig.GUIDE_FASTER, 1, 1.6);
+        slider(X2, y + ROW * 3, W, "liveliness", ClientConfig.GUIDE_LIVELINESS, 0, 2);
+        slider(X2, y + ROW * 4, W, "size", ClientConfig.GUIDE_SIZE, 0.3, 3);
+    }
+
+    /** A saved guide: its name, and Delete (every change is kept by itself). A creature: Save this guide, and the folder. */
+    private void fileButtons(int y) {
+        if (own()) {
+            var box = new EditBox(font, X2, y, W, 18, Component.translatable("screen.guidingwind.workshop.name"));
+            box.setMaxLength(24);
+            box.setValue(name);
+            box.setResponder(s -> name = s.trim());
+            addRenderableWidget(box);
+            addRenderableWidget(Leather.button(
+                    X2, y + ROW, W, Component.translatable("screen.guidingwind.guide.delete"), this::delete));
+        } else if (!poster()) {
+            addRenderableWidget(Leather.button(
+                    X2, y, W, Component.translatable("screen.guidingwind.guide.save"), b -> saveAsGuide()));
+            addRenderableWidget(Leather.button(
+                    X2,
+                    y + ROW,
+                    W,
+                    Component.translatable("screen.guidingwind.workshop.folder"),
+                    b -> Util.getPlatform().openPath(WindFolder.ensure())));
+        }
+    }
+
+    private void delete(Button button) {
+        if (!sure) { // asked twice
+            sure = true;
+            button.setMessage(Component.translatable("screen.guidingwind.workshop.delete_sure"));
+            return;
+        }
+        String subject = rest.subject(), gone = choice();
+        editing = "";
+        pick(subject);
+        WindFolder.deleteGuide(gone);
+        rebuildWidgets();
+    }
+
+    private void saveAsGuide() {
+        String file = free(
+                choice().replaceAll(".*[:/]", "").toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_]", "_") + "_guide");
+        boolean ok = WindFolder.saveGuide(file, GuideDef.name(choice()).getString(), GuideDef.mine(choice()));
+        // chosen at once: its page has its name, and lets it be changed again
+        if (ok) pick("guidingwind:" + file);
+        message = ok ? null : Component.translatable("screen.guidingwind.workshop.export_failed");
+        rebuildWidgets();
+    }
+
+    /** What the creature holds. */
+    private void held(int y) {
+        var held = GuideDef.mine(choice()).held();
+        addRenderableWidget(Leather.button(
+                X,
+                y,
+                W,
+                Component.translatable(
+                        "screen.guidingwind.guide.holds",
+                        held.isEmpty()
+                                ? Component.translatable("screen.guidingwind.guide.nothing")
+                                : held.getHoverName()),
+                b -> minecraft.setScreen(IdPickerScreen.items(this, id -> {
+                    ClientConfig.GUIDE_HOLDS.set(id);
+                    rebuildWidgets();
+                }))));
+    }
+
+    /** The light around it: automatic, off, or 1 to 15. */
+    private void light(int x, int y) {
+        addRenderableWidget(
+                        new Leather.Groove(
+                                x, y, W, 18, Component.empty(), (ClientConfig.GUIDE_LIGHT.get() + 1) / 16.0) {
+                            {
+                                updateMessage();
+                            }
+
+                            private int level() {
+                                return (int) Math.round(value * 16) - 1;
+                            }
+
+                            @Override
+                            protected void updateMessage() {
+                                setMessage(Component.translatable(
+                                        "screen.guidingwind.guide.light",
+                                        level() < 0
+                                                ? Component.translatable("screen.guidingwind.guide.light_auto")
+                                                : level() == 0
+                                                        ? Component.translatable("options.off")
+                                                        : Component.literal(String.valueOf(level()))));
+                            }
+
+                            @Override
+                            protected void applyValue() {
+                                ClientConfig.GUIDE_LIGHT.set(level());
+                            }
+                        })
+                .setTooltip(Tooltip.create(Component.translatable("screen.guidingwind.guide.light_hint")));
+    }
+
+    /** A poster's: the kinds of place where it may lead, at least one. */
+    private void places() {
+        var poster = GuideAccess.poster(choice());
+        List<String> now = poster.places().isEmpty() ? WindPacks.PLACES : poster.places();
+        int wx = WINDOW_X, y = underWindow() + 36, w = (window() - 6) / 4;
+        for (int i = 0; i < 4; i++) {
+            String pl = WindPacks.PLACES.get(i);
+            boolean on = now.contains(pl);
+            addRenderableWidget(Leather.button(
+                            wx + i * (w + 2),
+                            y,
+                            w,
+                            Component.literal((on ? "\u2714 " : "")
+                                    + Component.translatable("screen.guidingwind.place." + pl + ".short")
+                                            .getString()),
+                            b -> {
+                                List<String> next = new ArrayList<>(now);
+                                if (!next.remove(pl)) next.add(pl);
+                                if (next.isEmpty()) return; // somewhere at least
+                                var data = new CompoundTag();
+                                data.putString("places", String.join(",", next));
+                                PacketDistributor.sendToServer(new GuideEditPayload("edit", poster.key(), data));
+                                placesSent = System.currentTimeMillis();
+                            }))
+                    .setTooltip(Tooltip.create(Component.translatable("screen.guidingwind.guide.places_hint")));
+        }
+    }
+
+    /** The arrows under the window: from one scene to the next. */
+    private void scenes() {
+        int y = underWindow(), count = GuideScene.NAMES.size();
+        addRenderableWidget(
+                Leather.button(WINDOW_X, y, 20, Component.literal("<"), b -> scene = Math.floorMod(scene - 1, count)));
+        addRenderableWidget(Leather.button(
+                WINDOW_X + window() - 20, y, 20, Component.literal(">"), b -> scene = (scene + 1) % count));
+    }
+
+    private void bottom(int y, boolean mine) {
         if (mine)
-            addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.guide.reset"), b -> {
-                        for (var v : List.of(
-                                ClientConfig.GUIDE_NEAREST,
-                                ClientConfig.GUIDE_FARTHEST,
-                                ClientConfig.GUIDE_FASTER,
-                                ClientConfig.GUIDE_LIVELINESS,
-                                ClientConfig.GUIDE_SIZE)) v.set(v.getDefault());
-                        ClientConfig.GUIDE_LIGHT.set(ClientConfig.GUIDE_LIGHT.getDefault());
-                        ClientConfig.GUIDE_HOLDS.set("");
-                        ClientConfig.GUIDE_GHOST.set(ClientConfig.GUIDE_GHOST.getDefault());
-                        ClientConfig.GUIDE_ACROSS.set(ClientConfig.GUIDE_ACROSS.getDefault());
-                        ClientConfig.GUIDE_WIND.set(ClientConfig.GUIDE_WIND.getDefault());
-                        // the creature decides again
-                        ClientConfig.GUIDE_MOVES.set(ClientConfig.GUIDE_MOVES.getDefault());
-                        message = Component.translatable("screen.guidingwind.guide.reset_done");
-                        rebuildWidgets();
-                    })
-                    .bounds(x, 28 + row * 9 + 6, w, 18)
-                    .build(Leather.Strip::new));
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose())
-                .bounds(mine ? x2 : x, 28 + row * 9 + 6, mine ? w : w * 2 + 6, 18)
-                .build(Leather.Strip::new));
+            addRenderableWidget(
+                    Leather.button(X, y, W, Component.translatable("screen.guidingwind.guide.reset"), b -> reset()));
+        addRenderableWidget(Leather.button(
+                mine ? X2 : X, y, mine ? W : W * 2 + 6, Component.translatable("gui.done"), b -> onClose()));
+    }
+
+    private void reset() {
+        for (var v : List.of(
+                ClientConfig.GUIDE_NEAREST,
+                ClientConfig.GUIDE_FARTHEST,
+                ClientConfig.GUIDE_FASTER,
+                ClientConfig.GUIDE_LIVELINESS,
+                ClientConfig.GUIDE_SIZE)) v.set(v.getDefault());
+        ClientConfig.GUIDE_LIGHT.set(ClientConfig.GUIDE_LIGHT.getDefault());
+        ClientConfig.GUIDE_HOLDS.set("");
+        ClientConfig.GUIDE_GHOST.set(ClientConfig.GUIDE_GHOST.getDefault());
+        ClientConfig.GUIDE_ACROSS.set(ClientConfig.GUIDE_ACROSS.getDefault());
+        ClientConfig.GUIDE_WIND.set(ClientConfig.GUIDE_WIND.getDefault());
+        // the creature decides again
+        ClientConfig.GUIDE_MOVES.set(ClientConfig.GUIDE_MOVES.getDefault());
+        message = Component.translatable("screen.guidingwind.guide.reset_done");
+        rebuildWidgets();
     }
 
     private String file() {
@@ -374,8 +406,13 @@ public class GuideScreen extends Screen {
         return f;
     }
 
+    /** The side of the window that shows the creature, at the right. */
     private int window() {
         return Math.min(220, width - 278);
+    }
+
+    private int underWindow() {
+        return TOP + window() * 2 / 3 + 4;
     }
 
     private static List<String> moves() {
@@ -438,7 +475,7 @@ public class GuideScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        Leather.panel(g, 0, 0, 266, 28 + 20 * 10 + 10);
+        Leather.panel(g, 0, 0, 266, TOP + ROW * 10 + 10);
     }
 
     @Override
@@ -449,14 +486,14 @@ public class GuideScreen extends Screen {
                 ? Component.translatable("screen.guidingwind.guide.wind")
                 : fromPack() && !own() ? Component.translatable("screen.guidingwind.guide.pack") : null;
         if (note != null) graphics.drawWordWrap(font, note, 10, 56, 246, Palette.TEXT);
-        int wx = 272, side = window();
+        int wx = WINDOW_X, side = window();
         GuideDef guide = own() && rest != null && editing.equals(file()) ? live() : GuideDef.of(choice());
         if (side <= 70 || choice().isEmpty()) return;
         String name = GuideScene.NAMES.get(scene);
         Component why = guide == null
                 ? Component.translatable("screen.guidingwind.guide.none")
-                : GuidePreview.draw(graphics, wx, 28, wx + side, 28 + side * 2 / 3, name, guide);
-        int by = 28 + side * 2 / 3 + 4;
+                : GuidePreview.draw(graphics, wx, TOP, wx + side, TOP + side * 2 / 3, name, guide);
+        int by = underWindow();
         graphics.drawCenteredString(
                 font,
                 Component.translatable("screen.guidingwind.guide.scene." + name),
