@@ -1,0 +1,43 @@
+// The "For artists" section of the wiki: the PDF of the textures and its pages.
+// The author's script writes them; it is not in this repository. Where it is, ./gradlew spotlessApply runs it and ./gradlew build
+// refuses an outdated PDF. Elsewhere, build only warns: the author refreshes it.
+
+import java.security.MessageDigest
+
+def script = file('../../_tools/textures_artistes.py')
+def stamp = file('docs/artists/fingerprint.txt')
+def screens = ['Ink', 'Bookmark', 'Leather', 'CompassScreen', 'BookCover', 'BookMenu', 'Suggestions', 'Ribbons', 'ListPage',
+               'SplitPage', 'PreviewView', 'PosterSheet', 'PosterBoard']
+
+def fingerprint = {
+    def files = fileTree('src/main/resources/assets/guidingwind/textures') { include '**/*.png' }.files +
+            screens.collect { file("src/main/java/com/repit/guidingwind/client/screen/${it}.java") } + file('branding/icon_1024.png')
+    def sum = MessageDigest.getInstance('SHA-256')
+    files.collectEntries { [(projectDir.toPath().relativize(it.toPath()).toString().replace('\\', '/')): it] }
+            .sort { a, b -> a.key <=> b.key }
+            .each { path, f -> sum.update(path.getBytes('UTF-8')); sum.update(f.bytes) }
+    sum.digest().encodeHex().toString()
+}
+
+def write = tasks.register('texturesPdf', Exec) {
+    group = 'documentation'
+    description = 'Writes the PDF of the textures and its wiki section, if a drawing changed'
+    onlyIf { script.exists() }
+    commandLine 'python3', script.path
+}
+
+def verify = tasks.register('texturesPdfCheck') {
+    group = 'verification'
+    description = 'Checks that the PDF of the textures matches the drawings'
+    mustRunAfter write
+    doLast {
+        if (stamp.exists() && stamp.text.trim() == fingerprint()) return
+        def message = 'docs/artists: a drawing changed since the PDF of the textures was made'
+        if (script.exists()) throw new GradleException("${message}: run ./gradlew spotlessApply")
+        logger.warn("${message}. The author will refresh it.")
+    }
+}
+
+tasks.named('spotlessApply') { finalizedBy write }
+write.configure { mustRunAfter 'spotlessJavaApply' }
+tasks.named('check') { dependsOn verify }
