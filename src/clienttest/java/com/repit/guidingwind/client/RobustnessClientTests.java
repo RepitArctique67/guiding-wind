@@ -34,6 +34,7 @@ import net.minecraft.world.level.*;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import org.jetbrains.annotations.Nullable;
 
 /** What broke once and must not again: broken packs, other mods that fail, searches cut short. */
 @ClientTestHolder
@@ -246,7 +247,7 @@ public final class RobustnessClientTests {
         });
         ctx.await("search over", 60, () -> !SearchScheduler.isSearching(mc.player.getUUID()));
         ctx.waitTicks(10);
-        GlobalPos t = (GlobalPos) field(WindGuide.class, null, "target");
+        GlobalPos t = WindGuide.target();
         check(t != null && t.pos().getZ() == 77, "led to " + t + ", not to the last choice");
         // above the build height
         ctx.onServerDo(p -> {
@@ -306,18 +307,25 @@ public final class RobustnessClientTests {
             var p = ctx.mc().player;
             StringBuilder out = new StringBuilder(" [player " + p.position() + ", holds " + p.getMainHandItem()
                     + ", screen " + ctx.mc().screen + ", chosen " + GuideDef.chosen());
-            for (Class<?> c : List.of(MobGuide.class, WindGuide.class))
-                for (Field f : c.getDeclaredFields())
-                    if (Modifier.isStatic(f.getModifiers()) && !Modifier.isFinal(f.getModifiers()))
-                        try {
-                            f.setAccessible(true);
-                            String v = String.valueOf(f.get(null));
-                            out.append(", ").append(f.getName()).append('=').append(v, 0, Math.min(60, v.length()));
-                        } catch (ReflectiveOperationException e) {
-                            throw new AssertionError(e);
-                        }
+            hold(MobGuide.class, null, out);
+            hold(WindGuide.class, null, out);
+            Object journey = field(WindGuide.class, null, "journey");
+            hold(journey.getClass(), journey, out);
             return out.append(']').toString();
         });
+    }
+
+    /** The values of an object, or those of a class (null). */
+    private static void hold(Class<?> c, @Nullable Object from, StringBuilder out) {
+        for (Field f : c.getDeclaredFields())
+            if (Modifier.isStatic(f.getModifiers()) == (from == null) && !Modifier.isFinal(f.getModifiers()))
+                try {
+                    f.setAccessible(true);
+                    String v = String.valueOf(f.get(from));
+                    out.append(", ").append(f.getName()).append('=').append(v, 0, Math.min(60, v.length()));
+                } catch (ReflectiveOperationException e) {
+                    throw new AssertionError(e);
+                }
     }
 
     /** Breaks the drawing of foxes for good: after every test that needs one. */

@@ -16,7 +16,7 @@ The **client** shows: it receives a position and draws the way there by itself.
 | 3 | Server | `guide/GuidingWindApi.searchAndGuide` | Creates the search. Gives the price back if it finds nothing |
 | 4 | Server | `search/SearchScheduler` | Runs the `SearchJob` in the background, or a little each tick |
 | 5 | Server | `guide/GuideManager.start` | Remembers the journey. Sends `GuidePayload` (START) |
-| 6 | Client | `client/ClientHooks`, `client/WindGuide` | Holds the target. Each tick, draws the wind |
+| 6 | Client | `client/ClientHooks`, `client/WindGuide` | Holds the journey (target, way in, way out of a cave) in one object, `Journey`. Each tick, draws the wind |
 | 7 | Client | `client/WindField` | Works out where the wind can flow: over hills, through caves |
 | 8 | Client | `client/MobGuide` | Walks the creature, if one leads |
 | 9 | Server | `guide/GuideManager.step` | Checks the distance. On arrival, sends ARRIVED and fires `JourneyEvent.Arrived` |
