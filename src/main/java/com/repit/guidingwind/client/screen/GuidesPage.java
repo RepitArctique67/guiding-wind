@@ -35,7 +35,7 @@ import org.lwjgl.glfw.GLFW;
  */
 final class GuidesPage extends SplitPage {
     private final PosterBoard posters = new PosterBoard(this);
-    private final PosterSheet sheet = new PosterSheet(this);
+    final PosterSheet sheet = new PosterSheet(this);
 
     enum Kind {
         WIND,

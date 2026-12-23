@@ -1,9 +1,8 @@
 package com.repit.guidingwind.client.wind;
 
+import static com.repit.guidingwind.client.wind.TestSettings.*;
 import static io.github.peterbax117.modtestharness.client.ClientTestContext.check;
 
-import com.electronwill.nightconfig.core.UnmodifiableConfig;
-import com.electronwill.nightconfig.core.file.FileWatcher;
 import com.repit.guidingwind.client.ClientConfig;
 import com.repit.guidingwind.client.GuideAccess;
 import com.repit.guidingwind.client.GuideDef;
@@ -20,11 +19,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
  * The settings screens: every button is on the page, on top of no other, and can be clicked. What each screen shows and
@@ -33,7 +29,6 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  */
 @ClientTestHolder
 public final class ScreensClientTests {
-    private static final String MIX = "custom", SAVED = "guidingwind:test_guide", POSTER = "test";
     /** These open a window of the computer. */
     private static final Set<String> OUTSIDE =
             Set.of("screen.guidingwind.workshop.folder", "screen.guidingwind.workshop.export");
@@ -48,12 +43,14 @@ public final class ScreensClientTests {
                 "workshop, advanced",
                 () -> WindWorkshopScreen.advanced = true,
                 () -> new WindWorkshopScreen(null, "own")));
-        out.add(new Case("workshop, a mix", ScreensClientTests::mix, () -> new WindWorkshopScreen(null, MIX)));
+        out.add(new Case(
+                "workshop, a mix", ScreensClientTests::threeParticles, () -> new WindWorkshopScreen(null, MIX)));
         out.add(new Case(
                 "workshop, a mix without settings",
                 () -> mix("minecraft:flame"),
                 () -> new WindWorkshopScreen(null, MIX)));
-        out.add(new Case("particle settings", ScreensClientTests::mix, () -> new ParticleSettingsScreen(null, MIX)));
+        out.add(new Case(
+                "particle settings", ScreensClientTests::threeParticles, () -> new ParticleSettingsScreen(null, MIX)));
         out.add(new Case(
                 "particle settings, one particle",
                 () -> mix("minecraft:block{block_state:{Name:\"minecraft:stone\"}}"),
@@ -78,37 +75,25 @@ public final class ScreensClientTests {
         return new Case("guide, " + name, () -> ClientConfig.GUIDE.set(id), () -> new GuideScreen(null));
     }
 
-    private static void mix() {
+    private static void threeParticles() {
         mix(
                 "minecraft:dust{color:[1.0f,0.5f,0.25f],scale:1.0f}",
                 "minecraft:dust_color_transition{from_color:[1.0f,0.0f,0.0f],scale:1.0f,to_color:[0.0f,0.0f,1.0f]}",
                 "minecraft:flame");
     }
 
-    private static void mix(String... particles) {
-        WindPacks.tweak(WindDef.neutral(MIX).withName("Test mix").withParticles(List.of(particles)));
-    }
-
     @ClientTest(value = "every button of the settings screens is in its place and works", order = 23)
     public static void buttons(ClientTestContext ctx) throws IOException {
-        // the screens save the settings: the game must not read the file again in the middle of the test
-        FileWatcher.defaultInstance().removeWatch(FMLPaths.CONFIGDIR.get().resolve("guidingwind-client.toml"));
         StringBuilder out = new StringBuilder();
         ctx.onClient(() -> {
-            Map<ModConfigSpec.ConfigValue<?>, Object> kept = values();
-            Map<String, String> places = new HashMap<>();
-            for (String p : WindPacks.PLACES) places.put(p, GuideDef.chosenFor(p));
-            try {
+            try (TestSettings settings = new TestSettings()) {
                 for (Case c : cases()) {
-                    Screen screen = open(c, kept, places);
+                    Screen screen = open(c, settings);
                     out.append("== ").append(c.name).append('\n').append(shown(screen));
                     apart(c.name, screen);
                     int count = widgets(screen).size();
-                    for (int i = 0; i < count; i++) click(open(c, kept, places), i, out);
+                    for (int i = 0; i < count; i++) click(open(c, settings), i, out);
                 }
-            } finally {
-                close(kept, places);
-                GuideAccess.set(List.of(), List.of("minecraft:fox"), List.of(), true);
             }
         });
         Path file =
@@ -117,52 +102,12 @@ public final class ScreensClientTests {
         Files.writeString(file, out);
     }
 
-    private static Screen open(Case c, Map<ModConfigSpec.ConfigValue<?>, Object> kept, Map<String, String> places) {
-        close(kept, places);
-        ClientConfig.GUIDE_MOVES.set("walk,fly");
-        check(WindFolder.saveGuide("test_guide", "Test guide", GuideDef.mine("minecraft:fox")), "no guide saved");
-        CompoundTag poster = new CompoundTag();
-        poster.putString("key", POSTER);
-        poster.putString("id", "minecraft:fox");
-        poster.putString("name", "Test poster");
-        poster.putString("places", "outdoor,cave");
-        GuideAccess.set(List.of(poster), List.of("minecraft:fox"), List.of(), true);
+    private static Screen open(Case c, TestSettings settings) {
+        settings.known();
         c.before.run();
         Screen screen = c.open.get();
         Minecraft.getInstance().setScreen(screen);
         return screen;
-    }
-
-    /** Everything as before the test. */
-    private static void close(Map<ModConfigSpec.ConfigValue<?>, Object> kept, Map<String, String> places) {
-        Minecraft.getInstance().setScreen(null);
-        kept.forEach(ScreensClientTests::put);
-        places.forEach(GuideDef::chooseFor);
-        for (String s : WindPacks.customs()) WindPacks.forget(s);
-        WindPacks.reset("own");
-        WindTest.debug = false;
-        WindWorkshopScreen.advanced = false;
-        for (String id : List.of(SAVED, "guidingwind:fox_guide", "guidingwind:wolf_guide"))
-            if (WindFolder.ownGuide(id)) WindFolder.deleteGuide(id);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static <T> void put(ModConfigSpec.ConfigValue<T> setting, Object value) {
-        setting.set((T) value);
-    }
-
-    private static Map<ModConfigSpec.ConfigValue<?>, Object> values() {
-        Map<ModConfigSpec.ConfigValue<?>, Object> out = new LinkedHashMap<>();
-        collect(ClientConfig.SPEC.getValues(), out);
-        return out;
-    }
-
-    private static void collect(UnmodifiableConfig level, Map<ModConfigSpec.ConfigValue<?>, Object> out) {
-        for (var e : level.entrySet()) {
-            Object v = e.getRawValue();
-            if (v instanceof ModConfigSpec.ConfigValue<?> setting) out.put(setting, setting.get());
-            else if (v instanceof UnmodifiableConfig below) collect(below, out);
-        }
     }
 
     private static List<AbstractWidget> widgets(Screen screen) {
@@ -221,21 +166,12 @@ public final class ScreensClientTests {
         check(index < widgets(screen).size(), "the page does not open twice the same way: " + shown(screen));
         var w = widgets(screen).get(index);
         if (OUTSIDE.contains(key(w.getMessage()))) return;
-        var before = values();
-        String was = shown(screen), mixes = mixes();
+        var before = state();
+        String was = shown(screen);
         out.append("-- click ").append(text(w)).append('\n');
         press(screen, w);
         if (w instanceof EditBox && mc.screen == screen) screen.charTyped('1', 0);
-        var after = values();
-        after.forEach((setting, v) -> {
-            if (!Objects.equals(v, before.get(setting)))
-                out.append("  ")
-                        .append(String.join(".", setting.getPath()))
-                        .append(" = ")
-                        .append(v)
-                        .append('\n');
-        });
-        if (!mixes().equals(mixes)) out.append("  ").append(mixes()).append('\n');
+        out.append(changes(before));
         if (mc.screen != screen)
             out.append("  opens ")
                     .append(mc.screen == null ? "nothing" : mc.screen.getClass().getSimpleName())
@@ -247,13 +183,6 @@ public final class ScreensClientTests {
         double x = w.getX() + w.getWidth() * 0.75, y = w.getY() + w.getHeight() / 2.0;
         screen.mouseClicked(x, y, 0);
         if (Minecraft.getInstance().screen == screen) screen.mouseReleased(x, y, 0);
-    }
-
-    private static String mixes() {
-        StringBuilder out = new StringBuilder("winds:");
-        for (String s : List.of("own", MIX)) out.append(' ').append(WindPacks.changes(s));
-        for (String p : WindPacks.PLACES) out.append(' ').append(GuideDef.chosenFor(p));
-        return out.toString();
     }
 
     private static String key(Component text) {

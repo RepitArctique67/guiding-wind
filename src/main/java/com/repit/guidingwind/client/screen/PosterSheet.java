@@ -21,6 +21,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.*;
 import net.minecraft.world.item.*;
+import org.jetbrains.annotations.Nullable;
 
 /** The right page of the guides: the poster chosen, what can be written on it, where it leads, how to throw it away. */
 final class PosterSheet {
@@ -46,161 +47,180 @@ final class PosterSheet {
             return;
         }
         var poster = page.poster(page.open);
-        // Its name, and what it is when that says more (its species), on one line.
-        String title = page.name(page.open).getString(),
-                kind = poster != null ? GuideDef.name(poster.subject()).getString() : "";
-        boolean both = !kind.isEmpty() && !kind.equals(title);
-        int kw = both ? Math.min(SplitPage.RW / 2, page.font.width(kind)) : 0;
-        int starX = page.rx + SplitPage.RW - 13;
-        graphics.drawString(page.font, page.fit(title, SplitPage.RW - 20 - kw), page.rx + 3, page.ry + 7, CREAM, false);
-        if (both) graphics.drawString(page.font, page.fit(kind, kw), starX - 4 - kw, page.ry + 7, BAND_SOFT, false);
-        boolean fav = page.favourite(page.open), overStar = page.over(mouseX, mouseY, starX - 2, page.ry + 3, 14, 14);
-        Ink.star(graphics, starX, page.ry + 6, fav ? GOLD : overStar ? CREAM : BAND_SOFT);
-        Component favName = Component.translatable(
-                fav ? "screen.guidingwind.favorites.remove" : "screen.guidingwind.favorites.add");
-        if (overStar)
-            page.book.tooltip(List.of(
-                    favName,
-                    Component.translatable("screen.guidingwind.favorites.hint").withStyle(ChatFormatting.GRAY)));
-        GuidesPage.Card starred = page.open;
-        page.book.hits.add(new Hit(
-                starX - 2, page.ry + 3, starX + 12, page.ry + 17, () -> page.star(starred), favName.getString()));
-        int mh = poster != null ? 50 : 72; // the model; below it, what can be written
-        graphics.enableScissor(page.rx + 1, page.top + 1, page.rx + SplitPage.RW - 1, page.top + mh);
-        if (page.open.kind() == GuidesPage.Kind.WIND) {
-            String style = page.open.id().isEmpty() ? WindGuide.automatic(page.here) : WindSkin.draw(page.open.id());
-            WindPreview3D.draw(
-                    graphics,
-                    page.rx + 6,
-                    page.top + 4,
-                    page.rx + SplitPage.RW - 6,
-                    page.top + mh - 2,
-                    style,
-                    WindPacks.of(style));
-        } else {
-            GuideDef d = GuideDef.of(page.open.choice());
-            String subject = d == null ? page.open.id() : d.subject();
-            page.drawMob(graphics, subject, Leading.icon(subject), page.top + mh - 6);
-        }
-        graphics.disableScissor();
-        int y = page.top + mh + 2;
-        if (poster != null) {
-            y = line(
-                    graphics,
-                    "name",
-                    Component.translatable("screen.guidingwind.guides.name"),
-                    poster.name().isEmpty() ? GuideDef.name(poster.subject()).getString() : poster.name(),
-                    y,
-                    mouseX,
-                    mouseY);
-            y = line(
-                    graphics,
-                    "price",
-                    Component.translatable("screen.guidingwind.guides.price"),
-                    String.valueOf(poster.price()),
-                    y,
-                    mouseX,
-                    mouseY);
-            y = held(graphics, poster, y, mouseX, mouseY);
-            lore(graphics, poster, y + 1, mouseX, mouseY);
-        } else
+        drawTitle(graphics, poster);
+        drawStar(graphics, page.open, mouseX, mouseY);
+        int modelH = poster != null ? 50 : 72; // below the model, what can be written
+        drawModel(graphics, modelH);
+        int y = page.top + modelH + 2;
+        if (poster != null) drawFields(graphics, poster, y, mouseX, mouseY);
+        else
             page.text(
                     graphics, story(page.open), page.rx + 4, y, SplitPage.RW - 8, (page.bottom - y - 2) / 10, INK_SOFT);
         page.frame(graphics, page.rx, page.top);
-        // Choose it: everywhere, or where (four places open above the button); its settings.
-        List<String> where = places(page.open), can = allowed(page.open);
-        boolean everywhere = where.containsAll(can);
-        Component all = Component.translatable("screen.guidingwind.guides.everywhere_go"),
-                one =
-                        Component.translatable(
-                                placesOpen
-                                        ? "screen.guidingwind.guides.where_open"
-                                        : "screen.guidingwind.guides.where");
-        int w1 = page.font.width(all) + 8, w3 = 20, w2 = SplitPage.RW - w1 - 2 * w3 - 6, x = page.rx;
-        if (everywhere) { // already leading everywhere: the button is lit, as a place is
-            graphics.fill(x, page.foot, x + w1, page.foot + BTN_H, BAND);
-            graphics.fill(x, page.foot, x + 2, page.foot + BTN_H, GOLD);
-            graphics.drawString(
-                    page.font, all, x + (w1 - page.font.width(all)) / 2 + 1, page.foot + (BTN_H - 8) / 2, CREAM, false);
-        } else
-            page.book.button(graphics, x, page.foot, w1, all.getString(), Style.WAX, mouseX, mouseY, () -> {
-                placesOpen = false;
-                choose(page.open, allowed(page.open));
-            });
-        if (page.over(mouseX, mouseY, x, page.foot, w1, BTN_H))
-            page.book.tooltip(
-                    can.size() < WindPacks.PLACES.size()
-                            ? List.of(Component.translatable(
-                                    "screen.guidingwind.guides.only",
-                                    String.join(
-                                            ", ",
-                                            can.stream()
-                                                    .map(pl -> MyWindsScreen.place(pl)
-                                                            .getString())
-                                                    .toList())))
-                            : List.of(Component.translatable(
-                                    everywhere
-                                            ? "screen.guidingwind.guides.everywhere"
-                                            : "screen.guidingwind.guides.everywhere_hint")));
-        x += w1 + 2;
-        int whereX = x;
+        drawButtons(graphics, mouseX, mouseY);
+    }
+
+    /** Its name, and what it is when that says more (its species), on one line. */
+    private void drawTitle(GuiGraphics graphics, @Nullable GuideAccess.Poster poster) {
+        String title = page.name(page.open).getString(),
+                kind = poster != null ? GuideDef.name(poster.subject()).getString() : "";
+        boolean both = !kind.isEmpty() && !kind.equals(title);
+        int kindW = both ? Math.min(SplitPage.RW / 2, page.font.width(kind)) : 0;
+        graphics.drawString(
+                page.font, page.fit(title, SplitPage.RW - 20 - kindW), page.rx + 3, page.ry + 7, CREAM, false);
+        if (both)
+            graphics.drawString(page.font, page.fit(kind, kindW), starX() - 4 - kindW, page.ry + 7, BAND_SOFT, false);
+    }
+
+    private int starX() {
+        return page.rx + SplitPage.RW - 13;
+    }
+
+    /** The star of the favourites. */
+    private void drawStar(GuiGraphics graphics, GuidesPage.Card card, int mouseX, int mouseY) {
+        int x = starX(), y = page.ry + 3;
+        boolean favourite = page.favourite(card), hover = page.over(mouseX, mouseY, x - 2, y, 14, 14);
+        Ink.star(graphics, x, page.ry + 6, favourite ? GOLD : hover ? CREAM : BAND_SOFT);
+        Component name = Component.translatable(
+                favourite ? "screen.guidingwind.favorites.remove" : "screen.guidingwind.favorites.add");
+        if (hover)
+            page.book.tooltip(List.of(
+                    name,
+                    Component.translatable("screen.guidingwind.favorites.hint").withStyle(ChatFormatting.GRAY)));
+        page.book.hits.add(new Hit(x - 2, y, x + 12, y + 14, () -> page.star(card), name.getString()));
+    }
+
+    /** The wind or the creature, at the top of the frame. */
+    private void drawModel(GuiGraphics graphics, int h) {
+        int left = page.rx, right = page.rx + SplitPage.RW, bottom = page.top + h;
+        graphics.enableScissor(left + 1, page.top + 1, right - 1, bottom);
+        if (page.open.kind() == GuidesPage.Kind.WIND) {
+            String style = page.open.id().isEmpty() ? WindGuide.automatic(page.here) : WindSkin.draw(page.open.id());
+            WindPreview3D.draw(graphics, left + 6, page.top + 4, right - 6, bottom - 2, style, WindPacks.of(style));
+        } else {
+            GuideDef guide = GuideDef.of(page.open.choice());
+            String subject = guide == null ? page.open.id() : guide.subject();
+            page.drawMob(graphics, subject, Leading.icon(subject), bottom - 6);
+        }
+        graphics.disableScissor();
+    }
+
+    /** What the player writes on a poster: its name, its price, what it holds, its story. */
+    private void drawFields(GuiGraphics graphics, GuideAccess.Poster poster, int y, int mouseX, int mouseY) {
+        String name = poster.name().isEmpty() ? GuideDef.name(poster.subject()).getString() : poster.name();
+        y = line(graphics, "name", Component.translatable("screen.guidingwind.guides.name"), name, y, mouseX, mouseY);
+        String price = String.valueOf(poster.price());
+        y = line(
+                graphics, "price", Component.translatable("screen.guidingwind.guides.price"), price, y, mouseX, mouseY);
+        y = held(graphics, poster, y, mouseX, mouseY);
+        lore(graphics, poster, y + 1, mouseX, mouseY);
+    }
+
+    // ---- the buttons under the frame
+
+    private static final int SMALL_W = 20;
+
+    /** Choose it everywhere, or where (four places open above the button); its settings; throw it away. */
+    private void drawButtons(GuiGraphics graphics, int mouseX, int mouseY) {
+        List<String> where = places(page.open);
+        Component everywhere = Component.translatable("screen.guidingwind.guides.everywhere_go");
+        int everywhereW = page.font.width(everywhere) + 8, whereW = SplitPage.RW - everywhereW - 2 * SMALL_W - 6;
+        int whereX = page.rx + everywhereW + 2, settingsX = whereX + whereW + 2;
+        drawEverywhere(graphics, everywhere, everywhereW, where, mouseX, mouseY);
+        Component places = Component.translatable(
+                placesOpen ? "screen.guidingwind.guides.where_open" : "screen.guidingwind.guides.where");
         page.book.button(
                 graphics,
-                x,
+                whereX,
                 page.foot,
-                w2,
-                page.fit(one, w2 - 6),
+                whereW,
+                page.fit(places, whereW - 6),
                 Style.WAX,
                 mouseX,
                 mouseY,
                 () -> placesOpen = !placesOpen);
-        x += w2 + 2;
-        // the server may keep the guides' settings to itself
+        drawSettings(graphics, settingsX, mouseX, mouseY);
+        drawDelete(graphics, settingsX + SMALL_W + 2, mouseX, mouseY);
+        if (placesOpen) drawPlaces(graphics, whereX, whereW, where, mouseX, mouseY);
+    }
+
+    /** Lit, as a place is, when the guide leads everywhere already. */
+    private void drawEverywhere(
+            GuiGraphics graphics, Component name, int w, List<String> where, int mouseX, int mouseY) {
+        int x = page.rx, y = page.foot;
+        List<String> can = allowed(page.open);
+        boolean everywhere = where.containsAll(can);
+        if (everywhere) {
+            graphics.fill(x, y, x + w, y + BTN_H, BAND);
+            graphics.fill(x, y, x + 2, y + BTN_H, GOLD);
+            graphics.drawString(
+                    page.font, name, x + (w - page.font.width(name)) / 2 + 1, y + (BTN_H - 8) / 2, CREAM, false);
+        } else
+            page.book.button(graphics, x, y, w, name.getString(), Style.WAX, mouseX, mouseY, () -> {
+                placesOpen = false;
+                choose(page.open, allowed(page.open));
+            });
+        if (!page.over(mouseX, mouseY, x, y, w, BTN_H)) return;
+        if (can.size() < WindPacks.PLACES.size()) {
+            List<String> names =
+                    can.stream().map(p -> MyWindsScreen.place(p).getString()).toList();
+            page.book.tooltip(
+                    List.of(Component.translatable("screen.guidingwind.guides.only", String.join(", ", names))));
+        } else
+            page.book.tooltip(List.of(Component.translatable(
+                    everywhere
+                            ? "screen.guidingwind.guides.everywhere"
+                            : "screen.guidingwind.guides.everywhere_hint")));
+    }
+
+    /** The server may keep the guides' settings to itself. */
+    private void drawSettings(GuiGraphics graphics, int x, int mouseX, int mouseY) {
         boolean may = page.open.kind() == GuidesPage.Kind.WIND || GuideAccess.creative() || GuideAccess.tweaks();
-        page.book.button(
-                graphics,
-                x,
-                page.foot,
-                w3,
-                "",
-                may ? Style.WAX : Style.LOCKED,
-                mouseX,
-                mouseY,
-                may ? page::settings : null);
-        Component gear = Component.translatable(
+        Component name = Component.translatable(
                 may ? "screen.guidingwind.guides.settings" : "screen.guidingwind.guides.settings_no");
-        page.book.name(gear);
-        pixels(graphics, GEAR, x + (w3 - 7) / 2, page.foot + (BTN_H - 7) / 2, may ? CREAM : INK_SOFT);
-        if (page.over(mouseX, mouseY, x, page.foot, w3, BTN_H)) page.book.tooltip(List.of(gear));
-        x += w3 + 2;
-        // Throw it away: the player's own posters and winds only, after a second click.
+        drawSmall(graphics, x, "", GEAR, name, may ? page::settings : null, mouseX, mouseY);
+    }
+
+    /** Only the player's own posters and winds, after a second click. */
+    private void drawDelete(GuiGraphics graphics, int x, int mouseX, int mouseY) {
         Component why = deletable(page.open);
         boolean sure = System.currentTimeMillis() - askedDelete < 3000 && page.open.equals(toDelete);
-        page.book.button(
+        Component name = why != null
+                ? why
+                : Component.translatable(
+                        sure ? "screen.guidingwind.guides.delete_sure" : "screen.guidingwind.guides.delete");
+        drawSmall(
                 graphics,
                 x,
-                page.foot,
-                w3,
                 sure ? "?" : "",
-                why == null ? Style.WAX : Style.LOCKED,
+                sure ? null : BIN,
+                name,
+                why == null ? this::delete : null,
                 mouseX,
-                mouseY,
-                why == null ? this::delete : null);
-        page.book.name(
-                why != null
-                        ? why
-                        : Component.translatable(
-                                sure ? "screen.guidingwind.guides.delete_sure" : "screen.guidingwind.guides.delete"));
-        if (!sure) pixels(graphics, BIN, x + (w3 - 7) / 2, page.foot + (BTN_H - 7) / 2, why == null ? CREAM : INK_SOFT);
-        if (page.over(mouseX, mouseY, x, page.foot, w3, BTN_H))
-            page.book.tooltip(List.of(
-                    why != null
-                            ? why
-                            : Component.translatable(
-                                    sure
-                                            ? "screen.guidingwind.guides.delete_sure"
-                                            : "screen.guidingwind.guides.delete")));
-        if (placesOpen) drawPlaces(graphics, whereX, w2, where, mouseX, mouseY);
+                mouseY);
+    }
+
+    /** A small button with a picture, or a sign when it has none; without action it is locked. */
+    private void drawSmall(
+            GuiGraphics graphics,
+            int x,
+            String sign,
+            @Nullable String[] picture,
+            Component name,
+            @Nullable Runnable action,
+            int mouseX,
+            int mouseY) {
+        Style style = action != null ? Style.WAX : Style.LOCKED;
+        page.book.button(graphics, x, page.foot, SMALL_W, sign, style, mouseX, mouseY, action);
+        page.book.name(name);
+        if (picture != null)
+            pixels(
+                    graphics,
+                    picture,
+                    x + (SMALL_W - 7) / 2,
+                    page.foot + (BTN_H - 7) / 2,
+                    action != null ? CREAM : INK_SOFT);
+        if (page.over(mouseX, mouseY, x, page.foot, SMALL_W, BTN_H)) page.book.tooltip(List.of(name));
     }
 
     boolean placesOpen;

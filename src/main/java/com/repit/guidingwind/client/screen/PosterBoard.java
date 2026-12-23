@@ -38,23 +38,36 @@ final class PosterBoard {
     private final Map<String, LivingEntity> bodies = new HashMap<>();
 
     void drawBoard(GuiGraphics graphics, int mouseX, int mouseY) {
-        int x = page.listX;
-        x = tab(
-                graphics,
-                x,
-                Component.translatable("screen.guidingwind.pick_wind.winds"),
-                !GuidesPage.creatures,
-                mouseX,
-                mouseY,
-                () -> page.board(false));
-        tab(
-                graphics,
-                x + 8,
-                Component.translatable("screen.guidingwind.pick_wind.creatures"),
-                GuidesPage.creatures,
-                mouseX,
-                mouseY,
-                () -> page.board(true));
+        drawHeadings(graphics, mouseX, mouseY);
+        // The cork of the board, then the posters.
+        graphics.fill(
+                page.listX - 3, page.boardTop() - 1, page.listX + page.listW + 3, page.boardBottom() + 1, 0x55301C0E);
+        graphics.enableScissor(page.listX - 3, page.boardTop(), page.listX + page.listW + 3, page.boardBottom());
+        for (int i = 0; i < page.cards.size(); i++) {
+            GuidesPage.Card card = page.cards.get(i);
+            if (page.dragging && card == page.pressed) continue;
+            int[] p = page.at(i);
+            if (p[1] + GuidesPage.PH < page.boardTop() || p[1] > page.boardBottom()) continue;
+            boolean hover = i == page.cardAt(mouseX, mouseY) && !page.book.menuOpen();
+            drawPoster(graphics, card, p[0], p[1], p[2], card == page.open, hover);
+        }
+        graphics.disableScissor();
+        if (page.maxBoard() > 0) drawScroll(graphics);
+        if (GuidesPage.creatures) drawParcelBar(graphics, page.dragging && page.onBar(mouseX, mouseY));
+        if (page.dragging && page.pressed != null) { // the poster in hand, a little tilted
+            graphics.pose().pushPose();
+            graphics.pose().translate(0, 0, 300);
+            drawPoster(graphics, page.pressed, mouseX - page.cw() / 2, mouseY - 6, 6, false, true);
+            graphics.pose().popPose();
+        }
+    }
+
+    /** The two boards, winds and creatures, and the button that sorts them. */
+    private void drawHeadings(GuiGraphics graphics, int mouseX, int mouseY) {
+        Component winds = Component.translatable("screen.guidingwind.pick_wind.winds"),
+                creatures = Component.translatable("screen.guidingwind.pick_wind.creatures");
+        int x = tab(graphics, page.listX, winds, !GuidesPage.creatures, mouseX, mouseY, () -> page.board(false));
+        tab(graphics, x + 8, creatures, GuidesPage.creatures, mouseX, mouseY, () -> page.board(true));
         Leading.small(
                 page,
                 graphics,
@@ -68,64 +81,36 @@ final class PosterBoard {
                     GuidesPage.sorted = !GuidesPage.sorted;
                     page.refresh();
                 });
-        // The cork of the board, then the posters.
-        graphics.fill(
-                page.listX - 3, page.boardTop() - 1, page.listX + page.listW + 3, page.boardBottom() + 1, 0x55301C0E);
-        graphics.enableScissor(page.listX - 3, page.boardTop(), page.listX + page.listW + 3, page.boardBottom());
-        for (int i = 0; i < page.cards.size(); i++) {
-            GuidesPage.Card card = page.cards.get(i);
-            if (page.dragging && card == page.pressed) continue;
-            int[] p = page.at(i);
-            if (p[1] + GuidesPage.PH < page.boardTop() || p[1] > page.boardBottom()) continue;
-            drawPoster(
-                    graphics,
-                    card,
-                    p[0],
-                    p[1],
-                    p[2],
-                    card == page.open,
-                    i == page.cardAt(mouseX, mouseY) && !page.book.menuOpen());
-        }
-        graphics.disableScissor();
-        if (page.maxBoard() > 0) { // the thread of the scroll, as on the lists
-            int sx = page.listX + page.listW + 4,
-                    kh =
-                            Math.max(
-                                    10,
-                                    (page.boardBottom() - page.boardTop())
-                                            * (page.boardBottom() - page.boardTop())
-                                            / (page.boardBottom() - page.boardTop() + page.maxBoard()));
-            int ky = page.boardTop()
-                    + (int) ((page.boardBottom() - page.boardTop() - kh) * (page.boardScroll / page.maxBoard()));
-            graphics.fill(sx - 1, page.boardTop(), sx + 2, page.boardBottom(), SCROLL_GROOVE);
-            graphics.fill(sx - 1, ky, sx + 2, ky + kh, KNOB);
-        }
-        if (GuidesPage.creatures) { // the parcel bar
-            boolean over = page.dragging && page.onBar(mouseX, mouseY);
-            int y = page.boardBottom() + 3;
-            if (page.dragging)
-                raised(graphics, page.listX - 2, y, page.listX + page.listW + 2, page.listY + page.listH, STRIP, over);
-            else sheet(graphics, page.listX - 2, y, page.listX + page.listW + 2, page.listY + page.listH);
-            Component t = Component.translatable(
-                    page.dragging
-                            ? page.pressed.kind() == GuidesPage.Kind.POSTER
-                                    ? "screen.guidingwind.guides.drop"
-                                    : "screen.guidingwind.guides.drop_swap"
-                            : "screen.guidingwind.guides.bar");
-            graphics.pose().pushPose(); // small, so that it is read whole
-            graphics.pose().translate(page.listX + page.listW / 2f, y + 4, 0);
-            graphics.pose().scale(0.75f, 0.75f, 1);
-            String s = page.font.plainSubstrByWidth(t.getString(), (int) ((page.listW - 4) / 0.75f));
-            graphics.drawString(
-                    page.font, s, -page.font.width(s) / 2, 0, over ? INK_RED : page.dragging ? INK : INK_SOFT, false);
-            graphics.pose().popPose();
-        }
-        if (page.dragging && page.pressed != null) { // the poster in hand, a little tilted
-            graphics.pose().pushPose();
-            graphics.pose().translate(0, 0, 300);
-            drawPoster(graphics, page.pressed, mouseX - page.cw() / 2, mouseY - 6, 6, false, true);
-            graphics.pose().popPose();
-        }
+    }
+
+    /** The thread of the scroll, as on the lists. */
+    private void drawScroll(GuiGraphics graphics) {
+        int x = page.listX + page.listW + 4, top = page.boardTop(), room = page.boardBottom() - top;
+        int knob = Math.max(10, room * room / (room + page.maxBoard()));
+        int y = top + (int) ((room - knob) * (page.boardScroll / page.maxBoard()));
+        graphics.fill(x - 1, top, x + 2, top + room, SCROLL_GROOVE);
+        graphics.fill(x - 1, y, x + 2, y + knob, KNOB);
+    }
+
+    /** Under the creatures: a poster dropped there goes to the inventory. {@code over}: one is held above it. */
+    private void drawParcelBar(GuiGraphics graphics, boolean over) {
+        int x0 = page.listX - 2, x1 = page.listX + page.listW + 2;
+        int y = page.boardBottom() + 3, bottom = page.listY + page.listH;
+        if (page.dragging) raised(graphics, x0, y, x1, bottom, STRIP, over);
+        else sheet(graphics, x0, y, x1, bottom);
+        String key = !page.dragging
+                ? "screen.guidingwind.guides.bar"
+                : page.pressed.kind() == GuidesPage.Kind.POSTER
+                        ? "screen.guidingwind.guides.drop"
+                        : "screen.guidingwind.guides.drop_swap";
+        graphics.pose().pushPose(); // small, so that it is read whole
+        graphics.pose().translate(page.listX + page.listW / 2f, y + 4, 0);
+        graphics.pose().scale(0.75f, 0.75f, 1);
+        String text =
+                page.font.plainSubstrByWidth(Component.translatable(key).getString(), (int) ((page.listW - 4) / 0.75f));
+        int color = over ? INK_RED : page.dragging ? INK : INK_SOFT;
+        graphics.drawString(page.font, text, -page.font.width(text) / 2, 0, color, false);
+        graphics.pose().popPose();
     }
 
     /** A word to click, underlined in red when it is the board shown. */

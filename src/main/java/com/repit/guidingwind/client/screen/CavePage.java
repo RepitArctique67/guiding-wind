@@ -20,6 +20,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.*;
 import net.minecraft.world.item.*;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.lwjgl.glfw.GLFW;
 
@@ -204,6 +205,26 @@ final class CavePage extends SplitPage {
 
     private Cut cut;
 
+    /** What a square of the cut is made of. */
+    private static final int AIR = 0, ROCK = 1, DEEP_ROCK = 2, WATER = 3, LAVA = 4, UNKNOWN = 5;
+    /** Pixels for one block. */
+    private static final int CELL = 2;
+
+    private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+    /** The squares of the cut, column by column from its top line; {@code open}: the sky, and the air joined to the player. */
+    private record Ground(int[][] what, boolean[][] open, int high) {
+        static final int W = CUT_W / CELL, H = CUT_H / CELL;
+
+        static boolean in(int i, int j) {
+            return i >= 0 && j >= 0 && i < W && j < H;
+        }
+
+        boolean solid(int i, int j) {
+            return what[i][j] == ROCK || what[i][j] == DEEP_ROCK;
+        }
+    }
+
     /**
      * Read once from the chunks the client already has, along the way the player looks. Only rock, deep rock, water, lava and the
      * air that is joined to the player are told apart: no ore, no chest, no cave one has not reached.
@@ -211,93 +232,102 @@ final class CavePage extends SplitPage {
     private Cut cut() {
         var level = minecraft.level;
         var player = minecraft.player;
-        var img = new NativeImage(CUT_W, CUT_H, true);
         if (level == null || player == null) return new Cut(0, 1, 0, 0, "");
         BlockPos at = BlockPos.containing(player.getEyePosition());
         var look = player.getDirection();
         int here = level.getHeight(Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ());
-        int px = 2, w = CUT_W / px, h = CUT_H / px;
-        int high = Math.min(at.getY() + h * 2 / 3, Math.max(here + 8, at.getY() + h / 3));
-        if (here + 8 - at.getY() > h * 2 / 3) high = at.getY() + h * 2 / 3;
-        boolean[][] open = new boolean[w][h];
-        int[][] what = new int[w][h]; // 0 air, 1 rock, 2 deep rock, 3 water, 4 lava, 5 unknown
+        Ground ground = read(level, at, look, topLine(at.getY(), here));
+        reach(ground, Ground.W / 2, ground.high - at.getY());
+        minecraft.getTextureManager().register(CUT, new DynamicTexture(paint(ground)));
+        return new Cut(
+                ground.high, CELL, here - at.getY(), level.getMaxLocalRawBrightness(at), look.getSerializedName());
+    }
+
+    /** World height of the top line: the surface when it fits, with the player never lower than two thirds. */
+    private static int topLine(int eye, int surface) {
+        return Math.min(eye + Ground.H * 2 / 3, Math.max(surface + 8, eye + Ground.H / 3));
+    }
+
+    private static Ground read(Level level, BlockPos at, Direction look, int high) {
+        Ground ground = new Ground(new int[Ground.W][Ground.H], new boolean[Ground.W][Ground.H], high);
         var cursor = new BlockPos.MutableBlockPos();
-        for (int i = 0; i < w; i++) {
-            int column = i - w / 2, x = at.getX() + look.getStepX() * column, z = at.getZ() + look.getStepZ() * column;
+        for (int i = 0; i < Ground.W; i++) {
+            int column = i - Ground.W / 2;
+            int x = at.getX() + look.getStepX() * column, z = at.getZ() + look.getStepZ() * column;
             boolean known = level.getChunkSource().hasChunk(x >> 4, z >> 4);
-            int ground = known ? level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) : 0;
-            for (int j = 0; j < h; j++) {
+            int surface = known ? level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) : 0;
+            for (int j = 0; j < Ground.H; j++) {
                 int y = high - j;
-                if (!known || y < level.getMinBuildHeight()) {
-                    what[i][j] = 5;
-                    continue;
-                }
-                var state = level.getBlockState(cursor.set(x, y, z));
-                var f = state.getFluidState();
-                what[i][j] = f.is(FluidTags.WATER)
-                        ? 3
-                        : f.is(FluidTags.LAVA)
-                                ? 4
-                                : state.getCollisionShape(level, cursor).isEmpty() ? 0 : y < 0 ? 2 : 1;
-                if (y >= ground && what[i][j] == 0) open[i][j] = true; // the sky
+                ground.what[i][j] =
+                        known && y >= level.getMinBuildHeight() ? kind(level, cursor.set(x, y, z)) : UNKNOWN;
+                if (y >= surface && ground.what[i][j] == AIR) ground.open[i][j] = true; // the sky
             }
         }
+        return ground;
+    }
+
+    private static int kind(Level level, BlockPos pos) {
+        var state = level.getBlockState(pos);
+        var fluid = state.getFluidState();
+        if (fluid.is(FluidTags.WATER)) return WATER;
+        if (fluid.is(FluidTags.LAVA)) return LAVA;
+        if (state.getCollisionShape(level, pos).isEmpty()) return AIR;
+        return pos.getY() < 0 ? DEEP_ROCK : ROCK;
+    }
+
+    /** Opens everything joined to the player's square: air, water and lava. */
+    private static void reach(Ground ground, int i, int j) {
+        if (!Ground.in(i, j)) return;
         ArrayDeque<int[]> next = new ArrayDeque<>();
-        int mj = high - at.getY();
-        if (mj >= 0 && mj < h) {
-            next.add(new int[] {w / 2, mj});
-            open[w / 2][mj] = true;
-        }
+        next.add(new int[] {i, j});
+        ground.open[i][j] = true;
         while (!next.isEmpty()) {
             int[] cell = next.poll();
-            for (int[] side : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                int i = cell[0] + side[0], j = cell[1] + side[1];
-                if (i < 0
-                        || j < 0
-                        || i >= w
-                        || j >= h
-                        || open[i][j]
-                        || what[i][j] == 1
-                        || what[i][j] == 2
-                        || what[i][j] == 5) continue;
-                open[i][j] = true;
-                next.add(new int[] {i, j});
+            for (int[] side : SIDES) {
+                int si = cell[0] + side[0], sj = cell[1] + side[1];
+                if (!Ground.in(si, sj) || ground.open[si][sj] || ground.solid(si, sj) || ground.what[si][sj] == UNKNOWN)
+                    continue;
+                ground.open[si][sj] = true;
+                next.add(new int[] {si, sj});
             }
         }
-        for (int i = 0; i < CUT_W; i++)
-            for (int j = 0; j < CUT_H; j++) {
-                int cellX = i / px, line = j / px;
-                if (cellX >= w || line >= h) continue;
-                int k = what[cellX][line], y = high - line;
-                boolean seen = open[cellX][line];
-                if (!seen && (k == 0 || k == 3 || k == 4)) k = y < 0 ? 2 : 1; // a hollow nobody reached looks like rock
-                boolean edge = k == 1 || k == 2;
-                if (edge) { // the outline of the rock, where it meets the open
-                    edge = false;
-                    for (int[] o : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                        int c = (i + o[0] + px) / px - 1, e = (j + o[1] + px) / px - 1;
-                        if (c >= 0 && e >= 0 && c < w && e < h && open[c][e]) edge = true;
-                    }
-                }
-                int rgba = k == 0
-                        ? 0
-                        : k == 5
-                                ? ((i + j) % 6 == 0 ? 0x30482A12 : 0)
-                                : k == 3
-                                        ? (j % 3 == 0 ? 0xC02F5E78 : 0x80497F98)
-                                        : k == 4
-                                                ? (((i * 7 + j * 3) % 5) == 0 ? 0xE0E08A2C : 0xC0B5441C)
-                                                : edge
-                                                        ? 0xFF2A180C
-                                                        : k == 2
-                                                                ? ((i + j) % 3 == 0 || (i - j + 300) % 4 == 0
-                                                                        ? 0xB03A2A22
-                                                                        : 0x70584232)
-                                                                : (i + j) % 4 == 0 ? 0x90604428 : 0x48745636;
-                img.setPixelRGBA(i, j, rgba & 0xFF00FF00 | (rgba & 0xFF) << 16 | rgba >> 16 & 0xFF);
+    }
+
+    private static NativeImage paint(Ground ground) {
+        var img = new NativeImage(CUT_W, CUT_H, true);
+        for (int x = 0; x < CUT_W; x++)
+            for (int y = 0; y < CUT_H; y++) {
+                int i = x / CELL, j = y / CELL;
+                if (!Ground.in(i, j)) continue;
+                int what = ground.what[i][j];
+                // a hollow nobody reached looks like rock
+                if (!ground.open[i][j] && what != UNKNOWN) what = ground.high - j < 0 ? DEEP_ROCK : ROCK;
+                int argb = ink(what, x, y, (what == ROCK || what == DEEP_ROCK) && meetsOpen(ground, x, y));
+                img.setPixelRGBA(x, y, argb & 0xFF00FF00 | (argb & 0xFF) << 16 | argb >> 16 & 0xFF);
             }
-        minecraft.getTextureManager().register(CUT, new DynamicTexture(img));
-        return new Cut(high, px, here - at.getY(), level.getMaxLocalRawBrightness(at), look.getSerializedName());
+        return img;
+    }
+
+    /** This pixel touches a square that is open. */
+    private static boolean meetsOpen(Ground ground, int x, int y) {
+        for (int[] side : SIDES) {
+            int i = (x + side[0] + CELL) / CELL - 1, j = (y + side[1] + CELL) / CELL - 1;
+            if (Ground.in(i, j) && ground.open[i][j]) return true;
+        }
+        return false;
+    }
+
+    /** The hatching of each kind of ground; {@code edge}: the outline of the rock, where it meets the open. */
+    private static int ink(int what, int x, int y, boolean edge) {
+        if (edge) return 0xFF2A180C;
+        return switch (what) {
+            case ROCK -> (x + y) % 4 == 0 ? 0x90604428 : 0x48745636;
+            case DEEP_ROCK -> (x + y) % 3 == 0 || (x - y + 300) % 4 == 0 ? 0xB03A2A22 : 0x70584232;
+            case WATER -> y % 3 == 0 ? 0xC02F5E78 : 0x80497F98;
+            case LAVA -> (x * 7 + y * 3) % 5 == 0 ? 0xE0E08A2C : 0xC0B5441C;
+            case UNKNOWN -> (x + y) % 6 == 0 ? 0x30482A12 : 0;
+            default -> 0;
+        };
     }
 
     /** The left page: depth, light, the way out, and the cut with its heights every 16 blocks. */
