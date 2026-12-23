@@ -1,7 +1,6 @@
 plugins {
     id 'idea'
     id 'java-library'
-    id 'maven-publish'
     id 'net.neoforged.moddev' version '2.0.91'
     id 'com.diffplug.spotless' version '7.0.2'
 }
@@ -129,7 +128,7 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 // "optional", meaning it will not be pulled by dependents of this mod.
 configurations {
     runtimeClasspath.extendsFrom localRuntime
-    // Mods de test (QuestLog, Cloth Config) copies avec le jar par deployModrinth
+    // Mods copied with the jar by installInProfile (gradle/local-install.gradle)
     testMods { canBeConsumed = false; canBeResolved = true; transitive = false; extendsFrom localRuntime }
     testMods.exclude group: 'dev.ftb.mods' // the profile gets FTB Quests from Modrinth App or CurseForge, if wanted
     testMods.exclude group: 'maven.modrinth', module: 'architectury-api' // comes with FTB Quests
@@ -139,7 +138,7 @@ configurations {
 }
 
 dependencies {
-    // QuestLog : dependance optionnelle (compilation + test en dev)
+    // QuestLog: optional compat (compat/questlog)
     compileOnly "maven.modrinth:questlog:${questlog_version}"
     // -Pquests=none | questlog | ftb | both (default): which quest mods run in dev, to try each combination
     def quests = (project.findProperty('quests') ?: 'both').toString()
@@ -152,7 +151,7 @@ dependencies {
     compileOnly "maven.modrinth:architectury-api:13.0.11+neoforge"
     if (quests in ['both', 'ftb']) localRuntime "maven.modrinth:architectury-api:13.0.11+neoforge"
     localRuntime "maven.modrinth:cloth-config:15.0.140+neoforge"
-    localRuntime "maven.modrinth:EwYg6C78:1.1.1+1.21-neoforge" // Windy (style Windy du vent)
+    localRuntime "maven.modrinth:EwYg6C78:1.1.1+1.21-neoforge" // Windy: draws the wind when it is installed
     localRuntime "maven.modrinth:yacl:3.8.2+1.21.1-neoforge"
     // Antique Atlas 4 (M1 test): Fabric mods run by Sinytra Connector, profile only.
     profileMods "maven.modrinth:antique-atlas-4:2sDsTAId"
@@ -180,27 +179,6 @@ dependencies {
     compileOnly "mezz.jei:jei-1.21.1-common-api:19.76.1.484"
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:19.76.1.484"
     localRuntime "mezz.jei:jei-1.21.1-neoforge:19.76.1.484"
-    // Example optional mod dependency with JEI
-    // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
-    // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"
-    // compileOnly "mezz.jei:jei-${mc_version}-neoforge-api:${jei_version}"
-    // We add the full version to localRuntime, not runtimeOnly, so that we do not publish a dependency on it
-    // localRuntime "mezz.jei:jei-${mc_version}-neoforge:${jei_version}"
-
-    // Example mod dependency using a mod jar from ./libs with a flat dir repository
-    // This maps to ./libs/coolmod-${mc_version}-${coolmod_version}.jar
-    // The group id is ignored when searching -- in this case, it is "blank"
-    // implementation "blank:coolmod-${mc_version}:${coolmod_version}"
-
-    // Example mod dependency using a file as dependency
-    // implementation files("libs/coolmod-${mc_version}-${coolmod_version}.jar")
-
-    // Example project dependency using a sister or child project:
-    // implementation project(":myproject")
-
-    // For more info:
-    // http://www.gradle.org/docs/current/userguide/artifact_dependencies_tutorial.html
-    // http://www.gradle.org/docs/current/userguide/dependency_management.html
 }
 
 // This block of code expands all declared replace properties in the specified resource targets.
@@ -230,20 +208,6 @@ sourceSets.main.resources.srcDir generateModMetadata
 // To avoid having to run "generateModMetadata" manually, make it run on every project reload
 neoForge.ideSyncTask generateModMetadata
 
-// Example configuration to allow publishing using the maven-publish plugin
-publishing {
-    publications {
-        register('mavenJava', MavenPublication) {
-            from components.java
-        }
-    }
-    repositories {
-        maven {
-            url "file://${project.projectDir}/repo"
-        }
-    }
-}
-
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
 }
@@ -256,32 +220,15 @@ idea {
     }
 }
 
-// Copie le jar dans le profil Modrinth App pour tester : ./gradlew deployModrinth
-tasks.register('deployModrinth') {
-    group = 'guidingwind'
-    description = 'Copie le jar (et QuestLog + Cloth Config) dans le profil Modrinth App de test.'
-    dependsOn tasks.named('jar')
-    def jarFile = tasks.named('jar').flatMap { it.archiveFile }
-    def testMods = configurations.testMods
-    def profileMods = configurations.profileMods
-    def profile = new File(System.getProperty('user.home'), "Library/Application Support/ModrinthApp/profiles/${project.modrinth_profile}")
-    def modId = project.mod_id
-    doLast {
-        if (!new File(profile, 'profile.json').exists() && !new File(profile, 'options.txt').exists() && !profile.exists()) {
-            throw new GradleException("Profil Modrinth introuvable : ${profile}. Crée-le dans Modrinth App (NeoForge 1.21.1).")
-        }
-        def mods = new File(profile, 'mods')
-        mods.mkdirs()
-        mods.listFiles()?.findAll { it.name.startsWith("${modId}-") }?.each { it.delete() }
-        project.copy { from jarFile; from testMods; from profileMods; into mods }
-        println "Deploye dans ${mods}"
-    }
-}
-
-// Ship the MIT licence inside the jar
+// The license goes inside the jar
 tasks.named('jar', Jar) { from('LICENSE') }
 
+// What belongs to one computer, never committed: see local.properties in CONTRIBUTING.md
+ext.local = new Properties()
+if (file('local.properties').exists()) file('local.properties').withReader('UTF-8') { ext.local.load(it) }
+
 apply from: 'gradle/client-tests.gradle'
+apply from: 'gradle/local-install.gradle'
 
 // One code style for everyone. ./gradlew spotlessApply rewrites the files; ./gradlew build refuses a file that is not formatted.
 spotless {

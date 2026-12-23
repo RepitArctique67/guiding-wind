@@ -24,6 +24,10 @@ runs
 run-data
 
 repo
+# one computer's own settings (see CONTRIBUTING.md)
+local.properties
+__pycache__
+
 # macOS, Obsidian
 .DS_Store
 .obsidian

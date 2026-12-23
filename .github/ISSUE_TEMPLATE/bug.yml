@@ -1,0 +1,34 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you saw, what you expected. A screenshot helps.
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      placeholder: |
+        1. Open the book
+        2. ...
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      placeholder: Guiding Wind 1.28.0, NeoForge 21.1.268
+    validations: { required: true }
+  - type: textarea
+    id: mods
+    attributes:
+      label: Other mods
+      description: The modpack, or the list of mods. Does it also happen with Guiding Wind alone?
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: Drop logs/latest.log here, or the crash report if the game closed.

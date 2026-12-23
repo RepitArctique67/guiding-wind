@@ -30,6 +30,8 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 | `./gradlew clientTest -Plw=server` | The same with Living Wind |
 | `./gradlew clientTest -Pbench` | Performance figures in `build/bench.txt`, 2 minutes. Run nothing else meanwhile |
 | `./gradlew spotlessApply` | Formats the code. `build` fails if a file is not formatted |
+| `./gradlew installInProfile` | Copies the jar and the optional mods into a game folder of yours |
+| `./gradlew artistPages` | Writes the wiki pages for artists. Only for the person who merges |
 
 `-Pquests=none`, `questlog`, `ftb` or `both` picks the quest mods present. Run the server tests with `none` too: every integration is optional.
 
@@ -44,7 +46,16 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 7. **Client code stays in `client/`.** A dedicated server must never load it.
 8. **Guides change with the code.** Update this file and [ARCHITECTURE.md]($code/architecture) when you move something. `spotlessApply` copies them to the wiki pages in `docs/docs/code`.
 9. **The "For creators" pages stay true.** Packs, guides, loot and the calls for other mods are explained in `docs/docs/creators`. Their examples are real files (`docs/examples`, `AddonGameTest`) that the tests load: change the page, the example and the code together.
-10. **Visual changes are announced.** The wiki lists every change to `client/`, textures, models, particles and shaders in [Interface and visual changes](https://moddedmc.wiki/en/project/guidingwind/latest/docs/visual_changes), and shows the drawings in "For artists". A script of the author writes both. `build` warns you when they are behind: say in your pull request what looks or works differently, the author adds it.
+10. **Visual changes are announced.** The wiki lists every change to `client/`, textures, models, particles and shaders in [Interface and visual changes](https://moddedmc.wiki/en/project/guidingwind/latest/docs/visual_changes), and shows the drawings in "For artists". `tools/artist_pages` writes both. Do not run it in your pull request: say what looks or works differently, and the person who merges adds it.
+
+## Your own settings
+
+`local.properties`, at the root of the project, is never committed. It is optional:
+
+```properties
+# game folder used by installInProfile
+profile=/path/to/the/game/folder
+```
 
 ## Before you send a change
 
@@ -54,4 +65,15 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 - `clientTest -Pbench` before and after, if you touched what runs every tick or frame
 - A test for each bug fixed
 
-One subject per pull request. Say what changes for the player.
+## Pull requests
+
+1. For more than a small fix, open an issue first and say you are working on it, so that two people do not do the same thing.
+2. Fork the project, make a branch, and send a pull request to `main`. One subject per pull request, as small as possible.
+3. Say what changes for the player.
+4. GitHub builds the mod and runs the server and game tests. The pictures and the log of the game tests are in the `game-tests` file of the run.
+5. Repit reviews and merges. All the commits of a pull request become one.
+
+## For the person who merges
+
+- After a merge that changes `client/`, a texture, a model, a particle or a shader: `python3 tools/artist_pages/write.py --note "What changed, in one sentence"`, then push. It needs `pip install -r tools/artist_pages/requirements.txt`. The check "Wiki pages for artists" on `main` is red until then.
+- With `maintainer=true` in `local.properties`, `spotlessApply` writes these pages too, and `build` refuses them when they are behind.
