@@ -10,16 +10,15 @@ Players see no difference from this work.
 - [x] Shorter functions in the settings screens, the book pages and the 3D previews
 - [x] Shorter functions on the server side: prices, structure and biome previews
 - [x] Shorter functions at startup: registration, network messages, commands
-- [ ] `WindGuide` and `MobGuide`: group the values they keep in static fields
+- [x] `WindGuide`: what a journey knows is one object, replaced at its end
+- [ ] `MobGuide`: the same for the creature's way
+- [ ] Shorter functions in `WindGuide` and `MobGuide`
 
 Please do not send large changes to these files until their line is ticked: they would conflict.
 
 ## Next release
 
-- The book draws about eight times faster
-- The bubbles under water can be seen, with or without shaders
-- Wind packs can raise the wind above the ground (`look.height`)
-- Packs and add-ons are allowed by the license, and explained in the wiki
+Nothing yet: only code since 1.28.1.
 
 ## Help wanted
 
