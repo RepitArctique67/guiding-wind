@@ -78,14 +78,14 @@ public final class GeckoWinds {
     }
 
     private static boolean load(String id) {
-        Wind w = Wind.of(id);
-        if (w == null
-                || !GeckoLibCache.getBakedModels().containsKey(w.geo)
+        Wind wind = Wind.of(id);
+        if (wind == null
+                || !GeckoLibCache.getBakedModels().containsKey(wind.geo)
                 || Minecraft.getInstance()
                         .getResourceManager()
-                        .getResource(w.texture)
+                        .getResource(wind.texture)
                         .isEmpty()) return false;
-        WINDS.put(id, w);
+        WINDS.put(id, wind);
         return true;
     }
 
@@ -102,19 +102,19 @@ public final class GeckoWinds {
             int light,
             float partialTick) {
         if (!has(id)) return;
-        Wind w = GUIDES.computeIfAbsent(id, Wind::of);
-        w.motion = motion;
-        w.pace = pace;
-        w.names = names;
-        draw(id, w, pose, buffers, light, partialTick);
+        Wind wind = GUIDES.computeIfAbsent(id, Wind::of);
+        wind.motion = motion;
+        wind.pace = pace;
+        wind.names = names;
+        draw(id, wind, pose, buffers, light, partialTick);
     }
 
     /** The model can be drawn but nothing makes it walk. */
     public static boolean still(String id) {
         if (!has(id)) return false;
-        Wind w = GUIDES.computeIfAbsent(id, Wind::of);
-        if (w == null) return false;
-        var baked = GeckoLibCache.getBakedAnimations().get(w.animations());
+        Wind wind = GUIDES.computeIfAbsent(id, Wind::of);
+        if (wind == null) return false;
+        var baked = GeckoLibCache.getBakedAnimations().get(wind.animations());
         return baked == null || baked.animations().isEmpty();
     }
 
@@ -126,13 +126,13 @@ public final class GeckoWinds {
     }
 
     private static void draw(
-            String id, Wind w, PoseStack pose, MultiBufferSource buffers, int light, float partialTick) {
+            String id, Wind wind, PoseStack pose, MultiBufferSource buffers, int light, float partialTick) {
         PoseStack own = new PoseStack(); // a copy: a failure halfway cannot unbalance the caller's
         own.last().pose().set(pose.last().pose());
         own.last().normal().set(pose.last().normal());
         own.translate(-0.5f, -0.51f, -0.5f); // GeckoLib centres objects on a block
         try {
-            w.renderer.render(own, w, buffers, null, null, light, partialTick);
+            wind.renderer.render(own, wind, buffers, null, null, light, partialTick);
         } catch (RuntimeException | LinkageError e) {
             WINDS.remove(id);
             BROKEN.add(id);
@@ -155,17 +155,17 @@ public final class GeckoWinds {
         private final Map<String, String> found = new HashMap<>();
 
         /** The animation of a motion: the pack's, GeckoLib's usual name, one that contains the word, a close motion, else the first. */
-        private String find(Map<String, ?> all, String m) {
-            String own = names.get(m);
+        private String find(Map<String, ?> all, String message) {
+            String own = names.get(message);
             if (own != null && all.containsKey(own)) return own;
             for (String word :
-                    switch (m) {
+                    switch (message) {
                         case "run" -> new String[] {"run", "walk"};
                         case "swim" -> new String[] {"swim", "walk"};
                         case "glide" -> new String[] {"glide", "fly", "hover", "walk"};
                         case "jump" -> new String[] {"jump", "walk"};
                         case "idle" -> new String[] {"idle", "stand", "living"};
-                        default -> new String[] {m, "walk"};
+                        default -> new String[] {message, "walk"};
                     }) {
                 for (String k : new String[] {"move." + word, "misc." + word, word}) if (all.containsKey(k)) return k;
                 for (String k : all.keySet()) if (k.toLowerCase(Locale.ROOT).contains(word)) return k;

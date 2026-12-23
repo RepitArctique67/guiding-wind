@@ -24,20 +24,20 @@ final class AtlasPage extends SplitPage {
     }
 
     @Override
-    void build(String q, List<String> modTokens) {
-        for (var m : marks()) {
-            if (!q.isEmpty() && !m.name().toLowerCase(Locale.ROOT).contains(q)) continue;
+    void build(String query, List<String> modTokens) {
+        for (var mark : marks()) {
+            if (!query.isEmpty() && !mark.name().toLowerCase(Locale.ROOT).contains(query)) continue;
             shown.add(new Row(
                     Kind.ACTION,
                     null,
                     0,
-                    Component.literal(m.name()),
-                    wayTo(m.pos()),
+                    Component.literal(mark.name()),
+                    wayTo(mark.pos()),
                     new ItemStack(Items.MAP),
                     "",
                     null,
                     "",
-                    m.id(),
+                    mark.id(),
                     -1));
         }
     }
@@ -104,50 +104,50 @@ final class AtlasPage extends SplitPage {
     }
 
     @Override
-    void draw(GuiGraphics g, int mouseX, int mouseY) {
-        super.draw(g, mouseX, mouseY);
+    void draw(GuiGraphics graphics, int mouseX, int mouseY) {
+        super.draw(graphics, mouseX, mouseY);
         if (chosen == null && !shown.isEmpty() && mapped()) { // the map can be explored before anything is chosen
-            drawMap(g, mouseX, mouseY);
-            frame(g, rx, top);
+            drawMap(graphics, mouseX, mouseY);
+            frame(graphics, rx, top);
         }
     }
 
     @Override
-    void drawView(GuiGraphics g, int mouseX, int mouseY) {
+    void drawView(GuiGraphics graphics, int mouseX, int mouseY) {
         if (mapped()) {
-            drawMap(g, mouseX, mouseY);
+            drawMap(graphics, mouseX, mouseY);
             return;
         }
         var m = mark(chosen);
-        if (m != null) drawBearing(g, m.pos());
+        if (m != null) drawBearing(graphics, m.pos());
     }
 
     /** The explored land in the book's inks; landmarks as red marks, the chosen one ringed; you, a cross. */
-    private void drawMap(GuiGraphics g, int mouseX, int mouseY) {
+    private void drawMap(GuiGraphics graphics, int mouseX, int mouseY) {
         boolean atlasMod = ModList.get().isLoaded("antique_atlas");
         int end = atlasMod ? bottom - 17 : bottom, cx = rx + RW / 2, cy = (top + end) / 2;
-        g.enableScissor(rx + 1, top + 1, rx + RW - 1, end);
+        graphics.enableScissor(rx + 1, top + 1, rx + RW - 1, end);
         // Antique Atlas's own hand-drawn tiles when it is installed; else Surveyor's terrain in the book's inks.
-        if (!AtlasMap.drawTiles(g, minecraft.level, atlasX, atlasZ, atlasZoom, cx, cy, RW, end - top)) {
-            var pose = g.pose();
+        if (!AtlasMap.drawTiles(graphics, minecraft.level, atlasX, atlasZ, atlasZoom, cx, cy, RW, end - top)) {
+            var pose = graphics.pose();
             pose.pushPose();
             pose.translate(
                     cx - (atlasX - AtlasMap.originX) * atlasZoom, cy - (atlasZ - AtlasMap.originZ) * atlasZoom, 0);
             pose.scale((float) atlasZoom, (float) atlasZoom, 1);
             int s = AtlasMap.SIZE;
-            g.blit(AtlasMap.TEXTURE, 0, 0, 0, 0, s, s, s, s);
+            graphics.blit(AtlasMap.TEXTURE, 0, 0, 0, 0, s, s, s, s);
             pose.popPose();
         }
         for (int i = 0; i < shown.size(); i++) {
-            var m = mark(shown.get(i));
-            if (m == null) continue;
-            int sx = cx + (int) Math.round((m.pos().getX() + 0.5 - atlasX) * atlasZoom),
-                    sy = cy + (int) Math.round((m.pos().getZ() + 0.5 - atlasZ) * atlasZoom);
+            var mark = mark(shown.get(i));
+            if (mark == null) continue;
+            int sx = cx + (int) Math.round((mark.pos().getX() + 0.5 - atlasX) * atlasZoom),
+                    sy = cy + (int) Math.round((mark.pos().getZ() + 0.5 - atlasZ) * atlasZoom);
             if (sx < rx + 2 || sx >= rx + RW - 2 || sy < top + 2 || sy >= end - 2) continue;
             boolean hover = over(mouseX, mouseY, sx - 4, sy - 4, 9, 9), on = shown.get(i) == chosen;
-            g.fill(sx - 2, sy - 1, sx + 3, sy + 2, hover ? INK : INK_RED); // a little wax mark
-            g.fill(sx - 1, sy - 2, sx + 2, sy + 3, hover ? INK : INK_RED);
-            if (on) outline(g, sx - 5, sy - 5, sx + 6, sy + 6, INK_RED);
+            graphics.fill(sx - 2, sy - 1, sx + 3, sy + 2, hover ? INK : INK_RED); // a little wax mark
+            graphics.fill(sx - 1, sy - 2, sx + 2, sy + 3, hover ? INK : INK_RED);
+            if (on) outline(graphics, sx - 5, sy - 5, sx + 6, sy + 6, INK_RED);
             int k = i;
             book.hits.add(new Hit(
                     sx - 4,
@@ -155,25 +155,25 @@ final class AtlasPage extends SplitPage {
                     sx + 5,
                     sy + 5,
                     () -> pick(k),
-                    m.name() + " (" + shown.get(i).subtitle() + ")"));
+                    mark.name() + " (" + shown.get(i).subtitle() + ")"));
             if (hover)
                 book.tooltip(List.of(
-                        Component.literal(m.name()),
+                        Component.literal(mark.name()),
                         Component.literal(shown.get(i).subtitle()).withStyle(ChatFormatting.GRAY)));
         }
-        var p = minecraft.player;
-        if (p != null) { // you are here
-            int px = cx + (int) Math.round((p.getX() - atlasX) * atlasZoom),
-                    py = cy + (int) Math.round((p.getZ() - atlasZ) * atlasZoom);
-            g.fill(px - 3, py, px + 4, py + 1, INK);
-            g.fill(px, py - 3, px + 1, py + 4, INK);
+        var player = minecraft.player;
+        if (player != null) { // you are here
+            int px = cx + (int) Math.round((player.getX() - atlasX) * atlasZoom),
+                    py = cy + (int) Math.round((player.getZ() - atlasZ) * atlasZoom);
+            graphics.fill(px - 3, py, px + 4, py + 1, INK);
+            graphics.fill(px, py - 3, px + 1, py + 4, INK);
         }
-        g.disableScissor();
+        graphics.disableScissor();
         if (!atlasMod) return;
         String open = Component.translatable("screen.guidingwind.atlas.open").getString();
         boolean hover = over(mouseX, mouseY, rx + 3, end, RW - 6, 16);
-        raised(g, rx + 4, end, rx + RW - 5, end + 14, STRIP, hover);
-        g.drawString(
+        raised(graphics, rx + 4, end, rx + RW - 5, end + 14, STRIP, hover);
+        graphics.drawString(
                 font,
                 fit(open, RW - 10),
                 rx + (RW - Math.min(RW - 10, font.width(open))) / 2,

@@ -51,10 +51,10 @@ public class GuidingCompassItem extends Item {
         tooltip.add(Component.translatable(
                         "tooltip.guidingwind.state." + data.state().name().toLowerCase(Locale.ROOT))
                 .withStyle(ChatFormatting.DARK_GRAY));
-        for (CompassFeature f : CompassFeature.values())
-            if (CompassFeature.has(stack, f))
+        for (CompassFeature feature : CompassFeature.values())
+            if (CompassFeature.has(stack, feature))
                 tooltip.add(Component.translatable(
-                                "tooltip.guidingwind.feature." + f.name().toLowerCase(Locale.ROOT))
+                                "tooltip.guidingwind.feature." + feature.name().toLowerCase(Locale.ROOT))
                         .withStyle(ChatFormatting.GOLD));
         tooltip.add(Component.translatable(
                         FMLEnvironment.dist.isClient() && ClientHooks.creatureLeads()

@@ -69,9 +69,9 @@ public final class Missions {
     }
 
     /** The route the player saw at this place in the list, as it is now; null: gone. */
-    private static @Nullable MissionRoutes.Route seen(ServerPlayer player, Mission m, int index) {
-        List<MissionRoutes.Route> routes = m.routes();
-        List<String> views = SHOWN.getOrDefault(player.getUUID(), Map.of()).get(m.key());
+    private static @Nullable MissionRoutes.Route seen(ServerPlayer player, Mission mission, int index) {
+        List<MissionRoutes.Route> routes = mission.routes();
+        List<String> views = SHOWN.getOrDefault(player.getUUID(), Map.of()).get(mission.key());
         if (views == null || index < 0 || index >= views.size())
             return index < 0 || index >= routes.size() ? null : routes.get(index);
         String view = views.get(index);
@@ -88,16 +88,16 @@ public final class Missions {
 
     private static List<OpenCompassPayload.MissionEntry> network(List<Mission> missions) {
         List<OpenCompassPayload.MissionEntry> out = new ArrayList<>();
-        for (Mission m : missions) {
+        for (Mission mission : missions) {
             out.add(new OpenCompassPayload.MissionEntry(
-                    m.key(),
-                    m.title(),
-                    m.icon(),
-                    m.source(),
-                    m.routes().stream()
+                    mission.key(),
+                    mission.title(),
+                    mission.icon(),
+                    mission.source(),
+                    mission.routes().stream()
                             .map(r -> new OpenCompassPayload.RouteEntry(r.label(), r.cost(), r.hearts(), r.view()))
                             .toList(),
-                    tierOf(m.key())));
+                    tierOf(mission.key())));
         }
         return out;
     }
@@ -129,16 +129,17 @@ public final class Missions {
             }
         } else if (!CommonConfig.MISSIONS.get()) return;
         List<Mission> candidates = key.startsWith(BESTIARY) ? bestiaryOne(player, key) : collect(player);
-        for (Mission m : candidates) {
-            if (!m.key().equals(key)) continue;
-            MissionRoutes.Route r = seen(player, m, index);
-            if (r == null) {
-                player.displayClientMessage(Component.translatable("message.guidingwind.not_found", m.title()), true);
+        for (Mission mission : candidates) {
+            if (!mission.key().equals(key)) continue;
+            MissionRoutes.Route route = seen(player, mission, index);
+            if (route == null) {
+                player.displayClientMessage(
+                        Component.translatable("message.guidingwind.not_found", mission.title()), true);
                 return;
             }
-            int cost = r.cost();
-            if (r.hearts()) {
-                payInHearts(player, r);
+            int cost = route.cost();
+            if (route.hearts()) {
+                payInHearts(player, route);
                 return;
             }
             boolean free = player.getAbilities().instabuild || cost <= 0;
@@ -152,7 +153,7 @@ public final class Missions {
                 if (ServerConfig.REFUND_IF_NOT_FOUND.get())
                     refund = () -> GuidingWindApi.giveBack(player, p -> p.giveExperienceLevels(cost));
             }
-            r.run().accept(refund);
+            route.run().accept(refund);
             return;
         }
         GuidingWind.LOGGER.debug(
@@ -165,8 +166,8 @@ public final class Missions {
      * Bestiary tracking is paid in health, never down to death: the player must keep at least half a
      * heart. Refunded (healed back) if nothing is found. Free in creative or with the economy off.
      */
-    private static void payInHearts(ServerPlayer player, MissionRoutes.Route r) {
-        int hp = r.cost();
+    private static void payInHearts(ServerPlayer player, MissionRoutes.Route route) {
+        int hp = route.cost();
         boolean free = player.getAbilities().instabuild || hp <= 0 || !ServerConfig.ECONOMY_ENABLED.get();
         if (!free && player.getHealth() - hp < 1) {
             player.displayClientMessage(
@@ -186,27 +187,27 @@ public final class Missions {
                             0.8f);
             if (ServerConfig.REFUND_IF_NOT_FOUND.get()) refund = () -> GuidingWindApi.giveBack(player, p -> p.heal(hp));
         }
-        r.run().accept(refund);
+        route.run().accept(refund);
     }
 
     /** Remembers every bounty board the player uses (any mod's: a block whose id names a bounty board). */
-    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock e) {
-        if (!(e.getEntity() instanceof ServerPlayer player)) return;
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
         ResourceLocation id = BuiltInRegistries.BLOCK.getKey(
-                player.level().getBlockState(e.getPos()).getBlock());
+                player.level().getBlockState(event.getPos()).getBlock());
         String path = id.getPath();
         if (!path.contains("board") || !path.contains("bount")) return;
-        GlobalPos here = GlobalPos.of(player.level().dimension(), e.getPos().immutable());
+        GlobalPos here = GlobalPos.of(player.level().dimension(), event.getPos().immutable());
         List<GlobalPos> boards = MissionRoutes.boards(player);
         boards.remove(here);
         boards.add(0, here);
         while (boards.size() > MAX_BOARDS) boards.remove(boards.size() - 1);
         ListTag list = new ListTag();
         for (GlobalPos g : boards) {
-            CompoundTag t = new CompoundTag();
-            t.putString("dim", g.dimension().location().toString());
-            t.putLong("pos", g.pos().asLong());
-            list.add(t);
+            CompoundTag tag = new CompoundTag();
+            tag.putString("dim", g.dimension().location().toString());
+            tag.putLong("pos", g.pos().asLong());
+            list.add(tag);
         }
         player.getPersistentData().put(MissionRoutes.BOARDS_TAG, list);
     }

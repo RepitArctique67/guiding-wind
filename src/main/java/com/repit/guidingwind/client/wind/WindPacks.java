@@ -50,13 +50,14 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
     /** The wind that draws a built-in style (the pack's version if one defines it, else the unchanged look). */
     public static WindDef of(String style) {
         WindDef quest = JourneyStyle.wind();
-        WindDef d = quest != null && WindSkin.base(quest.style()).equals(WindSkin.base(style))
+        WindDef wind = quest != null && WindSkin.base(quest.style()).equals(WindSkin.base(style))
                 ? quest.as(style)
                 : raw(style);
         double cap = WindRules.maxDensity; // the server's density cap
-        return d.density() > cap
-                ? d.with(d.length(), d.lifetime(), cap, d.speed(), d.opacity(), d.tint(), d.light())
-                : d;
+        return wind.density() > cap
+                ? wind.with(
+                        wind.length(), wind.lifetime(), cap, wind.speed(), wind.opacity(), wind.tint(), wind.light())
+                : wind;
     }
 
     /** Reads the winds and the guides again, and nothing else: no full reload of the game's resources. */
@@ -111,14 +112,14 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
 
     /** The pack's own version of a style, without the player's tweaks. */
     public static WindDef packOf(String style) {
-        WindDef d = byStyle.get(style);
-        if (d == null) d = WindDef.neutral(style);
+        WindDef wind = byStyle.get(style);
+        if (wind == null) wind = WindDef.neutral(style);
         String twin = WindSkin.twin(style); // a pack made for our sprites also sets Windy's, and the other way round
         if (twin != null
-                && d.plain()
+                && wind.plain()
                 && byStyle.containsKey(twin)
                 && !byStyle.get(twin).plain()) return byStyle.get(twin).as(style);
-        return d;
+        return wind;
     }
 
     /** The wind chosen for each place; none: the mod picks. */
@@ -215,14 +216,13 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
                 .filter(WindPacks::custom)
                 .sorted(Comparator.comparingInt(String::length).thenComparing(s -> s))
                 .toList());
-        for (var d : byStyle.values()) // one exported from here is not shown twice
-        if (custom(d.style())
-                    && !out.contains(d.style())
+        for (var wind : byStyle.values()) // one exported from here is not shown twice
+        if (custom(wind.style())
+                    && !out.contains(wind.style())
                     && out.stream()
                             .map(WindPacks::of)
-                            .noneMatch(o ->
-                                    o.name().equals(d.name()) && o.particles().equals(d.particles())))
-                out.add(d.style());
+                            .noneMatch(o -> o.name().equals(wind.name())
+                                    && o.particles().equals(wind.particles()))) out.add(wind.style());
         return out;
     }
 
@@ -244,12 +244,12 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
         return custom(style) && OVERRIDES.containsKey(style);
     }
 
-    /** Deletes a mix; the places that used it go back to automatic. */
     /** Throws away a mix of the player's (from the book). */
     public static void forget(String style) {
         if (mine(style)) delete(style);
     }
 
+    /** Deletes a mix; the places that used it go back to automatic. */
     static void delete(String style) {
         OVERRIDES.remove(style);
         CHOICE.values().removeIf(style::equals);
@@ -304,13 +304,15 @@ public final class WindPacks extends SimplePreparableReloadListener<Map<Resource
             if (everywhere != null) PLACES.forEach(p -> CHOICE.putIfAbsent(p, everywhere));
             CHOICE.values().removeIf("footprint"::equals); // never had any effect
 
-            for (var e : all.entrySet()) {
-                if (e.getKey().startsWith("_")) continue;
+            for (var entry : all.entrySet()) {
+                if (entry.getKey().startsWith("_")) continue;
                 try {
-                    var d = WindDef.parse(WindDef.id(e.getKey()), e.getValue().getAsJsonObject());
+                    var wind = WindDef.parse(
+                            WindDef.id(entry.getKey()), entry.getValue().getAsJsonObject());
                     // Older files keep our wind and Windy's apart: the one drawn here wins.
-                    String b = WindSkin.base(d.style());
-                    if (d.style().equals(WindSkin.draw(b)) || !OVERRIDES.containsKey(b)) OVERRIDES.put(b, d.as(b));
+                    String b = WindSkin.base(wind.style());
+                    if (wind.style().equals(WindSkin.draw(b)) || !OVERRIDES.containsKey(b))
+                        OVERRIDES.put(b, wind.as(b));
                 } catch (RuntimeException one) { // this wind only
                     wrong = one;
                 }

@@ -9,6 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -39,18 +40,20 @@ public final class SoulGhosts {
     private static long receivedAt;
 
     public static void set(BlockPos lantern, List<SoulTrailsPayload.Passage> passages) {
-        var p = passages.isEmpty() ? null : passages.get(0);
+        var next = passages.isEmpty() ? null : passages.get(0);
         var player = Minecraft.getInstance().player;
-        String key = p == null ? "" : p.uuid() + "@" + p.frames().get(p.frames().size() - 1);
+        String key = next == null
+                ? ""
+                : next.uuid() + "@" + next.frames().get(next.frames().size() - 1);
         if (player != null && !key.equals(lastKey)) { // a new capture (or none any more)
             player.displayClientMessage(
-                    p == null
+                    next == null
                             ? Component.translatable("message.guidingwind.lantern_none")
-                            : Component.translatable("message.guidingwind.lantern_capture", p.name()),
+                            : Component.translatable("message.guidingwind.lantern_capture", next.name()),
                     true);
         }
         lastKey = key;
-        passage = p;
+        passage = next;
         receivedAt = System.currentTimeMillis();
     }
 
@@ -63,16 +66,16 @@ public final class SoulGhosts {
     }
 
     /** RenderLevelStageEvent: draw the ghosts after the translucent blocks. */
-    public static void render(RenderLevelStageEvent e) {
-        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
-        var p = passage;
+    public static void render(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        var current = passage;
         var mc = Minecraft.getInstance();
-        if (p == null || mc.level == null || p.frames().isEmpty()) return;
-        if (System.currentTimeMillis() - receivedAt > 10_000) {
+        if (current == null || mc.level == null || current.frames().isEmpty()) return;
+        if (System.currentTimeMillis() - receivedAt > 10_000) { // the lantern went quiet
             passage = null;
             return;
-        } // the lantern went quiet
-        LivingEntity ghost = body(mc.level, p);
+        }
+        LivingEntity ghost = body(mc.level, current);
         if (ghost == null
                 || !(mc.getEntityRenderDispatcher().getRenderer(ghost) instanceof LivingEntityRenderer<?, ?> renderer))
             return;
@@ -80,22 +83,22 @@ public final class SoulGhosts {
         var model = (EntityModel) renderer.getModel();
         @SuppressWarnings({"unchecked", "rawtypes"})
         ResourceLocation tex = ((EntityRenderer) renderer).getTextureLocation(ghost);
-        Vec3 cam = e.getCamera().getPosition();
-        PoseStack pose = e.getPoseStack();
+        Vec3 cam = event.getCamera().getPosition();
+        PoseStack pose = event.getPoseStack();
         MultiBufferSource.BufferSource buffers = mc.renderBuffers().bufferSource();
         var vc = buffers.getBuffer(RenderType.entityTranslucent(tex));
-        int n = p.frames().size();
+        int n = current.frames().size();
         for (int i = 0; i < n; i++) {
-            var f = p.frames().get(i);
+            var frame = current.frames().get(i);
             float k = n == 1 ? 1 : i / (float) (n - 1); // 0 = entry (oldest), 1 = exit (most recent)
             int alpha = (int) (255 * (OLDEST + (NEWEST - OLDEST) * k));
             pose.pushPose();
-            pose.translate(f.x() - cam.x, f.y() - cam.y, f.z() - cam.z);
-            pose.mulPose(Axis.YP.rotationDegrees(180 - f.yaw()));
+            pose.translate(frame.x() - cam.x, frame.y() - cam.y, frame.z() - cam.z);
+            pose.mulPose(Axis.YP.rotationDegrees(180 - frame.yaw()));
             pose.scale(-1, -1, 1);
             pose.translate(0, -1.501, 0);
             setupPose(model, ghost, i);
-            model.renderToBuffer(pose, vc, 0xF000F0, OverlayTexture.NO_OVERLAY, (alpha << 24) | RGB);
+            model.renderToBuffer(pose, vc, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, (alpha << 24) | RGB);
             pose.popPose();
         }
         buffers.endBatch(RenderType.entityTranslucent(tex));
@@ -110,21 +113,22 @@ public final class SoulGhosts {
     }
 
     /** A client-only body to draw: a remote player (their skin) or the mob type. Never added to the world. */
-    private static @Nullable LivingEntity body(ClientLevel level, SoulTrailsPayload.Passage p) {
-        String key = p.type() + "|" + p.uuid();
+    private static @Nullable LivingEntity body(ClientLevel level, SoulTrailsPayload.Passage passage) {
+        String key = passage.type() + "|" + passage.uuid();
         if (key.equals(bodyKey) && body != null && body.level() == level) return body;
         bodyKey = key;
         body = null;
         try {
-            if (p.type().equals("minecraft:player")) {
-                body = new RemotePlayer(level, new GameProfile(p.uuid(), p.name()));
+            if (passage.type().equals("minecraft:player")) {
+                body = new RemotePlayer(level, new GameProfile(passage.uuid(), passage.name()));
             } else {
                 EntityType<?> type = BuiltInRegistries.ENTITY_TYPE
-                        .getOptional(ResourceLocation.tryParse(p.type()))
+                        .getOptional(ResourceLocation.tryParse(passage.type()))
                         .orElse(null);
                 if (type != null && type.create(level) instanceof LivingEntity le) body = le;
             }
         } catch (RuntimeException ignored) {
+            // a creature that another mod cannot create here: this ghost is not shown
         }
         return body;
     }

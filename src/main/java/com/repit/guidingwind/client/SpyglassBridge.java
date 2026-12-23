@@ -39,12 +39,12 @@ final class SpyglassBridge {
         if (constellations != null) return true;
         try {
             Class<?> client = Class.forName("com.nettakrim.spyglass_astronomy.SpyglassAstronomyClient");
-            Class<?> c = Class.forName("com.nettakrim.spyglass_astronomy.Constellation");
+            Class<?> type = Class.forName("com.nettakrim.spyglass_astronomy.Constellation");
             constellations = client.getField("constellations");
-            name = c.getField("name");
-            average = c.getMethod("getAveragePosition");
-            isUnnamed = c.getMethod("isUnnamed");
-            select = c.getMethod("select");
+            name = type.getField("name");
+            average = type.getMethod("getAveragePosition");
+            isUnnamed = type.getMethod("isUnnamed");
+            select = type.getMethod("select");
             return true;
         } catch (ReflectiveOperationException | LinkageError e) {
             broken = true;
@@ -68,15 +68,15 @@ final class SpyglassBridge {
             var rot = new Quaternionf().rotateY((float) Math.toRadians(-90)).rotateX((float) (tod * Math.PI * 2));
             Object best = null;
             double bestDot = -2;
-            for (Object c : list()) {
-                Vector3f v = new Vector3f((Vector3f) average.invoke(c)).normalize();
-                rot.transform(v);
-                if (v.y < 0.08f) continue; // below or on the horizon
-                double h = Math.sqrt(v.x * v.x + v.z * v.z);
-                double dot = h < 1e-4 ? -1 : (v.x * dx + v.z * dz) / h;
+            for (Object constellation : list()) {
+                Vector3f direction = new Vector3f((Vector3f) average.invoke(constellation)).normalize();
+                rot.transform(direction);
+                if (direction.y < 0.08f) continue; // below or on the horizon
+                double h = Math.sqrt(direction.x * direction.x + direction.z * direction.z);
+                double dot = h < 1e-4 ? -1 : (direction.x * dx + direction.z * dz) / h;
                 if (dot > bestDot) {
                     bestDot = dot;
-                    best = c;
+                    best = constellation;
                 }
             }
             if (best == null || bestDot < 0.3) return false;
@@ -99,6 +99,7 @@ final class SpyglassBridge {
                         .getMethod("getStarAngle");
             return (Float) starAngle.invoke(null);
         } catch (Throwable t) {
+            // another version of Spyglass Astronomy: the sky keeps its usual angle
             return null;
         }
     }
@@ -113,6 +114,8 @@ final class SpyglassBridge {
             }
             primed = true;
         } catch (Throwable t) {
+            GuidingWind.LOGGER.warn(
+                    "Spyglass Astronomy could not be read, its discoveries no longer count: {}", t.toString());
             broken = true;
         }
     }
@@ -125,15 +128,15 @@ final class SpyglassBridge {
                 .getField("stars")
                 .get(null);
         if (l instanceof List<?> all)
-            for (Object s : all) {
+            for (Object star : all) {
                 if (position == null) {
-                    position = s.getClass().getMethod("getPosition");
-                    alpha = s.getClass().getMethod("getAlpha");
-                    color = s.getClass().getMethod("getColor");
+                    position = star.getClass().getMethod("getPosition");
+                    alpha = star.getClass().getMethod("getAlpha");
+                    color = star.getClass().getMethod("getColor");
                 }
-                float[] p = (float[]) position.invoke(s);
-                int[] c = (int[]) color.invoke(s);
-                out.add(new Sky.Star(p[0], p[1], p[2], (float) alpha.invoke(s), c[0] << 16 | c[1] << 8 | c[2]));
+                float[] p = (float[]) position.invoke(star);
+                int[] c = (int[]) color.invoke(star);
+                out.add(new Sky.Star(p[0], p[1], p[2], (float) alpha.invoke(star), c[0] << 16 | c[1] << 8 | c[2]));
             }
         return out;
     }
@@ -142,10 +145,10 @@ final class SpyglassBridge {
     static List<Sky.Figure> figures() throws ReflectiveOperationException {
         List<Sky.Figure> out = new ArrayList<>();
         Method lines = null, ends = null, position = null;
-        for (Object c : list()) {
-            if (lines == null) lines = c.getClass().getMethod("getLines");
+        for (Object constellation : list()) {
+            if (lines == null) lines = constellation.getClass().getMethod("getLines");
             List<float[]> drawn = new ArrayList<>();
-            for (Object line : (List<?>) lines.invoke(c)) {
+            for (Object line : (List<?>) lines.invoke(constellation)) {
                 if (ends == null) ends = line.getClass().getMethod("getStars");
                 Object[] two = (Object[]) ends.invoke(line);
                 if (two == null || two.length < 2 || two[0] == null || two[1] == null) continue;
@@ -154,7 +157,10 @@ final class SpyglassBridge {
                 drawn.add(new float[] {a[0], a[1], a[2], b[0], b[1], b[2]});
             }
             if (!drawn.isEmpty())
-                out.add(new Sky.Figure((boolean) isUnnamed.invoke(c) ? "" : String.valueOf(name.get(c)), drawn, c));
+                out.add(new Sky.Figure(
+                        (boolean) isUnnamed.invoke(constellation) ? "" : String.valueOf(name.get(constellation)),
+                        drawn,
+                        constellation));
         }
         return out;
     }
@@ -162,16 +168,16 @@ final class SpyglassBridge {
     /** What one of the mod's commands does, without typing it. */
     static boolean command(String where, String what, Object... with) {
         try {
-            Class<?> c = Class.forName("com.nettakrim.spyglass_astronomy.commands." + where);
-            for (Method m : c.getDeclaredMethods()) {
-                if (!m.getName().equals(what)
-                        || m.getParameterCount() != with.length
-                        || !m.getParameterTypes()[0].isInstance(with[0])) continue;
-                m.setAccessible(true);
-                m.invoke(
-                        Modifier.isStatic(m.getModifiers())
+            Class<?> type = Class.forName("com.nettakrim.spyglass_astronomy.commands." + where);
+            for (Method method : type.getDeclaredMethods()) {
+                if (!method.getName().equals(what)
+                        || method.getParameterCount() != with.length
+                        || !method.getParameterTypes()[0].isInstance(with[0])) continue;
+                method.setAccessible(true);
+                method.invoke(
+                        Modifier.isStatic(method.getModifiers())
                                 ? null
-                                : c.getConstructor().newInstance(),
+                                : type.getConstructor().newInstance(),
                         with);
                 return true;
             }

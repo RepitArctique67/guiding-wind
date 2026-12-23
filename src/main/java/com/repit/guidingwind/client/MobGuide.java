@@ -205,12 +205,10 @@ public final class MobGuide {
         driven = 2;
         farewell = 0;
         if (aim.getY() == 0) exact = false; // a place whose height is not known
-        GuideDef d = GuideDef.of(GuideDef.chosen());
-        if (d == null) return;
-        if (world == level
-                && mob != null
-                && shown > 0
-                && !GuideDef.chosen().equals(mobId)) { // another one takes over: this one goes first
+        GuideDef guide = GuideDef.of(GuideDef.chosen());
+        if (guide == null) return;
+        // another one takes over: this one goes first
+        if (world == level && mob != null && shown > 0 && !GuideDef.chosen().equals(mobId)) {
             if (!leaving) vanish();
             driven = 0;
             return;
@@ -218,10 +216,10 @@ public final class MobGuide {
         if (world != level
                 || mob == null
                 || !GuideDef.chosen().equals(mobId)
-                || !d.usable().equals(shape)) {
-            if (!create(level, d)) return;
+                || !guide.usable().equals(shape)) {
+            if (!create(level, guide)) return;
         }
-        settings(d);
+        settings(guide);
         if (aim.distSqr(lastAim) > 64) { // another target: the rest of the way changes, without stopping
             lastAim = aim;
             bestLeft = Double.MAX_VALUE;
@@ -314,14 +312,14 @@ public final class MobGuide {
         if (looked < 0 && (atEdge > 45 || noGain > 300)) looked = 0;
         if (looked >= 0 && landing == null) {
             for (int tries = 0; tries < 3 && landing == null; tries++) {
-                var s = GuideRoute.beyond(
+                var step = GuideRoute.beyond(
                         level,
                         (x, z) -> level.getChunkSource().hasChunk(x >> 4, z >> 4),
                         can,
                         mob.blockPosition(),
                         lastAim,
                         looked++);
-                if (s != null) landing = WayShape.point(s);
+                if (step != null) landing = WayShape.point(step);
                 if (looked >= GuideRoute.PLACES) looked = 0; // again: the world may have loaded further
             }
             if (landing != null) {
@@ -358,25 +356,25 @@ public final class MobGuide {
         Vec3 from = floatFrom, to = floatEnd;
         double far = WayShape.flat(from, to), climb = floatTop - from.y, down = floatTop - to.y;
         floated = Math.min(1, floated + 0.22 / Math.max(6, far + climb + down));
-        double s = floated * floated * (3 - 2 * floated),
+        double eased = floated * floated * (3 - 2 * floated),
                 up = climb / Math.max(1, far + climb + down),
                 over = 1 - down / Math.max(1, far + climb + down);
-        double across = Mth.clamp((s - up) / Math.max(0.01, over - up), 0, 1),
+        double across = Mth.clamp((eased - up) / Math.max(0.01, over - up), 0, 1),
                 y =
-                        s < up
-                                ? from.y + climb * s / up
-                                : s > over ? floatTop - down * (s - over) / Math.max(0.01, 1 - over) : floatTop;
-        Vec3 p = new Vec3(from.x + (to.x - from.x) * across, y, from.z + (to.z - from.z) * across);
-        mob.setPos(p.x, p.y, p.z);
+                        eased < up
+                                ? from.y + climb * eased / up
+                                : eased > over ? floatTop - down * (eased - over) / Math.max(0.01, 1 - over) : floatTop;
+        Vec3 place = new Vec3(from.x + (to.x - from.x) * across, y, from.z + (to.z - from.z) * across);
+        mob.setPos(place.x, place.y, place.z);
         float yaw = WayShape.yawTo(from, to);
         mob.setYRot(Mth.rotLerp(0.15f, mob.getYRot(), yaw));
         mob.yBodyRot = mob.yHeadRot = mob.getYRot();
         if (mob.tickCount % 2 == 0)
             level.addParticle(
                     ParticleTypes.CLOUD,
-                    p.x + (mob.getRandom().nextDouble() - 0.5) * mob.getBbWidth(),
-                    p.y,
-                    p.z + (mob.getRandom().nextDouble() - 0.5) * mob.getBbWidth(),
+                    place.x + (mob.getRandom().nextDouble() - 0.5) * mob.getBbWidth(),
+                    place.y,
+                    place.z + (mob.getRandom().nextDouble() - 0.5) * mob.getBbWidth(),
                     0,
                     -0.04,
                     0);
@@ -421,14 +419,14 @@ public final class MobGuide {
         driven = 0;
     }
 
-    private static boolean create(ClientLevel level, GuideDef d) {
+    private static boolean create(ClientLevel level, GuideDef guide) {
         forget();
         mobId = GuideDef.chosen();
-        shape = d.usable();
+        shape = guide.usable();
         // A model is carried by a creature that is never drawn: it only holds the place and the turns.
-        EntityType<?> t = model() ? EntityType.PIG : GuideDef.creature(shape);
+        EntityType<?> type = model() ? EntityType.PIG : GuideDef.creature(shape);
         try {
-            if (t != null && t.create(level) instanceof LivingEntity le) mob = le;
+            if (type != null && type.create(level) instanceof LivingEntity le) mob = le;
             if (mob == null) throw new IllegalStateException("not a creature");
         } catch (RuntimeException | LinkageError e) {
             broken("cannot be created", e);
@@ -462,11 +460,12 @@ public final class MobGuide {
     }
 
     /** What it can do: the choice, else what the creature itself says (it flies, it stands on lava). */
-    private static void settings(GuideDef d) {
-        if (!d.holds().equals(def.holds()) || mob.tickCount == 0) mob.setItemSlot(EquipmentSlot.MAINHAND, d.held());
-        def = d;
-        glides = glides(d, mob, shape);
-        can = can(d, mob, shape);
+    private static void settings(GuideDef guide) {
+        if (!guide.holds().equals(def.holds()) || mob.tickCount == 0)
+            mob.setItemSlot(EquipmentSlot.MAINHAND, guide.held());
+        def = guide;
+        glides = glides(guide, mob, shape);
+        can = can(guide, mob, shape);
     }
 
     private static boolean model(String shape) {
@@ -478,14 +477,14 @@ public final class MobGuide {
         return mob instanceof FlyingAnimal || mob instanceof FlyingMob || mob.isNoGravity();
     }
 
-    public static GuidePath.Can can(GuideDef d, LivingEntity mob, String shape) {
-        boolean auto = d.moves().isEmpty(), own = auto && !model(shape);
+    public static GuidePath.Can can(GuideDef guide, LivingEntity mob, String shape) {
+        boolean auto = guide.moves().isEmpty(), own = auto && !model(shape);
         return new GuidePath.Can(
-                auto || d.moves().contains("swim"),
-                glides(d, mob, shape)
-                        || d.moves().contains("water_walk")
+                auto || guide.moves().contains("swim"),
+                glides(guide, mob, shape)
+                        || guide.moves().contains("water_walk")
                         || own && mob.canStandOnFluid(Fluids.WATER.defaultFluidState()),
-                d.moves().contains("lava_walk") || own && mob.canStandOnFluid(Fluids.LAVA.defaultFluidState()));
+                guide.moves().contains("lava_walk") || own && mob.canStandOnFluid(Fluids.LAVA.defaultFluidState()));
     }
 
     // ------------------------------------------------------------------ the way
@@ -514,9 +513,8 @@ public final class MobGuide {
         }
         boolean none = way.isEmpty();
         double rest = length[length.length - 1] - along;
-        if (!none
-                && !turnOff
-                && (wayEnds || rest > 22 + pace * 60)) { // the faster the player, the earlier it looks ahead
+        // the faster the player, the earlier it looks ahead
+        if (!none && !turnOff && (wayEnds || rest > 22 + pace * 60)) {
             if (wayEnds && rest < 4 && speed < 0.02 && ++stuck > 60) { // at the edge: something may have opened since
                 stuck = 0;
                 wayEnds = false;
@@ -528,8 +526,8 @@ public final class MobGuide {
         if (turnOff) while (cutAt > 1 && length[cutAt] > along + 3 + pace * 10) cutAt--;
         Vec3 from = hidden ? footing(level, player) : none ? mob.position() : way.get(cutAt);
         double[] span = water(level, from.x, from.y, from.z);
-        if (span != null)
-            from = new Vec3(from.x, span[1], from.z); // under water: its way is found at the surface above
+        // under water: its way is found at the surface above
+        if (span != null) from = new Vec3(from.x, span[1], from.z);
         BlockPos start = BlockPos.containing(from.x, from.y + 0.1, from.z);
         searchExtends = !none && !hidden;
         search = new GuideRoute(
@@ -569,9 +567,8 @@ public final class MobGuide {
             cooldown = 10;
             return;
         }
-        Vec3 here = steps.size() < 2
-                ? footing(level, player)
-                : null; // not one step from there: it still comes to the player's side, then floats over
+        // not one step from there: it still comes to the player's side, then floats over
+        Vec3 here = steps.size() < 2 ? footing(level, player) : null;
         List<Vec3> found = here != null ? new ArrayList<>(List.of(here, here)) : WayShape.smooth(steps, path);
         stuck = 0;
         wayEnds = blocked || there || here != null;
@@ -627,18 +624,27 @@ public final class MobGuide {
     }
 
     /** The place along the way nearest to this point, between two places. Also measures how far aside it is. */
-    private static double place(Vec3 p, double from, double to) {
+    private static double place(Vec3 point, double from, double to) {
         double best = Double.MAX_VALUE, at = from;
         for (int i = index(Math.max(0, from)); i < way.size() - 1 && length[i] <= to; i++) {
-            Vec3 a = way.get(i), b = way.get(i + 1);
-            double dx = b.x - a.x,
-                    dz = b.z - a.z,
-                    l = dx * dx + dz * dz,
-                    f = l < 1.0E-9 ? 0 : Mth.clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / l, 0, 1);
-            double ex = a.x + dx * f - p.x, ez = a.z + dz * f - p.z, d = ex * ex + ez * ez;
+            Vec3 segmentStart = way.get(i), segmentEnd = way.get(i + 1);
+            double dx = segmentEnd.x - segmentStart.x,
+                    dz = segmentEnd.z - segmentStart.z,
+                    lengthSquared = dx * dx + dz * dz,
+                    fraction =
+                            lengthSquared < 1.0E-9
+                                    ? 0
+                                    : Mth.clamp(
+                                            ((point.x - segmentStart.x) * dx + (point.z - segmentStart.z) * dz)
+                                                    / lengthSquared,
+                                            0,
+                                            1);
+            double ex = segmentStart.x + dx * fraction - point.x,
+                    ez = segmentStart.z + dz * fraction - point.z,
+                    d = ex * ex + ez * ez;
             if (d < best) {
                 best = d;
-                at = length[i] + Math.sqrt(l) * f;
+                at = length[i] + Math.sqrt(lengthSquared) * fraction;
             }
         }
         aside = best == Double.MAX_VALUE ? 0 : Math.sqrt(best);
@@ -648,18 +654,18 @@ public final class MobGuide {
     // ------------------------------------------------------------------ the walk
 
     @SubscribeEvent
-    public static void onTick(ClientTickEvent.Post e) {
+    public static void onTick(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
         if (mob == null || mc.isPaused()) return;
         if (mc.level != world || mc.player == null) {
             forget();
             return;
         }
-        Vec3 p = mc.player.position();
-        double step = p.subtract(lastPlayer).horizontalDistance();
+        Vec3 playerPos = mc.player.position();
+        double step = playerPos.subtract(lastPlayer).horizontalDistance();
         if (step < 10) pace += (step - pace) * Math.min(0.5, 0.1 + pace * 0.1); // not a teleport
         still = pace < 0.02 ? still + 1 : 0;
-        lastPlayer = p;
+        lastPlayer = playerPos;
         shownO = shown;
         if (farewell > 0) farewell--;
         boolean wanted = driven > 0 && --driven > 0 || farewell > 10;
@@ -682,22 +688,22 @@ public final class MobGuide {
 
     /** One tick of its walk: how fast it goes, where that puts it, how high, and what it looks like doing it. */
     private static void walk(ClientLevel level, LocalPlayer player) {
-        LivingEntity g = mob;
-        g.setOldPosAndRot();
-        g.yBodyRotO = g.yBodyRot;
-        g.yHeadRotO = g.yHeadRot;
-        g.tickCount++;
+        LivingEntity creature = mob;
+        creature.setOldPosAndRot();
+        creature.yBodyRotO = creature.yBodyRot;
+        creature.yHeadRotO = creature.yHeadRot;
+        creature.tickCount++;
         if (floatEnd != null) {
             floating(level);
             return;
         }
-        Vec3 pos = g.position();
+        Vec3 pos = creature.position();
         double end = length[length.length - 1];
-        if (!way.isEmpty()) followPlayer(g, player, end);
+        if (!way.isEmpty()) followPlayer(creature, player, end);
         double gap = Math.min(along - playerAlong, pos.distanceTo(player.position()) * 1.6 + 2),
                 near = nearest() + pace * 3,
                 most = farthest() + pace * 5; // more room at high speed
-        double goal = wantedSpeed(g, gap, near, most);
+        double goal = wantedSpeed(creature, gap, near, most);
         if (doorAhead(level)) { // a closed door: the player opens it
             goal = 0;
             speed = Math.min(speed, 0.03);
@@ -709,7 +715,7 @@ public final class MobGuide {
         if (along == before) speed = 0;
         waiting = Math.abs(speed) > 0.01 ? 0 : waiting + 1;
         boolean go = waiting == 0;
-        Vec3 move = way.isEmpty() ? Vec3.ZERO : step(level, g, pos, end, go);
+        Vec3 move = way.isEmpty() ? Vec3.ZERO : step(level, creature, pos, end, go);
         double x = pos.x + move.x, z = pos.z + move.z, y = pos.y;
         double here = ground(level, x, y, z), ahead = here;
         if (move.horizontalDistance() > 1.0E-4) {
@@ -724,7 +730,7 @@ public final class MobGuide {
         swimming = wet && !can.onWater();
         deep = false;
         climb = 0;
-        y = swimming ? swim(level, g, player, x, y, z, here) : onLand(g, y, here, ahead, end);
+        y = swimming ? swim(level, creature, player, x, y, z, here) : onLand(creature, y, here, ahead, end);
         motion = swimming
                 ? "swim"
                 : glides
@@ -732,23 +738,26 @@ public final class MobGuide {
                         : !onGround && fall != 0
                                 ? "jump"
                                 : !go ? "idle" : wet ? "water_walk" : hot ? "lava_walk" : speed > 0.25 ? "run" : "walk";
-        g.setPos(x, y, z);
-        g.setOnGround(onGround);
-        float legs = g.walkAnimation.position();
-        if (lives) live(g);
-        if (g.walkAnimation.position() == legs)
-            g.walkAnimation.update(
-                    glides && !(g instanceof FlyingAnimal) ? 0 : (float) Math.min(1, move.horizontalDistance() * 4),
+        creature.setPos(x, y, z);
+        creature.setOnGround(onGround);
+        float legs = creature.walkAnimation.position();
+        if (lives) live(creature);
+        if (creature.walkAnimation.position() == legs)
+            creature.walkAnimation.update(
+                    glides && !(creature instanceof FlyingAnimal)
+                            ? 0
+                            : (float) Math.min(1, move.horizontalDistance() * 4),
                     0.4f);
-        look(g, player, go);
-        if (go) effects(level, g, move);
+        look(creature, player, go);
+        if (go) effects(level, creature, move);
     }
 
     /** Where the player is along the way, and how fast they go along it. */
-    private static void followPlayer(LivingEntity g, LocalPlayer player, double end) {
+    private static void followPlayer(LivingEntity creature, LocalPlayer player, double end) {
         double was = playerAlong, window = 3 + pace * 5;
         playerAlong = place(player.position(), was - window, was + window);
-        if (g.tickCount % 10 == 0) { // a corner cut, a jump down: the player may be much further along than it seems
+        // a corner cut, a jump down: the player may be much further along than it seems
+        if (creature.tickCount % 10 == 0) {
             double here0 = aside, found = place(player.position(), 0, end);
             if (aside < here0 - 1.5) playerAlong = found;
             else aside = here0;
@@ -757,7 +766,7 @@ public final class MobGuide {
     }
 
     /** The speed it would like: ahead of the player but never far, livelier or calmer as its settings say. */
-    private static double wantedSpeed(LivingEntity g, double gap, double near, double most) {
+    private static double wantedSpeed(LivingEntity creature, double gap, double near, double most) {
         double goal = 0;
         if (greet > 0) greet--;
         else if (farewell == 0 && !way.isEmpty()) {
@@ -765,23 +774,22 @@ public final class MobGuide {
             if (--burstTicks <= 0) { // like an animal on a path: trots for a while, then takes it easy
                 boolean trot = burstTo <= 0;
                 burstTo = trot
-                        ? 0.15 + g.getRandom().nextDouble() * 0.25
-                        : -0.12 * g.getRandom().nextDouble();
+                        ? 0.15 + creature.getRandom().nextDouble() * 0.25
+                        : -0.12 * creature.getRandom().nextDouble();
                 burstTicks = trot
-                        ? 25 + g.getRandom().nextInt(40)
-                        : 60 + g.getRandom().nextInt(120);
+                        ? 25 + creature.getRandom().nextInt(40)
+                        : 60 + creature.getRandom().nextInt(120);
             }
             burst += (burstTo * lively - burst) * 0.03;
             double walk = Math.max(playerSpeed, 0);
             if (still == 0) habit += (pace - habit) * 0.02;
             double calm = Mth.clamp(habit * 0.8, 0.09, 0.22); // its own pace, when the player gives none
-            if (still
-                    > 0) { // the player has stopped: it goes on to its farthest place, never round a corner, and waits
-                // there
-                if (waitAt <= 0) waitAt = farthest() - g.getRandom().nextDouble() * 2;
+            // the player has stopped: it goes on to its farthest place, never round a corner, and waits there
+            if (still > 0) {
+                if (waitAt <= 0) waitAt = farthest() - creature.getRandom().nextDouble() * 2;
                 else if (gap > waitAt - 0.5
                         && waitAt < farthest() + 1.5
-                        && g.getRandom().nextInt(160) == 0) waitAt += 0.8 * lively; // a small step while waiting
+                        && creature.getRandom().nextInt(160) == 0) waitAt += 0.8 * lively; // a small step while waiting
                 double left = waitAt - gap;
                 goal = !openAhead || left < 0.3 ? 0 : Math.min(calm * (1 + burst * 0.5), 0.03 + left * 0.1);
             } else {
@@ -792,8 +800,8 @@ public final class MobGuide {
                             + (near - gap)
                                     * Math.max(0.05, pace * 0.25); // the closer the player, the faster: never passed
                 else {
-                    double ease =
-                            Mth.clamp((most - gap) / 4, 0, 1); // close to its farthest place: the player's own speed
+                    // close to its farthest place: the player's own speed
+                    double ease = Mth.clamp((most - gap) / 4, 0, 1);
                     double b = gap < near + 1.5 ? Math.max(0, burst) : burst;
                     goal = Math.max(walk + (faster * (1 + b) - walk) * ease, ease > 0 ? calm * 0.7 * ease : 0);
                     if (gap > most) goal = Math.max(0, walk * (1 - (gap - most) * 0.08));
@@ -822,13 +830,13 @@ public final class MobGuide {
     }
 
     /** Its next step, on the line or a little beside it, and its body turned that way. */
-    private static Vec3 step(ClientLevel level, LivingEntity g, Vec3 pos, double end, boolean go) {
+    private static Vec3 step(ClientLevel level, LivingEntity creature, Vec3 pos, double end, boolean go) {
         Vec3 to = pointAt(along);
         // Not quite on the line: a little to one side, then the other, where there is room.
-        Vec3 a = pointAt(Math.max(0, along - 0.5)),
-                b = pointAt(Math.min(end, along + 0.5)),
-                dir = new Vec3(b.x - a.x, 0, b.z - a.z).normalize();
-        double side = go ? drift(g.tickCount, 40) * 0.6 * def.liveliness() : sway;
+        Vec3 behind = pointAt(Math.max(0, along - 0.5)),
+                before = pointAt(Math.min(end, along + 0.5)),
+                dir = new Vec3(before.x - behind.x, 0, before.z - behind.z).normalize();
+        double side = go ? drift(creature.tickCount, 40) * 0.6 * def.liveliness() : sway;
         if (!roomAt(
                 level,
                 to.x - dir.z * (side + Math.signum(side) * 0.35),
@@ -840,13 +848,14 @@ public final class MobGuide {
             to = to.add(-dir.z * sway, 0, dir.x * sway);
         else sway *= 0.5;
         Vec3 move = new Vec3(to.x - pos.x, 0, to.z - pos.z);
-        double l = move.horizontalDistance(), step = speed + 0.06; // joins the line smoothly when it is a little off it
-        if (l > step) move = move.scale(step / l);
+        // joins the line smoothly when it is a little off it
+        double distance = move.horizontalDistance(), step = speed + 0.06;
+        if (distance > step) move = move.scale(step / distance);
         if (go) { // turns like a body, toward where it will be in a moment
             Vec3 next = pointAt(Mth.clamp(along + 1 + speed * 3, 0, end));
             if (WayShape.flat(next, pos) > 0.2)
-                g.yBodyRot += Mth.clamp(
-                        Mth.wrapDegrees(WayShape.yawTo(pos, next) - g.yBodyRot) * 0.18f,
+                creature.yBodyRot += Mth.clamp(
+                        Mth.wrapDegrees(WayShape.yawTo(pos, next) - creature.yBodyRot) * 0.18f,
                         -12 - (float) speed * 40,
                         12 + (float) speed * 40);
         }
@@ -855,27 +864,27 @@ public final class MobGuide {
 
     /** Its height in the water: at the surface, or as deep as the player who dives. */
     private static double swim(
-            ClientLevel level, LivingEntity g, LocalPlayer player, double x, double y, double z, double here) {
+            ClientLevel level, LivingEntity creature, LocalPlayer player, double x, double y, double z, double here) {
         fall = 0;
         onGround = false;
         double[] span = water(level, x, y, z);
-        if (span != null
-                && player.isUnderWater()) { // the player dives: so does it, to their depth, always in the water
+        // the player dives: so does it, to their depth, always in the water
+        if (span != null && player.isUnderWater()) {
             double want = Mth.clamp(player.getY() + 0.2, span[0] + 0.05, Math.max(span[0] + 0.05, span[1] - 0.55))
-                    + Math.sin(g.tickCount * 0.1) * 0.05;
+                    + Math.sin(creature.tickCount * 0.1) * 0.05;
             double was = y;
             y += Mth.clamp((want - y) * 0.12, -0.22, 0.22); // eases down and up like a body in water
             climb = y - was;
             deep = y < span[1] - 0.3;
         } else { // at the surface, bobbing; back up gently from below
-            double want = (span != null ? span[1] : here) + Math.sin(g.tickCount * 0.15) * 0.06;
+            double want = (span != null ? span[1] : here) + Math.sin(creature.tickCount * 0.15) * 0.06;
             y += want < y - 0.3 ? (want - y) * 0.3 : Mth.clamp((want - y) * 0.3, -0.22, 0.22);
         }
         return y;
     }
 
     /** Its height out of the water: gliding, running over everything, or on its feet, with jumps and falls. */
-    private static double onLand(LivingEntity g, double y, double here, double ahead, double end) {
+    private static double onLand(LivingEntity creature, double y, double here, double ahead, double end) {
         double line = way.isEmpty() ? here : pointAt(along).y,
                 further = way.isEmpty() ? here : pointAt(Math.min(end, along + 1.2)).y;
         if (glides) { // half a block above the ground, over steps and small holes alike
@@ -883,7 +892,7 @@ public final class MobGuide {
             onGround = false;
             y += (Math.max(Math.max(here, ahead), Math.max(line, further))
                             + 0.5
-                            + Math.sin(g.tickCount * 0.1) * 0.1
+                            + Math.sin(creature.tickCount * 0.1) * 0.1
                             - y)
                     * 0.2;
             if (y < here) y = here;
@@ -893,10 +902,8 @@ public final class MobGuide {
             fall = 0;
             onGround = true;
         } else {
-            if (onGround
-                    && (ahead - y > 0.6
-                            || ahead < y - 1.25
-                                    && further > y - 0.7)) { // jumps, as any creature does: up a step, or over a hole
+            // jumps, as any creature does: up a step, or over a hole
+            if (onGround && (ahead - y > 0.6 || ahead < y - 1.25 && further > y - 0.7)) {
                 fall = 0.42;
                 onGround = false;
                 speed = Math.max(speed, 0.15);
@@ -919,41 +926,41 @@ public final class MobGuide {
     /** Its own life (wings, fins, tail, poses) runs too, out of the world, and may not move it. Off at the first error. */
     private static boolean lives;
 
-    private static void live(LivingEntity g) {
-        Vec3 at = g.position();
-        double xo = g.xo, yo = g.yo, zo = g.zo;
-        float body = g.yBodyRot,
-                bodyO = g.yBodyRotO,
-                head = g.yHeadRot,
-                headO = g.yHeadRotO,
-                yRot = g.getYRot(),
-                yRotO = g.yRotO,
-                xRot = g.getXRot(),
-                xRotO = g.xRotO;
-        int age = g.tickCount;
+    private static void live(LivingEntity creature) {
+        Vec3 at = creature.position();
+        double xo = creature.xo, yo = creature.yo, zo = creature.zo;
+        float body = creature.yBodyRot,
+                bodyO = creature.yBodyRotO,
+                head = creature.yHeadRot,
+                headO = creature.yHeadRotO,
+                yRot = creature.getYRot(),
+                yRotO = creature.yRotO,
+                xRot = creature.getXRot(),
+                xRotO = creature.xRotO;
+        int age = creature.tickCount;
         try {
-            g.tick();
+            creature.tick();
         } catch (RuntimeException | LinkageError e) {
             lives = false;
             GuidingWind.LOGGER.info("Guide {}: only its legs will move ({})", shape, e.toString());
         }
-        g.setPos(at);
-        g.xo = g.xOld = xo;
-        g.yo = g.yOld = yo;
-        g.zo = g.zOld = zo;
-        g.yBodyRot = body;
-        g.yBodyRotO = bodyO;
-        g.yHeadRot = head;
-        g.yHeadRotO = headO;
-        g.setYRot(yRot);
-        g.yRotO = yRotO;
-        g.setXRot(xRot);
-        g.xRotO = xRotO;
-        g.tickCount = age;
-        g.setOnGround(onGround);
-        g.setDeltaMovement(Vec3.ZERO);
-        g.noPhysics = true;
-        g.hurtTime = g.deathTime = 0;
+        creature.setPos(at);
+        creature.xo = creature.xOld = xo;
+        creature.yo = creature.yOld = yo;
+        creature.zo = creature.zOld = zo;
+        creature.yBodyRot = body;
+        creature.yBodyRotO = bodyO;
+        creature.yHeadRot = head;
+        creature.yHeadRotO = headO;
+        creature.setYRot(yRot);
+        creature.yRotO = yRotO;
+        creature.setXRot(xRot);
+        creature.xRotO = xRotO;
+        creature.tickCount = age;
+        creature.setOnGround(onGround);
+        creature.setDeltaMovement(Vec3.ZERO);
+        creature.noPhysics = true;
+        creature.hurtTime = creature.deathTime = 0;
     }
 
     /** What each motion leaves around it; the pack may choose other particles. */
@@ -967,44 +974,43 @@ public final class MobGuide {
             "glide",
             List.of("minecraft:white_ash"));
 
-    private static void effects(ClientLevel level, LivingEntity g, Vec3 move) {
+    private static void effects(ClientLevel level, LivingEntity creature, Vec3 move) {
         if (Minecraft.getInstance().options.particles().get() == ParticleStatus.MINIMAL) return;
-        var r = g.getRandom();
+        var random = creature.getRandom();
         List<String> list = def.effects().getOrDefault(motion, EFFECTS.getOrDefault(motion, List.of()));
-        double w = Math.min(0.8, g.getBbWidth() * 0.5 * shrink(g));
+        double w = Math.min(0.8, creature.getBbWidth() * 0.5 * shrink(creature));
         Vec3 dir = move.horizontalDistance() > 1.0E-4 ? move.normalize() : Vec3.ZERO;
         if (list.isEmpty()) { // on foot: a little of the ground it steps on
             if (!onGround
                     || speed < 0.1
-                    || g.tickCount % (speed > 0.25 ? 2 : 5) != 0
+                    || creature.tickCount % (speed > 0.25 ? 2 : 5) != 0
                     || def.effects().containsKey(motion)) return;
-            BlockPos under = BlockPos.containing(g.getX(), g.getY() - 0.2, g.getZ());
-            var s = level.getBlockState(under);
-            if (s.getRenderShape() != RenderShape.INVISIBLE && !s.isAir())
+            BlockPos under = BlockPos.containing(creature.getX(), creature.getY() - 0.2, creature.getZ());
+            var state = level.getBlockState(under);
+            if (state.getRenderShape() != RenderShape.INVISIBLE && !state.isAir())
                 level.addParticle(
-                        new BlockParticleOption(ParticleTypes.BLOCK, s),
-                        g.getX() + (r.nextDouble() - 0.5) * w,
-                        g.getY() + 0.1,
-                        g.getZ() + (r.nextDouble() - 0.5) * w,
+                        new BlockParticleOption(ParticleTypes.BLOCK, state),
+                        creature.getX() + (random.nextDouble() - 0.5) * w,
+                        creature.getY() + 0.1,
+                        creature.getZ() + (random.nextDouble() - 0.5) * w,
                         -dir.x * 0.5,
                         0.8,
                         -dir.z * 0.5);
             return;
         }
         for (int i = motion.equals("swim") ? 2 : 1; i > 0; i--) {
-            if (motion.equals("glide") && r.nextInt(3) != 0) continue;
-            String name = list.get(r.nextInt(list.size()));
+            if (motion.equals("glide") && random.nextInt(3) != 0) continue;
+            String name = list.get(random.nextInt(list.size()));
             if (deep && name.equals("minecraft:splash")) continue; // no splashes far below the surface
-            var o = WindParticles.options(name);
-            if (o == null) continue;
-            double front = motion.equals("swim")
-                    ? w + 0.3
-                    : -w * 0.3; // a burst of bubbles pushed forward; the others at its feet
+            var options = WindParticles.options(name);
+            if (options == null) continue;
+            // a burst of bubbles pushed forward; the others at its feet
+            double front = motion.equals("swim") ? w + 0.3 : -w * 0.3;
             level.addParticle(
-                    o,
-                    g.getX() + dir.x * front + (r.nextDouble() - 0.5) * w * 1.6,
-                    g.getY() + (motion.equals("swim") ? -0.1 + r.nextDouble() * 0.4 : 0.05),
-                    g.getZ() + dir.z * front + (r.nextDouble() - 0.5) * w * 1.6,
+                    options,
+                    creature.getX() + dir.x * front + (random.nextDouble() - 0.5) * w * 1.6,
+                    creature.getY() + (motion.equals("swim") ? -0.1 + random.nextDouble() * 0.4 : 0.05),
+                    creature.getZ() + dir.z * front + (random.nextDouble() - 0.5) * w * 1.6,
                     dir.x * (speed + 0.1),
                     0.02,
                     dir.z * (speed + 0.1));
@@ -1044,39 +1050,38 @@ public final class MobGuide {
     }
 
     /** Where it looks: its way, and the player when it waits, and a glance back from time to time. */
-    private static void look(LivingEntity g, LocalPlayer player, boolean go) {
+    private static void look(LivingEntity creature, LocalPlayer player, boolean go) {
         if (glance > 0) glance--;
-        else if (go && g.getRandom().nextInt(120) == 0)
-            glance = 15 + g.getRandom().nextInt(25);
-        float yaw = g.yBodyRot, pitch = 0;
+        else if (go && creature.getRandom().nextInt(120) == 0)
+            glance = 15 + creature.getRandom().nextInt(25);
+        float yaw = creature.yBodyRot, pitch = 0;
         boolean stopped = !go && wayEnds && farewell == 0 && left == 0 && length[length.length - 1] - along < 1;
         if (stopped && waiting % 140 > 50) { // no way on: it shows the direction, then looks back at the player
-            yaw = (float)
-                    Math.toDegrees(Math.atan2(-(lastAim.getX() + 0.5 - g.getX()), lastAim.getZ() + 0.5 - g.getZ()));
+            yaw = (float) Math.toDegrees(
+                    Math.atan2(-(lastAim.getX() + 0.5 - creature.getX()), lastAim.getZ() + 0.5 - creature.getZ()));
         } else if (!go && waiting > 8 || glance > 0) {
-            Vec3 d = player.getEyePosition().subtract(g.getEyePosition());
+            Vec3 d = player.getEyePosition().subtract(creature.getEyePosition());
             yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
             pitch = (float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance()));
         }
-        float turn = Mth.wrapDegrees(yaw - g.yBodyRot);
-        if (!go && Math.abs(turn) > 50)
-            g.yBodyRot = Mth.approachDegrees(g.yBodyRot, yaw, 7); // the body follows the head
-        g.yHeadRot = Mth.approachDegrees(g.yHeadRot, g.yBodyRot + Mth.clamp(turn, -75, 75), 9);
-        g.setYRot(g.yBodyRot);
-        if (deep && go)
-            pitch = (float)
-                    -Math.toDegrees(Math.atan2(climb, Math.max(0.05, speed))); // leans the way it swims, up or down
-        g.setXRot(Mth.approachDegrees(g.getXRot(), Mth.clamp(pitch, -40, 40), 5));
+        float turn = Mth.wrapDegrees(yaw - creature.yBodyRot);
+        // the body follows the head
+        if (!go && Math.abs(turn) > 50) creature.yBodyRot = Mth.approachDegrees(creature.yBodyRot, yaw, 7);
+        creature.yHeadRot = Mth.approachDegrees(creature.yHeadRot, creature.yBodyRot + Mth.clamp(turn, -75, 75), 9);
+        creature.setYRot(creature.yBodyRot);
+        // leans the way it swims, up or down
+        if (deep && go) pitch = (float) -Math.toDegrees(Math.atan2(climb, Math.max(0.05, speed)));
+        creature.setXRot(Mth.approachDegrees(creature.getXRot(), Mth.clamp(pitch, -40, 40), 5));
     }
 
     /** The water around this height: its lowest place for the feet and where they are when swimming at its surface; null if none. */
     private static double @Nullable [] water(ClientLevel level, double x, double y, double z) {
-        var m = new BlockPos.MutableBlockPos(Mth.floor(x), Mth.floor(y + 0.5), Mth.floor(z));
-        for (int i = 0; i < 3 && !wet(level, m); i++) m.move(0, -1, 0); // feet just above it, at the surface
-        if (!wet(level, m)) return null;
-        int start = m.getY(), top = start, bottom = start;
-        while (top - start < 48 && wet(level, m.setY(top + 1))) top++;
-        while (start - bottom < 48 && wet(level, m.setY(bottom - 1))) bottom--;
+        var cursor = new BlockPos.MutableBlockPos(Mth.floor(x), Mth.floor(y + 0.5), Mth.floor(z));
+        for (int i = 0; i < 3 && !wet(level, cursor); i++) cursor.move(0, -1, 0); // feet just above it, at the surface
+        if (!wet(level, cursor)) return null;
+        int start = cursor.getY(), top = start, bottom = start;
+        while (top - start < 48 && wet(level, cursor.setY(top + 1))) top++;
+        while (start - bottom < 48 && wet(level, cursor.setY(bottom - 1))) bottom--;
         return new double[] {bottom, top + 0.45};
     }
 
@@ -1086,13 +1091,13 @@ public final class MobGuide {
 
     /** The ground under (or just above) this height: the top of the first thing one can stand on, or the water's surface. */
     private static double ground(ClientLevel level, double x, double y, double z) {
-        var m = new BlockPos.MutableBlockPos();
+        var cursor = new BlockPos.MutableBlockPos();
         for (int by = Mth.floor(y + 1.3); by > Mth.floor(y) - 14; by--) {
-            m.set(Mth.floor(x), by, Mth.floor(z));
-            var s = level.getBlockState(m);
-            if (s.getFluidState().is(FluidTags.WATER)) return by + (can.onWater() ? 0.9 : 0.45);
-            if (can.onLava() && s.getFluidState().is(FluidTags.LAVA)) return by + 0.9;
-            var shape = s.getBlock() instanceof DoorBlock ? Shapes.empty() : s.getCollisionShape(level, m);
+            cursor.set(Mth.floor(x), by, Mth.floor(z));
+            var state = level.getBlockState(cursor);
+            if (state.getFluidState().is(FluidTags.WATER)) return by + (can.onWater() ? 0.9 : 0.45);
+            if (can.onLava() && state.getFluidState().is(FluidTags.LAVA)) return by + 0.9;
+            var shape = state.getBlock() instanceof DoorBlock ? Shapes.empty() : state.getCollisionShape(level, cursor);
             if (!shape.isEmpty() && by + shape.max(Direction.Axis.Y) <= y + 1.3)
                 return by + shape.max(Direction.Axis.Y);
         }
@@ -1102,25 +1107,29 @@ public final class MobGuide {
     // ------------------------------------------------------------------ the image
 
     @SubscribeEvent
-    public static void onRender(RenderLevelStageEvent e) {
-        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || mob == null || shown <= 0) return;
+    public static void onRender(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || mob == null || shown <= 0) return;
         var mc = Minecraft.getInstance();
         if (mc.level != world) return;
-        Entity g = mob;
-        float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false), size = Mth.lerp(pt, shownO, shown);
-        size *= (float) shrink(g); // it grows as it appears
-        Vec3 cam = e.getCamera().getPosition();
-        double x = Mth.lerp(pt, g.xo, g.getX()), y = Mth.lerp(pt, g.yo, g.getY()), z = Mth.lerp(pt, g.zo, g.getZ());
-        PoseStack pose = e.getPoseStack();
+        Entity creature = mob;
+        float pt = event.getPartialTick().getGameTimeDeltaPartialTick(false), size = Mth.lerp(pt, shownO, shown);
+        size *= (float) shrink(creature); // it grows as it appears
+        Vec3 cam = event.getCamera().getPosition();
+        double x = Mth.lerp(pt, creature.xo, creature.getX()),
+                y = Mth.lerp(pt, creature.yo, creature.getY()),
+                z = Mth.lerp(pt, creature.zo, creature.getZ());
+        PoseStack pose = event.getPoseStack();
         var buffers = mc.renderBuffers().bufferSource();
         PoseStack.Pose before = pose.last();
         pose.pushPose();
         pose.translate(x - cam.x, y - cam.y, z - cam.z);
         pose.scale(size, size, size);
         try {
-            int light = mc.getEntityRenderDispatcher().getPackedLightCoords(g, pt);
+            int light = mc.getEntityRenderDispatcher().getPackedLightCoords(creature, pt);
             MultiBufferSource look = def.ghost() ? new GhostBuffers(buffers, 0.45f) : buffers;
-            if (!model()) mc.getEntityRenderDispatcher().render(g, 0, 0, 0, g.getViewYRot(pt), pt, pose, look, light);
+            if (!model())
+                mc.getEntityRenderDispatcher()
+                        .render(creature, 0, 0, 0, creature.getViewYRot(pt), pt, pose, look, light);
             else drawModel(shape, def, motion, speed, mob, pt, light, pose, look, buffers);
             buffers.endBatch();
         } catch (RuntimeException | LinkageError ex) {
@@ -1135,13 +1144,13 @@ public final class MobGuide {
             GuideDef def,
             String motion,
             double speed,
-            LivingEntity g,
+            LivingEntity creature,
             float pt,
             int light,
             PoseStack pose,
             MultiBufferSource look,
             MultiBufferSource.BufferSource buffers) {
-        float yaw = Mth.rotLerp(pt, g.yBodyRotO, g.yBodyRot);
+        float yaw = Mth.rotLerp(pt, creature.yBodyRotO, creature.yBodyRot);
         if (shape.startsWith("gecko:")) {
             pose.mulPose(Axis.YP.rotationDegrees(180 - yaw));
             String id = shape.substring(6);
@@ -1152,8 +1161,9 @@ public final class MobGuide {
         pose.translate(0, 0.4, 0);
         pose.mulPose(Axis.YP.rotationDegrees(-yaw));
         pose.mulPose(Axis.ZP.rotationDegrees(
-                (float) Math.sin(g.walkAnimation.position(pt) * 0.66f) * 7 * g.walkAnimation.speed(pt)));
-        WindObjects.draw(shape, false, WindDef.neutral("ally"), 0, 1, 0, g.tickCount, pt, 1, 1, light, pose, buffers);
+                (float) Math.sin(creature.walkAnimation.position(pt) * 0.66f) * 7 * creature.walkAnimation.speed(pt)));
+        WindObjects.draw(
+                shape, false, WindDef.neutral("ally"), 0, 1, 0, creature.tickCount, pt, 1, 1, light, pose, buffers);
     }
 
     private MobGuide() {}

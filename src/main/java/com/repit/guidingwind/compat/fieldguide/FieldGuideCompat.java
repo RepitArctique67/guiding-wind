@@ -48,22 +48,22 @@ public final class FieldGuideCompat {
     /** Keeps the entries that are living mobs (variant suffix removed), sorted by id, no duplicates. */
     public static List<EntityType<?>> mobs(Collection<String> entries) {
         TreeMap<String, EntityType<?>> out = new TreeMap<>();
-        for (String e : entries) {
-            if (e == null) continue;
-            int hash = e.indexOf('#');
-            String s = hash >= 0 ? e.substring(0, hash) : e;
+        for (String entry : entries) {
+            if (entry == null) continue;
+            int hash = entry.indexOf('#');
+            String subject = hash >= 0 ? entry.substring(0, hash) : entry;
             // Field Guide 1.27 stores canonical ids typed by kind: "entity:minecraft/fox" (= minecraft:fox);
             // "block:..." / "item:..." entries are not mobs. Plain "minecraft:fox" is accepted too.
-            if (s.startsWith("entity:")) {
-                String rest = s.substring("entity:".length());
+            if (subject.startsWith("entity:")) {
+                String rest = subject.substring("entity:".length());
                 int slash = rest.indexOf('/');
                 if (slash <= 0) continue;
-                s = rest.substring(0, slash) + ":" + rest.substring(slash + 1);
-            } else if (s.indexOf(':') > 0
-                    && s.substring(0, s.indexOf(':')).matches("block|item|plant|structure|biome")) {
+                subject = rest.substring(0, slash) + ":" + rest.substring(slash + 1);
+            } else if (subject.indexOf(':') > 0
+                    && subject.substring(0, subject.indexOf(':')).matches("block|item|plant|structure|biome")) {
                 continue;
             }
-            ResourceLocation id = ResourceLocation.tryParse(s);
+            ResourceLocation id = ResourceLocation.tryParse(subject);
             if (id == null) continue;
             BuiltInRegistries.ENTITY_TYPE
                     .getOptional(id)

@@ -65,24 +65,24 @@ public final class StructurePreview {
         if (cached != null && UNFINISHED.getOrDefault(structureId, TRIES) >= TRIES) return cached;
         // Built outside the map (it can take seconds): structures and biomes are built on two threads side by side.
         String id = structureId;
-        String key = id + "#"
-                + definition(server, id); // a datapack that redefines this id in another world gets its own entry
-        List<Long> v = PreviewDiskCache.load(key); // built once, ever (shared by all worlds)
-        if (v == null) {
+        // a datapack that redefines this id in another world gets its own entry
+        String key = id + "#" + definition(server, id);
+        List<Long> voxels = PreviewDiskCache.load(key); // built once, ever (shared by all worlds)
+        if (voxels == null) {
             CUT.set(false);
-            v = id.startsWith(BiomePreview.PREFIX)
+            voxels = id.startsWith(BiomePreview.PREFIX)
                     ? BiomePreview.build(server, id.substring(BiomePreview.PREFIX.length()))
                     : build(server, id);
             if (CUT.get()) { // out of time (a busy computer): shown as it is, tried again next time, never kept on disk
                 UNFINISHED.merge(id, 1, Integer::sum);
-                if (cached != null && cached.size() >= v.size()) return cached;
+                if (cached != null && cached.size() >= voxels.size()) return cached;
             } else {
                 UNFINISHED.remove(id);
-                if (!v.isEmpty()) PreviewDiskCache.save(key, v);
+                if (!voxels.isEmpty()) PreviewDiskCache.save(key, voxels);
             }
         } else UNFINISHED.remove(id);
-        CACHE.put(id, v);
-        return v;
+        CACHE.put(id, voxels);
+        return voxels;
     }
 
     /** A short hash of the structure's or biome's definition in this world (its JSON as the registry holds it). */
@@ -106,6 +106,7 @@ public final class StructurePreview {
                             .orElse(null);
             return json == null ? "0" : Integer.toHexString(json.toString().hashCode() * 31 + pieces(server));
         } catch (RuntimeException e) {
+            // cannot be written as JSON: "0", so its preview is not told apart from an older one
             return "0";
         }
     }
@@ -120,13 +121,13 @@ public final class StructurePreview {
                 .toList()
                 .hashCode();
         var ops = server.registryAccess().createSerializationContext(JsonOps.INSTANCE);
-        for (var e : server.registryAccess()
+        for (var entry : server.registryAccess()
                 .registryOrThrow(Registries.TEMPLATE_POOL)
                 .entrySet()) {
             try {
-                h += (e.getKey().location() + "="
+                h += (entry.getKey().location() + "="
                                 + StructureTemplatePool.DIRECT_CODEC
-                                        .encodeStart(ops, e.getValue())
+                                        .encodeStart(ops, entry.getValue())
                                         .result()
                                         .map(Object::toString)
                                         .orElse(""))
@@ -152,24 +153,24 @@ public final class StructurePreview {
      */
     private static List<Long> build(MinecraftServer server, String structureId) {
         START.remove(); // an unknown id must not reuse the start of the previous structure
-        List<Long> v = buildBlocks(server, structureId);
+        List<Long> voxels = buildBlocks(server, structureId);
         StructureStart start = START.get();
-        if (!v.isEmpty() || start == null) return v;
+        if (!voxels.isEmpty() || start == null) return voxels;
         Map<BlockPos, BlockState> shell = new HashMap<>();
         BlockState ink = Blocks.STONE.defaultBlockState();
         for (StructurePiece piece : start.getPieces()) {
-            BoundingBox b = piece.getBoundingBox();
-            for (int x = b.minX(); x <= b.maxX() && shell.size() < 300_000; x++)
-                for (int y = b.minY(); y <= b.maxY(); y++)
-                    for (int z = b.minZ(); z <= b.maxZ(); z++)
-                        if (x == b.minX()
-                                || x == b.maxX()
-                                || y == b.minY()
-                                || y == b.maxY()
-                                || z == b.minZ()
-                                || z == b.maxZ()) shell.put(new BlockPos(x, y, z), ink);
+            BoundingBox box = piece.getBoundingBox();
+            for (int x = box.minX(); x <= box.maxX() && shell.size() < 300_000; x++)
+                for (int y = box.minY(); y <= box.maxY(); y++)
+                    for (int z = box.minZ(); z <= box.maxZ(); z++)
+                        if (x == box.minX()
+                                || x == box.maxX()
+                                || y == box.minY()
+                                || y == box.maxY()
+                                || z == box.minZ()
+                                || z == box.maxZ()) shell.put(new BlockPos(x, y, z), ink);
         }
-        if (shell.isEmpty()) return v;
+        if (shell.isEmpty()) return voxels;
         List<Long> out = new ArrayList<>(Voxels.pack(shell));
         out.add(SILHOUETTE);
         return out;
@@ -243,23 +244,24 @@ public final class StructurePreview {
             }
             return out;
         } catch (Exception e) {
+            // a damaged or unusual file: no preview from it
             return List.of();
         }
     }
 
     /** First template location found in a pool's JSON (single or legacy elements, nested lists). */
-    private static String firstLocation(JsonElement e) {
-        if (e == null) return null;
-        if (e.isJsonObject()) {
-            JsonObject o = e.getAsJsonObject();
-            if (o.has("location") && o.get("location").isJsonPrimitive())
-                return o.get("location").getAsString();
-            for (var c : o.entrySet()) {
+    private static String firstLocation(JsonElement element) {
+        if (element == null) return null;
+        if (element.isJsonObject()) {
+            JsonObject json = element.getAsJsonObject();
+            if (json.has("location") && json.get("location").isJsonPrimitive())
+                return json.get("location").getAsString();
+            for (var c : json.entrySet()) {
                 String r = firstLocation(c.getValue());
                 if (r != null) return r;
             }
-        } else if (e.isJsonArray()) {
-            for (JsonElement c : e.getAsJsonArray()) {
+        } else if (element.isJsonArray()) {
+            for (JsonElement c : element.getAsJsonArray()) {
                 String r = firstLocation(c);
                 if (r != null) return r;
             }
@@ -289,12 +291,6 @@ public final class StructurePreview {
         {-1800, -900}
     };
 
-    /**
-     * The whole structure as the game would build it: {@link Structure#generate} (biome check lifted) gives every
-     * piece, then each piece is placed into a fake {@link WorldGenLevel} that only records the blocks set. Works for
-     * jigsaw structures (all pieces) and Java-built ones (strongholds, fortresses...), from any mod. A piece that needs
-     * more than a fake world can give is skipped (its blocks set so far are kept).
-     */
     /** Why the last full generation gave nothing (for the logs and the diagnostic test). */
     private static final ThreadLocal<String> WHY = ThreadLocal.withInitial(() -> "");
 
@@ -306,6 +302,12 @@ public final class StructurePreview {
     /** The last valid start found (its pieces' boxes give the silhouette when nothing could be built). */
     private static final ThreadLocal<StructureStart> START = new ThreadLocal<>();
 
+    /**
+     * The whole structure as the game would build it: {@link Structure#generate} (biome check lifted) gives every
+     * piece, then each piece is placed into a fake {@link WorldGenLevel} that only records the blocks set. Works for
+     * jigsaw structures (all pieces) and Java-built ones (strongholds, fortresses...), from any mod. A piece that needs
+     * more than a fake world can give is skipped (its blocks set so far are kept).
+     */
     static Map<BlockPos, BlockState> generateFull(MinecraftServer server, Structure structure) {
         WHY.set("no valid start at any tried spot");
         START.remove();
@@ -483,23 +485,24 @@ public final class StructurePreview {
                 }
             }
         } catch (RuntimeException | LinkageError ignored) {
+            // a placement of another mod that cannot answer here: the places found so far
         }
         return out;
     }
 
     /** The blocks written straight into the scratch chunks (not through the world), added to the preview. */
     private static void harvest(Map<Long, ProtoChunk> chunks, Map<BlockPos, BlockState> blocks) {
-        for (var c : chunks.values()) {
-            var sections = c.getSections();
+        for (var chunk : chunks.values()) {
+            var sections = chunk.getSections();
             for (int i = 0; i < sections.length; i++) {
-                var s = sections[i];
-                if (s == null || s.hasOnlyAir()) continue;
-                int by = SectionPos.sectionToBlockCoord(c.getSectionYFromSectionIndex(i));
-                int bx = c.getPos().getMinBlockX(), bz = c.getPos().getMinBlockZ();
+                var section = sections[i];
+                if (section == null || section.hasOnlyAir()) continue;
+                int by = SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(i));
+                int bx = chunk.getPos().getMinBlockX(), bz = chunk.getPos().getMinBlockZ();
                 for (int y = 0; y < 16; y++)
                     for (int z = 0; z < 16; z++)
                         for (int x = 0; x < 16; x++) {
-                            BlockState st = s.getBlockState(x, y, z);
+                            BlockState st = section.getBlockState(x, y, z);
                             if (!st.isAir()) blocks.putIfAbsent(new BlockPos(bx + x, by + y, bz + z), st);
                         }
             }

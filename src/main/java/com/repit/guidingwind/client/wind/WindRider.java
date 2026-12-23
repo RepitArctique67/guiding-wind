@@ -48,10 +48,10 @@ final class WindRider extends Particle {
     }
 
     /** How it is drawn: same images, but see-through allowed (the opacity setting and the soft ends need it). */
-    static ParticleRenderType type(Particle p) {
-        return p.getRenderType() == ParticleRenderType.PARTICLE_SHEET_OPAQUE
+    static ParticleRenderType type(Particle particle) {
+        return particle.getRenderType() == ParticleRenderType.PARTICLE_SHEET_OPAQUE
                 ? ParticleRenderType.PARTICLE_SHEET_TRANSLUCENT
-                : p.getRenderType();
+                : particle.getRenderType();
     }
 
     @Override
@@ -71,8 +71,8 @@ final class WindRider extends Particle {
         a.guidingwind$yo(yo);
         a.guidingwind$zo(zo);
         inner.setPos(x, y, z);
-        if (def.speed() > 0 && !steer.step(level, x, y, z, age, null))
-            lifetime = Math.min(lifetime, age + 12); // stuck: fade out
+        // stuck: fade out
+        if (def.speed() > 0 && !steer.step(level, x, y, z, age, null)) lifetime = Math.min(lifetime, age + 12);
     }
 
     @Override

@@ -47,24 +47,24 @@ final class Suggestions {
         book.search.moveCursorToEnd(false);
     }
 
-    void drawSuggestions(GuiGraphics g, int mouseX, int mouseY) {
+    void drawSuggestions(GuiGraphics graphics, int mouseX, int mouseY) {
         if (suggestions.isEmpty()) return;
         int x = book.bx + 30,
                 y = book.by + CompassScreen.SEARCH_Y + 12,
                 w = 116,
                 h = suggestions.size() * SUGGEST_H + 4;
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 300); // above the item icons of the table of contents
-        g.fill(x - 1, y - 1, x + w + 1, y + h + 1, INK_SOFT);
-        g.fill(x, y, x + w, y + h, 0xFFE2CE9E);
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 300); // above the item icons of the table of contents
+        graphics.fill(x - 1, y - 1, x + w + 1, y + h + 1, INK_SOFT);
+        graphics.fill(x, y, x + w, y + h, MENU);
         for (int i = 0; i < suggestions.size(); i++) {
             CompassScreen.Mod m = suggestions.get(i);
             int sy = y + 2 + i * SUGGEST_H;
             boolean hover = mouseX >= x && mouseX < x + w && mouseY >= sy && mouseY < sy + SUGGEST_H;
-            if (hover) g.fill(x, sy, x + w, sy + SUGGEST_H, 0x33603C1E);
+            if (hover) graphics.fill(x, sy, x + w, sy + SUGGEST_H, MENU_HOVER);
             String line = "#" + m.ns() + (m.name().equalsIgnoreCase(m.ns()) ? "" : "  " + m.name());
-            g.drawString(font, book.fit(line, w - 4), x + 2, sy + 1, i == 0 ? INK : INK_SOFT, false);
+            graphics.drawString(font, book.fit(line, w - 4), x + 2, sy + 1, i == 0 ? INK : INK_SOFT, false);
         }
-        g.pose().popPose();
+        graphics.pose().popPose();
     }
 }

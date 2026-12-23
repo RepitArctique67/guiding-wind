@@ -26,9 +26,9 @@ public final class PreviewDiskCache {
     private static Path dir;
 
     public static synchronized List<Long> load(String id) {
-        Path f = file(id);
-        if (f == null || !Files.isRegularFile(f)) return null;
-        try (var in = new DataInputStream(new GZIPInputStream(Files.newInputStream(f)))) {
+        Path file = file(id);
+        if (file == null || !Files.isRegularFile(file)) return null;
+        try (var in = new DataInputStream(new GZIPInputStream(Files.newInputStream(file)))) {
             if (in.readInt() != FORMAT) return null;
             List<Long> head = new ArrayList<>(), body = new ArrayList<>(), tail = new ArrayList<>();
             int nh = in.readInt();
@@ -46,26 +46,27 @@ public final class PreviewDiskCache {
             out.addAll(tail);
             return out;
         } catch (IOException | RuntimeException e) {
+            // damaged, or written by an older version: the preview is built again
             return null;
         }
     }
 
-    public static synchronized void save(String id, List<Long> v) {
-        Path f = file(id);
-        if (f == null) return;
+    public static synchronized void save(String id, List<Long> voxels) {
+        Path file = file(id);
+        if (file == null) return;
         // head: a low-resolution cell size (first, small negative); body: the voxels (sorted, deltas); tail: creatures
         // and view markers, in order.
         List<Long> head = new ArrayList<>(), body = new ArrayList<>(), tail = new ArrayList<>();
-        for (int i = 0; i < v.size(); i++) {
-            long p = v.get(i);
+        for (int i = 0; i < voxels.size(); i++) {
+            long p = voxels.get(i);
             if (p >= 0) body.add(p);
             else if (i == 0 && p > -100) head.add(p);
             else tail.add(p);
         }
         body.sort(null);
         try {
-            Files.createDirectories(f.getParent());
-            try (var out = new DataOutputStream(new GZIPOutputStream(Files.newOutputStream(f)))) {
+            Files.createDirectories(file.getParent());
+            try (var out = new DataOutputStream(new GZIPOutputStream(Files.newOutputStream(file)))) {
                 out.writeInt(FORMAT);
                 out.writeInt(head.size());
                 for (long p : head) out.writeLong(p);
@@ -80,6 +81,7 @@ public final class PreviewDiskCache {
             }
             trim();
         } catch (IOException | RuntimeException ignored) {
+            // disk full or read only: the preview is only built again next time
         }
     }
 
@@ -94,10 +96,10 @@ public final class PreviewDiskCache {
         for (Path p : files) total += Files.size(p);
         if (total <= max) return;
         files.sort(Comparator.comparingLong(p -> p.toFile().lastModified()));
-        for (Path p : files) {
+        for (Path path : files) {
             if (total <= max) break;
-            total -= Files.size(p);
-            Files.deleteIfExists(p);
+            total -= Files.size(path);
+            Files.deleteIfExists(path);
         }
     }
 
@@ -118,6 +120,7 @@ public final class PreviewDiskCache {
                                         .toURI()))
                                 .toMillis());
             } catch (Exception ignored) {
+                // run from the sources: the versions below are enough
             }
             ModList.get().getMods().stream()
                     .map(m -> m.getModId() + "@" + m.getVersion())
@@ -135,17 +138,18 @@ public final class PreviewDiskCache {
             try (var s = Files.list(root)) { // a mod changed: the previews of the old mod list go
                 for (Path old : s.filter(p -> !p.equals(dir)).toList()) deleteTree(old);
             } catch (IOException | RuntimeException ignored) {
+                // old files stay on the disk, nothing reads them
             }
         }
         return dir.resolve(id.replaceAll("[^a-zA-Z0-9._-]", "_") + ".bin");
     }
 
-    private static void deleteTree(Path p) throws IOException {
-        if (Files.isDirectory(p))
-            try (var s = Files.list(p)) {
+    private static void deleteTree(Path path) throws IOException {
+        if (Files.isDirectory(path))
+            try (var s = Files.list(path)) {
                 for (Path c : s.toList()) deleteTree(c);
             }
-        Files.deleteIfExists(p);
+        Files.deleteIfExists(path);
     }
 
     private static void writeVar(DataOutputStream out, long v) throws IOException {

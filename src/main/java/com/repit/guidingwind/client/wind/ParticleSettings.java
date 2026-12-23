@@ -103,30 +103,33 @@ final class ParticleSettings {
                     .distinct()
                     .toList();
         } catch (RuntimeException e) {
+            // a codec of another mod that cannot list its keys: no setting to show
             return List.of();
         }
     }
 
     /** Null if these settings are right, else what is wrong, in the codec's words. */
-    String error(CompoundTag v) {
+    String error(CompoundTag values) {
         try {
-            var r = type.codec().codec().parse(ops, v);
+            var r = type.codec().codec().parse(ops, values);
             return r.error().map(e -> e.message()).orElse(null);
         } catch (RuntimeException e) {
+            // a codec that throws instead of answering: its message is the error to show
             return String.valueOf(e.getMessage());
         }
     }
 
     /** The same, and no number so big that the particle could never be drawn (a colour may be). Null if all is right. */
-    Component problem(CompoundTag v) {
-        String e = error(v);
-        if (e != null) return Component.literal(e.length() > 160 ? e.substring(0, 160) + "..." : e);
-        if (options(v).getType() != type) return Component.translatable("screen.guidingwind.settings.other");
-        for (Field f : fields(v))
-            if (f.kind == Kind.NUMBER
-                    && get(v, f.paths.getFirst()) instanceof NumericTag n
-                    && !(Math.abs(n.getAsDouble()) <= 1000))
-                return Component.translatable("screen.guidingwind.settings.big", f.name());
+    Component problem(CompoundTag values) {
+        String problem = error(values);
+        if (problem != null)
+            return Component.literal(problem.length() > 160 ? problem.substring(0, 160) + "..." : problem);
+        if (options(values).getType() != type) return Component.translatable("screen.guidingwind.settings.other");
+        for (Field field : fields(values))
+            if (field.kind == Kind.NUMBER
+                    && get(values, field.paths.getFirst()) instanceof NumericTag number
+                    && !(Math.abs(number.getAsDouble()) <= 1000))
+                return Component.translatable("screen.guidingwind.settings.big", field.name());
         return null;
     }
 
@@ -140,10 +143,13 @@ final class ParticleSettings {
     }
 
     @SuppressWarnings("unchecked")
-    private <T extends ParticleOptions> CompoundTag encode(ParticleType<T> t, ParticleOptions o) {
+    private <T extends ParticleOptions> CompoundTag encode(ParticleType<T> t, ParticleOptions options) {
         try {
-            return t.codec().codec().encodeStart(ops, (T) o).result().orElse(null) instanceof CompoundTag c ? c : null;
+            return t.codec().codec().encodeStart(ops, (T) options).result().orElse(null) instanceof CompoundTag c
+                    ? c
+                    : null;
         } catch (RuntimeException e) {
+            // a codec that cannot write its own options: they cannot be changed
             return null;
         }
     }
@@ -151,20 +157,21 @@ final class ParticleSettings {
     // ------------------------------------------------------------------ finding values that work
 
     private CompoundTag find() {
-        CompoundTag v = null;
+        CompoundTag values = null;
         try { // an empty network message: zeros everywhere, and the first choice of each list of choices
             var empty = new RegistryFriendlyByteBuf(
                     Unpooled.wrappedBuffer(new byte[4096]), level.registryAccess(), ConnectionType.NEOFORGE);
-            v = write(type.streamCodec().decode(empty));
+            values = write(type.streamCodec().decode(empty));
         } catch (RuntimeException ignored) {
+            // this particle does not accept zeros: start from nothing
         }
-        if (v == null) v = new CompoundTag();
-        improve(v, v, new LinkedHashSet<>(names()), 0);
-        if (error(v) != null) return null;
-        ParticleOptions o = options(v);
+        if (values == null) values = new CompoundTag();
+        improve(values, values, new LinkedHashSet<>(names()), 0);
+        if (error(values) != null) return null;
+        ParticleOptions o = options(values);
         if (o == null || o.getType() != type) return null;
         CompoundTag clean = write(o);
-        if (clean == null || error(clean) != null) return v;
+        if (clean == null || error(clean) != null) return values;
         CompoundTag good = clean.copy(); // now each value has its real type: choose better
         improve(clean, clean, new LinkedHashSet<>(clean.getAllKeys()), 0);
         o = options(clean);
@@ -179,68 +186,69 @@ final class ParticleSettings {
 
     /** Gives every key of this part (of root) a value that the codec accepts, and that can be seen. */
     private void improve(CompoundTag root, CompoundTag part, Set<String> keys, int depth) {
-        for (String k : keys) {
-            Tag had = part.get(k);
+        for (String key : keys) {
+            Tag had = part.get(key);
             int before = cost(root);
-            if (had == null && !String.valueOf(error(root)).contains("No key " + k + " in "))
-                continue; // optional: leave it out
+            // optional: leave it out
+            if (had == null && !String.valueOf(error(root)).contains("No key " + key + " in ")) continue;
             boolean done = false;
-            for (Tag c : candidates(k, had)) {
-                part.put(k, c);
+            for (Tag child : candidates(key, had)) {
+                part.put(key, child);
                 int now = cost(root);
                 if (had == null ? now < before : now <= before) {
-                    if (c instanceof StringTag || c instanceof CompoundTag) { // an id: kept only if it is read back
-                        if (now == 0 && !kept(root, c)) continue;
+                    // an id: kept only if it is read back
+                    if (child instanceof StringTag || child instanceof CompoundTag) {
+                        if (now == 0 && !kept(root, child)) continue;
                     }
                     done = true;
                     break;
                 }
             }
             if (done) continue;
-            if (had != null) part.put(k, had);
-            else part.remove(k);
+            if (had != null) part.put(key, had);
+            else part.remove(key);
             if (depth > 2 || had != null && !(had instanceof CompoundTag)) continue;
             // A group of settings inside this one.
-            CompoundTag inner = had instanceof CompoundTag c ? c : new CompoundTag();
-            part.put(k, inner);
+            CompoundTag inner = had instanceof CompoundTag tag ? tag : new CompoundTag();
+            part.put(key, inner);
             Set<String> in = new LinkedHashSet<>(inner.getAllKeys());
             var m = MISSING.matcher(String.valueOf(error(root)));
             while (m.find()) if (!keys.contains(m.group(1))) in.add(m.group(1));
             improve(root, inner, in, depth + 1);
-            if (had == null && cost(root) > before) part.remove(k);
+            if (had == null && cost(root) > before) part.remove(key);
         }
     }
 
     private boolean kept(CompoundTag root, Tag value) {
         ParticleOptions o = options(root);
         CompoundTag back = o == null ? null : write(o);
-        String id = value instanceof CompoundTag c
-                ? c.contains("Name") ? c.getString("Name") : c.getString("id")
+        String id = value instanceof CompoundTag tag
+                ? tag.contains("Name") ? tag.getString("Name") : tag.getString("id")
                 : value.getAsString();
         return back == null || back.toString().contains(id);
     }
 
     /** Values to try for this key, the most likely to be seen first. {@code had}: what it holds now (tells its type). */
-    private List<Tag> candidates(String k, Tag had) {
+    private List<Tag> candidates(String key, Tag had) {
         List<Tag> out = new ArrayList<>();
-        boolean color = COLOR.matcher(k).matches(), part = ALPHA.matcher(k).matches();
-        for (String[] rgb : RGB) for (String s : rgb) part |= s.equals(k);
+        boolean color = COLOR.matcher(key).matches(), part = ALPHA.matcher(key).matches();
+        for (String[] rgb : RGB) for (String s : rgb) part |= s.equals(key);
         if (had instanceof ByteTag) {
             out.add(ByteTag.valueOf(false));
             return out;
         }
-        if (had instanceof NumericTag n) {
-            if (TIME.matcher(k).matches()) out.add(IntTag.valueOf(40));
-            else if (ANGLE.matcher(k).matches()) out.add(IntTag.valueOf(0));
-            else if (!decimal(n))
+        if (had instanceof NumericTag number) {
+            if (TIME.matcher(key).matches()) out.add(IntTag.valueOf(40));
+            else if (ANGLE.matcher(key).matches()) out.add(IntTag.valueOf(0));
+            else if (!decimal(number))
                 out.add(IntTag.valueOf(
-                        color ? -1 : part ? 255 : CHOICE.matcher(k).matches() ? 0 : 8));
+                        color ? -1 : part ? 255 : CHOICE.matcher(key).matches() ? 0 : 8));
             out.add(FloatTag.valueOf(1));
             out.add(FloatTag.valueOf(10));
             return out;
         }
-        if (had instanceof ListTag l && !l.isEmpty() && l.getFirst() instanceof NumericTag) {
-            out.add(list(l.size()));
+        if (had instanceof ListTag list && !list.isEmpty() && list.getFirst() instanceof NumericTag) {
+            out.add(list(list.size()));
             return out;
         }
         String own = String.valueOf(BuiltInRegistries.PARTICLE_TYPE.getKey(type));
@@ -274,22 +282,23 @@ final class ParticleSettings {
     }
 
     private static CompoundTag named(String key, String id, String amount) {
-        CompoundTag c = new CompoundTag();
-        c.putString(key, id);
-        if (amount != null) c.putInt(amount, 1);
-        return c;
+        CompoundTag tag = new CompoundTag();
+        tag.putString(key, id);
+        if (amount != null) tag.putInt(amount, 1);
+        return tag;
     }
 
     // ------------------------------------------------------------------ the fields to show
 
     /** What can be edited in these (right) settings. What is not recognised stays in the text box only. */
-    List<Field> fields(CompoundTag v) {
+    List<Field> fields(CompoundTag values) {
         List<Field> out = new ArrayList<>();
         try {
-            fields(v, v, List.of(), out);
+            fields(values, values, List.of(), out);
         } catch (RuntimeException ignored) {
+            // a shape that cannot be read to the end: the fields found so far are shown
         }
-        out.sort(Comparator.comparingInt(f -> switch (f.kind) {
+        out.sort(Comparator.comparingInt(field -> switch (field.kind) {
             case COLOR -> 0;
             case BLOCK, ITEM, FLUID -> 1;
             case NUMBER -> 2;
@@ -302,33 +311,34 @@ final class ParticleSettings {
         Set<String> keys = new LinkedHashSet<>(part.getAllKeys());
         for (String[] rgb : RGB) {
             if (!keys.containsAll(List.of(rgb))
-                    || !(part.get(rgb[0]) instanceof NumericTag n)
+                    || !(part.get(rgb[0]) instanceof NumericTag number)
                     || !(part.get(rgb[1]) instanceof NumericTag)
                     || !(part.get(rgb[2]) instanceof NumericTag)) continue;
-            out.add(new Field(Kind.COLOR, List.of(path(at, rgb[0]), path(at, rgb[1]), path(at, rgb[2])), !decimal(n)));
+            out.add(new Field(
+                    Kind.COLOR, List.of(path(at, rgb[0]), path(at, rgb[1]), path(at, rgb[2])), !decimal(number)));
             for (String s : rgb) keys.remove(s);
         }
-        for (String k : keys) {
-            Tag t = part.get(k);
-            List<String> p = path(at, k);
-            if (t instanceof ByteTag) out.add(new Field(Kind.SWITCH, List.of(p), true));
-            else if (t instanceof NumericTag n) {
+        for (String key : keys) {
+            Tag tag = part.get(key);
+            List<String> path = path(at, key);
+            if (tag instanceof ByteTag) out.add(new Field(Kind.SWITCH, List.of(path), true));
+            else if (tag instanceof NumericTag numeric) {
                 // A colour in one number: the codec also takes it as four parts, or the field says so.
-                boolean color = !decimal(n) && (COLOR.matcher(k).matches() || accepts(root, p, list(4)));
-                out.add(new Field(color ? Kind.COLOR : Kind.NUMBER, List.of(p), !decimal(n)));
-            } else if (t instanceof ListTag l) {
-                if ((l.size() == 3 || l.size() == 4)
-                        && l.getFirst() instanceof NumericTag n
-                        && COLOR.matcher(k).matches()) out.add(new Field(Kind.COLOR, List.of(p), !decimal(n)));
+                boolean color = !decimal(numeric) && (COLOR.matcher(key).matches() || accepts(root, path, list(4)));
+                out.add(new Field(color ? Kind.COLOR : Kind.NUMBER, List.of(path), !decimal(numeric)));
+            } else if (tag instanceof ListTag list) {
+                if ((list.size() == 3 || list.size() == 4)
+                        && list.getFirst() instanceof NumericTag n
+                        && COLOR.matcher(key).matches()) out.add(new Field(Kind.COLOR, List.of(path), !decimal(n)));
             } else {
-                List<String> id = t instanceof CompoundTag c
+                List<String> id = tag instanceof CompoundTag c
                         ? c.contains("Name", Tag.TAG_STRING)
-                                ? path(p, "Name")
-                                : c.contains("id", Tag.TAG_STRING) ? path(p, "id") : null
-                        : t instanceof StringTag ? p : null;
+                                ? path(path, "Name")
+                                : c.contains("id", Tag.TAG_STRING) ? path(path, "id") : null
+                        : tag instanceof StringTag ? path : null;
                 Kind kind = id == null ? null : kind(root, id);
                 if (kind != null) out.add(new Field(kind, List.of(id), false));
-                else if (t instanceof CompoundTag c) fields(root, c, p, out);
+                else if (tag instanceof CompoundTag c) fields(root, c, path, out);
             }
         }
     }
@@ -364,42 +374,44 @@ final class ParticleSettings {
 
     /** The same settings with one value changed. A block keeps no state of the former one. */
     static CompoundTag with(CompoundTag root, List<String> p, Tag value) {
-        CompoundTag copy = root.copy(), c = copy;
-        for (int i = 0; i < p.size() - 1; i++) c = c.getCompound(p.get(i));
-        if (p.getLast().equals("Name")) c.remove("Properties");
-        if (p.getLast().equals("id")) c.remove("components");
-        c.put(p.getLast(), value);
+        CompoundTag copy = root.copy(), tag = copy;
+        for (int i = 0; i < p.size() - 1; i++) tag = tag.getCompound(p.get(i));
+        if (p.getLast().equals("Name")) tag.remove("Properties");
+        if (p.getLast().equals("id")) tag.remove("components");
+        tag.put(p.getLast(), value);
         return copy;
     }
 
     /** Red, green, blue (0 to 1) of a colour field. */
-    static float[] color(CompoundTag v, Field f) {
+    static float[] color(CompoundTag values, Field field) {
         float[] out = new float[3];
-        if (f.paths.size() == 3)
+        if (field.paths.size() == 3)
             for (int i = 0; i < 3; i++)
-                out[i] = get(v, f.paths.get(i)) instanceof NumericTag n ? n.getAsFloat() / (f.whole ? 255 : 1) : 0;
-        else if (get(v, f.paths.getFirst()) instanceof ListTag l)
+                out[i] = get(values, field.paths.get(i)) instanceof NumericTag number
+                        ? number.getAsFloat() / (field.whole ? 255 : 1)
+                        : 0;
+        else if (get(values, field.paths.getFirst()) instanceof ListTag list)
             for (int i = 0; i < 3; i++)
-                out[i] = l.get(i) instanceof NumericTag n ? n.getAsFloat() / (f.whole ? 255 : 1) : 0;
-        else if (get(v, f.paths.getFirst()) instanceof NumericTag n)
+                out[i] = list.get(i) instanceof NumericTag n ? n.getAsFloat() / (field.whole ? 255 : 1) : 0;
+        else if (get(values, field.paths.getFirst()) instanceof NumericTag n)
             for (int i = 0; i < 3; i++) out[i] = (n.getAsInt() >> 16 - 8 * i & 255) / 255f;
         return out;
     }
 
-    static CompoundTag withColor(CompoundTag v, Field f, float[] rgb) {
-        if (f.paths.size() == 3) {
-            for (int i = 0; i < 3; i++) v = with(v, f.paths.get(i), number(rgb[i], f.whole));
-            return v;
+    static CompoundTag withColor(CompoundTag values, Field field, float[] rgb) {
+        if (field.paths.size() == 3) {
+            for (int i = 0; i < 3; i++) values = with(values, field.paths.get(i), number(rgb[i], field.whole));
+            return values;
         }
-        List<String> p = f.paths.getFirst();
-        if (get(v, p) instanceof ListTag l) {
-            ListTag n = l.copy();
-            for (int i = 0; i < 3; i++) n.set(i, number(rgb[i], f.whole));
-            return with(v, p, n);
+        List<String> path = field.paths.getFirst();
+        if (get(values, path) instanceof ListTag list) {
+            ListTag n = list.copy();
+            for (int i = 0; i < 3; i++) n.set(i, number(rgb[i], field.whole));
+            return with(values, path, n);
         }
-        int old = get(v, p) instanceof NumericTag n ? n.getAsInt() : -1, c = old & 0xFF000000;
+        int old = get(values, path) instanceof NumericTag n ? n.getAsInt() : -1, c = old & 0xFF000000;
         for (int i = 0; i < 3; i++) c |= Math.round(rgb[i] * 255) << 16 - 8 * i;
-        return with(v, p, IntTag.valueOf(c));
+        return with(values, path, IntTag.valueOf(c));
     }
 
     private static Tag number(float part, boolean whole) {

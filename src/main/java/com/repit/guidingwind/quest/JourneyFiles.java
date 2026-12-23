@@ -53,13 +53,13 @@ public final class JourneyFiles extends SimpleJsonResourceReloadListener {
     public static void set(Map<ResourceLocation, JsonObject> all) {
         Journey.forgetMistakes();
         Map<ResourceLocation, List<JsonObject>> quests = new HashMap<>();
-        all.forEach((id, o) -> {
-            Journey.parse(o, id.toString()); // its mistakes are told when it is read, not in the middle of a game
+        all.forEach((id, json) -> {
+            Journey.parse(json, id.toString()); // its mistakes are told when it is read, not in the middle of a game
             for (String k : List.of("quest", "quests"))
-                for (String q : names(o.get(k))) {
+                for (String q : names(json.get(k))) {
                     ResourceLocation quest = quest(q);
                     if (quest == null) Journey.once(id.toString(), "\"" + q + "\" is not a quest id");
-                    else quests.computeIfAbsent(quest, x -> new ArrayList<>()).add(o);
+                    else quests.computeIfAbsent(quest, x -> new ArrayList<>()).add(json);
                 }
         });
         files = Map.copyOf(all);
@@ -104,13 +104,13 @@ public final class JourneyFiles extends SimpleJsonResourceReloadListener {
                 s.matches("[0-9a-f]{16}") ? "ftbquests:" + s : s.contains(":") ? s : "questlog:" + s);
     }
 
-    private static List<String> names(@Nullable JsonElement e) {
+    private static List<String> names(@Nullable JsonElement element) {
         List<String> out = new ArrayList<>();
-        if (e instanceof JsonArray a)
-            a.forEach(x -> {
+        if (element instanceof JsonArray array)
+            array.forEach(x -> {
                 if (x.isJsonPrimitive()) out.add(x.getAsString());
             });
-        else if (e != null && e.isJsonPrimitive()) out.add(e.getAsString());
+        else if (element != null && element.isJsonPrimitive()) out.add(element.getAsString());
         return out;
     }
 
@@ -119,9 +119,9 @@ public final class JourneyFiles extends SimpleJsonResourceReloadListener {
         Path dir = FMLPaths.CONFIGDIR.get().resolve("guidingwind/quests");
         if (!Files.isDirectory(dir)) return out;
         try (var walk = Files.walk(dir)) {
-            for (Path p :
+            for (Path path :
                     walk.filter(f -> f.toString().endsWith(".json")).sorted().toList()) {
-                String name = dir.relativize(p).toString().replace('\\', '/');
+                String name = dir.relativize(path).toString().replace('\\', '/');
                 ResourceLocation id = ResourceLocation.tryBuild("config", name.substring(0, name.length() - 5));
                 if (id == null) {
                     GuidingWind.LOGGER.warn(
@@ -129,7 +129,7 @@ public final class JourneyFiles extends SimpleJsonResourceReloadListener {
                     continue;
                 }
                 try {
-                    out.put(id, JsonParser.parseString(Files.readString(p)).getAsJsonObject());
+                    out.put(id, JsonParser.parseString(Files.readString(path)).getAsJsonObject());
                 } catch (Exception e) {
                     GuidingWind.LOGGER.warn("Quest journey {}: unreadable, skipped ({})", name, e.toString());
                 }

@@ -94,16 +94,16 @@ public final class ServerRequests {
     }
 
     /** The way to a landmark of the map, or to a remembered aircraft. */
-    static void atlasRoute(AtlasRoutePayload p, ServerPlayer player) {
+    static void atlasRoute(AtlasRoutePayload payload, ServerPlayer player) {
         if (!netherAllowed(player)) return;
-        boolean craft = p.mark().startsWith(AeronauticsCompat.AIRCRAFT_MARK + "/");
+        boolean craft = payload.mark().startsWith(AeronauticsCompat.AIRCRAFT_MARK + "/");
         if (!bookmarked(player, craft ? CompassFeature.AIRCRAFT : CompassFeature.ATLAS)) return;
         if (craft) { // to a remembered aircraft
-            AeronauticsCompat.guideToAircraft(player, p.mark());
+            AeronauticsCompat.guideToAircraft(player, payload.mark());
             return;
         }
         for (var m : SurveyorCompat.marks(player)) {
-            if (!m.id().equals(p.mark())) continue;
+            if (!m.id().equals(payload.mark())) continue;
             player.displayClientMessage(Component.translatable("message.guidingwind.atlas_route", m.name()), true);
             GuidingWindApi.guideTo(
                     player, GlobalPos.of(player.level().dimension(), m.pos()), GuidingWindApi.Source.COMPASS, null);
@@ -112,28 +112,25 @@ public final class ServerRequests {
     }
 
     /** The voxels of a structure, built off the server thread. */
-    static void preview(StructurePreviewPayload p, ServerPlayer player) {
-        if (p.structure().startsWith(AeronauticsCompat.AIRCRAFT_MARK)) { // it changes as it is built: never kept
+    static void preview(StructurePreviewPayload payload, ServerPlayer player) {
+        if (payload.structure().startsWith(AeronauticsCompat.AIRCRAFT_MARK)) { // it changes as it is built: never kept
             PacketDistributor.sendToPlayer(
                     player,
                     new StructurePreviewPayload(
-                            p.structure(), AeronauticsCompat.plan(player, p.structure()), false, 0));
+                            payload.structure(), AeronauticsCompat.plan(player, payload.structure()), false, 0));
             return;
         }
-        PreviewQueue.request(
-                player.server,
-                p.structure(),
-                player.getUUID(),
-                v -> { // built off the server thread
-                    if (!player.hasDisconnected())
-                        PacketDistributor.sendToPlayer(
-                                player,
-                                new StructurePreviewPayload(
-                                        p.structure(),
-                                        v,
-                                        StructureVisits.locked(player, p.structure()),
-                                        StructureVisits.revealCost()));
-                });
+        // built off the server thread
+        PreviewQueue.request(player.server, payload.structure(), player.getUUID(), v -> {
+            if (!player.hasDisconnected())
+                PacketDistributor.sendToPlayer(
+                        player,
+                        new StructurePreviewPayload(
+                                payload.structure(),
+                                v,
+                                StructureVisits.locked(player, payload.structure()),
+                                StructureVisits.revealCost()));
+        });
     }
 
     /** Divination: a player to sense. */
@@ -148,24 +145,25 @@ public final class ServerRequests {
     }
 
     /** A target chosen in the book: checked, paid for, then searched. */
-    static void selectTarget(SelectTargetPayload p, ServerPlayer player) {
+    static void selectTarget(SelectTargetPayload payload, ServerPlayer player) {
         // Never trust the client: the target must exist in the player's current dimension.
-        if (!TargetCatalog.get((ServerLevel) player.level()).contains(p.target())) {
+        if (!TargetCatalog.get((ServerLevel) player.level()).contains(payload.target())) {
             GuidingWind.LOGGER.warn(
                     "Rejected unknown target {} from {}",
-                    p.target(),
+                    payload.target(),
                     player.getGameProfile().getName());
             return;
         }
-        if (!netherAllowed(player) || p.target().kind().isTag() && !bookmarked(player, CompassFeature.GROUPS)) return;
+        if (!netherAllowed(player) || payload.target().kind().isTag() && !bookmarked(player, CompassFeature.GROUPS))
+            return;
         // Tiers: the target's tier in its chapter must be open for this player.
-        int tier = Tiers.targetTier((ServerLevel) player.level(), p.target());
-        if (tier > Tiers.unlocked(player, Tiers.Chapter.of(p.target()))) {
+        int tier = Tiers.targetTier((ServerLevel) player.level(), payload.target());
+        if (tier > Tiers.unlocked(player, Tiers.Chapter.of(payload.target()))) {
             player.displayClientMessage(Component.translatable("message.guidingwind.tier_locked", tier), true);
             return;
         }
         // Hunting board: pay the price in levels now, refund if nothing is found.
-        int cost = XpEconomy.cost((ServerLevel) player.level(), p.target());
+        int cost = XpEconomy.cost((ServerLevel) player.level(), payload.target());
         boolean free = player.getAbilities().instabuild || cost <= 0;
         if (!free && player.experienceLevel < cost) {
             player.displayClientMessage(Component.translatable("message.guidingwind.no_levels", cost), true);
@@ -177,7 +175,7 @@ public final class ServerRequests {
             if (ServerConfig.REFUND_IF_NOT_FOUND.get())
                 refund = () -> GuidingWindApi.giveBack(player, back -> back.giveExperienceLevels(cost));
         }
-        GuidingWindApi.searchAndGuide(player, p.target(), GuidingWindApi.Source.COMPASS, null, refund);
+        GuidingWindApi.searchAndGuide(player, payload.target(), GuidingWindApi.Source.COMPASS, null, refund);
     }
 
     /** One cave exit request every 2 s; one refused does not delay the next, and an older clock (another world) does not count. */
@@ -193,10 +191,10 @@ public final class ServerRequests {
     }
 
     /** The book in hand has this chapter (never trust the client); says what is missing otherwise. */
-    private static boolean bookmarked(ServerPlayer player, CompassFeature f) {
-        if (f.allowedFor(player)) return true;
+    private static boolean bookmarked(ServerPlayer player, CompassFeature feature) {
+        if (feature.allowedFor(player)) return true;
         player.displayClientMessage(
-                Component.translatable("message.guidingwind.need_bookmark", BookmarkItem.name(f)), true);
+                Component.translatable("message.guidingwind.need_bookmark", BookmarkItem.name(feature)), true);
         return false;
     }
 

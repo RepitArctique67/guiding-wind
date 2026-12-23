@@ -91,17 +91,17 @@ public final class LivingWindLink {
                 .map(c -> c.getModInfo().getVersion().toString())
                 .orElse("?");
         try {
-            Class<?> c = Class.forName(STATE, false, LivingWindLink.class.getClassLoader());
-            var look = MethodHandles.privateLookupIn(c, MethodHandles.lookup());
-            strength = look.findStaticVarHandle(c, "targetStrength", float.class);
-            direction = look.findStaticVarHandle(c, "targetDirection", float.class);
-            turbulence = look.findStaticVarHandle(c, "turbulence", float.class);
-            instability = look.findStaticVarHandle(c, "directionInstability", float.class);
-            gust = look.findStaticVarHandle(c, "gustStrength", float.class);
-            windy = look.findStaticVarHandle(c, "windyPeriod", boolean.class);
-            playerPush = optional(look, c, "entityWindPlayerMultiplier", float.class);
-            exposure = optional(look, c, "exposure", float.class);
-            current = optional(look, c, "currentDirection", float.class);
+            Class<?> type = Class.forName(STATE, false, LivingWindLink.class.getClassLoader());
+            var look = MethodHandles.privateLookupIn(type, MethodHandles.lookup());
+            strength = look.findStaticVarHandle(type, "targetStrength", float.class);
+            direction = look.findStaticVarHandle(type, "targetDirection", float.class);
+            turbulence = look.findStaticVarHandle(type, "turbulence", float.class);
+            instability = look.findStaticVarHandle(type, "directionInstability", float.class);
+            gust = look.findStaticVarHandle(type, "gustStrength", float.class);
+            windy = look.findStaticVarHandle(type, "windyPeriod", boolean.class);
+            playerPush = optional(look, type, "entityWindPlayerMultiplier", float.class);
+            exposure = optional(look, type, "exposure", float.class);
+            current = optional(look, type, "currentDirection", float.class);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             broken = e.getClass().getSimpleName() + ": " + e.getMessage();
             GuidingWind.LOGGER.warn(
@@ -187,6 +187,7 @@ public final class LivingWindLink {
         try {
             return (float) current.get();
         } catch (RuntimeException e) {
+            // not a number: the caller leaves the setting alone
             return Float.NaN;
         }
     }
@@ -246,10 +247,7 @@ public final class LivingWindLink {
                 && target.dimension().equals(mc.level.dimension())
                 && arrivalGust == 0
                 && (!MobGuide.leads()
-                        || JourneyStyle
-                                .windToo()); // a creature guide alone, unless the wind is asked for // the world's
-        // wind: during the whole journey, compass in hand or not (a creature may
-        // lead)
+                        || JourneyStyle.windToo()); // a creature guide alone, unless the wind is asked for
         double returnTicks = ClientConfig.LW_RETURN.get() * 20;
         float w = weight;
         if (on) {
@@ -257,23 +255,23 @@ public final class LivingWindLink {
             if (aim == null) aim = target.pos();
             double dx = aim.getX() + 0.5 - player.getX(),
                     dz = aim.getZ() + 0.5 - player.getZ(),
-                    d = Math.sqrt(dx * dx + dz * dz);
+                    distance = Math.sqrt(dx * dx + dz * dz);
             if (journey == null
                     || !journey.dimension().equals(target.dimension())
-                    || journey.pos().distSqr(target.pos()) > 64 * 64) startDistance = d; // a new journey
+                    || journey.pos().distSqr(target.pos()) > 64 * 64) startDistance = distance; // a new journey
             journey = target;
             var preset = ClientConfig.LW_PRESET.get();
             boolean custom = preset == LivingWindProfile.Preset.CUSTOM;
-            double p = LivingWindProfile.progress(startDistance, d, ClientConfig.LW_FULL_AT.get());
-            float heading = d < 1 && last != null ? last.direction() : LivingWindProfile.heading(dx, dz);
+            double p = LivingWindProfile.progress(startDistance, distance, ClientConfig.LW_FULL_AT.get());
+            float heading = distance < 1 && last != null ? last.direction() : LivingWindProfile.heading(dx, dz);
             double far = custom ? ClientConfig.LW_FAR.get() : preset.far,
                     near = custom ? ClientConfig.LW_NEAR.get() : preset.near;
-            if (preset == LivingWindProfile.Preset.NORMAL
-                    || preset == LivingWindProfile.Preset.STORM) { // its streaks from the start of the journey
+            // its streaks from the start of the journey
+            if (preset == LivingWindProfile.Preset.NORMAL || preset == LivingWindProfile.Preset.STORM) {
                 far = Math.max(far, streakFloor());
                 near = Math.max(near, far);
             }
-            var v = LivingWindProfile.at(
+            var values = LivingWindProfile.at(
                     p,
                     heading,
                     far,
@@ -281,11 +279,17 @@ public final class LivingWindLink {
                     custom ? ClientConfig.LW_GUSTS.get() : preset.gusts,
                     ClientConfig.LW_WINDY_NEAR.get(),
                     cap);
-            float g = v.gust();
+            float g = values.gust();
             if (WindGuide.gusting()) g = Math.max(g, 1.0f); // the gust key: the world's wind rushes too
-            last = new Values(v.strength(), v.directionDegrees(), v.turbulence(), v.instability(), g, v.windyPeriod());
+            last = new Values(
+                    values.strength(),
+                    values.directionDegrees(),
+                    values.turbulence(),
+                    values.instability(),
+                    g,
+                    values.windyPeriod());
             w = Math.min(1, w + 1 / 40f); // two seconds to turn toward the target
-            push(player, heading, v.strength(), w);
+            push(player, heading, values.strength(), w);
         } else if (arrivalGust > 0 && last != null) {
             arrivalGust--;
             last = new Values(last.strength(), last.direction(), last.turbulence(), last.instability(), 1.2f, false);
@@ -334,18 +338,18 @@ public final class LivingWindLink {
     public static void apply() {
         if (!steering) return;
         try {
-            float s = (float) strength.get(),
-                    d = (float) direction.get(),
-                    t = (float) turbulence.get(),
+            float strengthNow = (float) strength.get(),
+                    directionNow = (float) direction.get(),
+                    turbulenceNow = (float) turbulence.get(),
                     i = (float) instability.get(),
-                    g = (float) gust.get();
-            boolean y = (boolean) windy.get();
-            if (s != lStrength) nStrength = s; // Living Wind wrote a new natural value
-            if (d != lDirection) nDirection = d;
-            if (t != lTurbulence) nTurbulence = t;
+                    gustNow = (float) gust.get();
+            boolean windyNow = (boolean) windy.get();
+            if (strengthNow != lStrength) nStrength = strengthNow; // Living Wind wrote a new natural value
+            if (directionNow != lDirection) nDirection = directionNow;
+            if (turbulenceNow != lTurbulence) nTurbulence = turbulenceNow;
             if (i != lInstability) nInstability = i;
-            if (g != lGust) nGust = g;
-            if (y != lWindy) nWindy = y;
+            if (gustNow != lGust) nGust = gustNow;
+            if (windyNow != lWindy) nWindy = windyNow;
             float w = weight;
             strength.set(lStrength = LivingWindProfile.mix(nStrength, wStrength, w));
             direction.set(lDirection = LivingWindProfile.mixDegrees(nDirection, wDirection, w));

@@ -28,19 +28,19 @@ class TargetPage extends SplitPage {
 
     /** The line of a place; {@code key}: the dimension it is in, on the page that has several. */
     final Row row(OpenCompassPayload.Entry entry, String key) {
-        CompassTarget t = entry.target();
-        Component title = t.displayName();
-        String ns = t.id().getNamespace();
+        CompassTarget target = entry.target();
+        Component title = target.displayName();
+        String ns = target.id().getNamespace();
         Mod mod = book.mod(ns);
         return new Row(
                 Kind.ENTRY,
-                t,
+                target,
                 entry.cost(),
                 title,
                 mod.name(),
-                TargetIcons.icon(t),
-                (title.getString() + " " + t.id() + " "
-                                + t.id().getPath().replace('_', ' ').replace('/', ' ') + " " + mod.name())
+                TargetIcons.icon(target),
+                (title.getString() + " " + target.id() + " "
+                                + target.id().getPath().replace('_', ' ').replace('/', ' ') + " " + mod.name())
                         .toLowerCase(Locale.ROOT),
                 null,
                 ns,
@@ -49,16 +49,16 @@ class TargetPage extends SplitPage {
     }
 
     @Override
-    void build(String q, List<String> modTokens) {
+    void build(String query, List<String> modTokens) {
         unlockRow(CompassScreen.chapterOf(chapter.key()));
         // One section per mod: Minecraft first, then the others by name.
         Map<String, List<Row>> sections = new TreeMap<>(book.modOrder());
-        for (Row r : all) {
-            if (!q.isEmpty() && !r.haystack().contains(q)) continue;
-            if (!modTokens.isEmpty() && modTokens.stream().noneMatch(book.mods.get(r.ns())::matches)) continue;
-            sections.computeIfAbsent(r.ns(), k -> new ArrayList<>()).add(r);
+        for (Row row : all) {
+            if (!query.isEmpty() && !row.haystack().contains(query)) continue;
+            if (!modTokens.isEmpty() && modTokens.stream().noneMatch(book.mods.get(row.ns())::matches)) continue;
+            sections.computeIfAbsent(row.ns(), k -> new ArrayList<>()).add(row);
         }
-        boolean searching = !q.isEmpty() || !modTokens.isEmpty(); // a search shows every match, folded or not
+        boolean searching = !query.isEmpty() || !modTokens.isEmpty(); // a search shows every match, folded or not
         // Favourites first (right-click a row to add or remove it); they also stay in their mod's section.
         List<Row> favs = new ArrayList<>();
         sections.values()
@@ -103,12 +103,12 @@ class TargetPage extends SplitPage {
     private static final Set<String> OPENED = new HashSet<>();
 
     @Override
-    void choose(Row r) {
-        if (r.kind() != Kind.HEADER || r.ns().equals(CompassScreen.FAV_KEY)) {
-            super.choose(r);
+    void choose(Row row) {
+        if (row.kind() != Kind.HEADER || row.ns().equals(CompassScreen.FAV_KEY)) {
+            super.choose(row);
             return;
         }
-        String key = chapter.key() + "/" + r.ns();
+        String key = chapter.key() + "/" + row.ns();
         if (!OPENED.remove(key)) OPENED.add(key);
         refresh();
     }
@@ -128,19 +128,19 @@ class TargetPage extends SplitPage {
     }
 
     @Override
-    void drawName(GuiGraphics g, int mouseX, int mouseY) {
-        super.drawName(g, mouseX, mouseY);
+    void drawName(GuiGraphics graphics, int mouseX, int mouseY) {
+        super.drawName(graphics, mouseX, mouseY);
         if (chosen.target() == null) return;
-        Row r = chosen; // a star keeps it at the top of the list
-        boolean fav = Favorites.has(r.target()), overStar = over(mouseX, mouseY, rx + RW - 14, ry - 3, 16, 16);
-        star(g, rx + RW - 12, ry + 1, fav ? GOLD : overStar ? CREAM : BAND_SOFT);
+        Row row = chosen; // a star keeps it at the top of the list
+        boolean fav = Favorites.has(row.target()), overStar = over(mouseX, mouseY, rx + RW - 14, ry - 3, 16, 16);
+        star(graphics, rx + RW - 12, ry + 1, fav ? GOLD : overStar ? CREAM : BAND_SOFT);
         Component label = Component.translatable(
                 fav ? "screen.guidingwind.favorites.remove" : "screen.guidingwind.favorites.add");
         if (overStar)
             book.tooltip(List.of(
                     label,
                     Component.translatable("screen.guidingwind.favorites.hint").withStyle(ChatFormatting.GRAY)));
-        book.hits.add(new Hit(rx + RW - 14, ry - 3, rx + RW + 2, ry + 13, () -> favorite(r), label.getString()));
+        book.hits.add(new Hit(rx + RW - 14, ry - 3, rx + RW + 2, ry + 13, () -> favorite(row), label.getString()));
     }
 
     @Override
@@ -154,9 +154,9 @@ class TargetPage extends SplitPage {
     }
 
     @Override
-    String narrate(Row r) {
-        return super.narrate(r)
-                + (r.target() != null && Favorites.has(r.target())
+    String narrate(Row row) {
+        return super.narrate(row)
+                + (row.target() != null && Favorites.has(row.target())
                         ? ", "
                                 + Component.translatable("screen.guidingwind.favorites")
                                         .getString()
@@ -171,9 +171,9 @@ class TargetPage extends SplitPage {
     @Override
     boolean clicked(double mx, double my, int button) {
         if (button == 1 && inList(mx, my)) { // right-click: favourite
-            Row r = rowAt(my);
-            if (r == null || r.kind() != Kind.ENTRY) return false;
-            favorite(r);
+            Row row = rowAt(my);
+            if (row == null || row.kind() != Kind.ENTRY) return false;
+            favorite(row);
             return true;
         }
         return super.clicked(mx, my, button);

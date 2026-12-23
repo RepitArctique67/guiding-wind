@@ -80,9 +80,8 @@ public class CompassScreen extends Screen {
             new Category(GUIDES, new ItemStack(Items.FEATHER), t -> false)));
 
     /** Chapters announced but not built yet: their page shows "coming soon" (screen.guidingwind.soon.<key>). */
-    static final Set<String> SOON = ModList.get().isLoaded("simulated")
-            ? Set.of()
-            : Set.of("aircraft"); // the Aircraft page needs Create Aeronautics
+    // the Aircraft page needs Create Aeronautics
+    static final Set<String> SOON = ModList.get().isLoaded("simulated") ? Set.of() : Set.of("aircraft");
 
     static final int SEARCH_Y = 36;
     /** The button reached with the keyboard (its label), null: the search line or the list. */
@@ -94,25 +93,25 @@ public class CompassScreen extends Screen {
 
     static final int BW = 320, BH = 200;
 
-    private BookPage newPage(Category c) {
-        return switch (c.key()) {
-            case MISSIONS -> new MissionsPage(this, c);
-            case GUIDES -> new GuidesPage(this, c);
-            case BESTIARY -> new BestiaryPage(this, c);
-            case "atlas" -> new AtlasPage(this, c);
-            case "divination" -> new DivinationPage(this, c);
-            case "cave_map" -> new CavePage(this, c);
-            case "astronomy" -> new AstronomyPage(this, c);
-            case "aircraft" -> new AircraftPage(this, c);
-            case "nether" -> new DimensionsPage(this, c);
-            default -> new TargetPage(this, c); // also for a chapter added to CATEGORIES
+    private BookPage newPage(Category category) {
+        return switch (category.key()) {
+            case MISSIONS -> new MissionsPage(this, category);
+            case GUIDES -> new GuidesPage(this, category);
+            case BESTIARY -> new BestiaryPage(this, category);
+            case "atlas" -> new AtlasPage(this, category);
+            case "divination" -> new DivinationPage(this, category);
+            case "cave_map" -> new CavePage(this, category);
+            case "astronomy" -> new AstronomyPage(this, category);
+            case "aircraft" -> new AircraftPage(this, category);
+            case "nether" -> new DimensionsPage(this, category);
+            default -> new TargetPage(this, category); // also for a chapter added to CATEGORIES
         };
     }
 
     BookPage page() {
-        Category c = tabs.get(lastCategory);
-        return pages.computeIfAbsent(c.key(), k -> {
-            BookPage p = newPage(c);
+        Category category = tabs.get(lastCategory);
+        return pages.computeIfAbsent(category.key(), k -> {
+            BookPage p = newPage(category);
             p.place(bx, by);
             return p;
         });
@@ -166,7 +165,6 @@ public class CompassScreen extends Screen {
         return font.width(label) + (s == Style.LINK ? 0 : 2 * BTN_PAD);
     }
 
-    /** Draws a button sized to its label (never cut) and registers its click; returns its width. */
     /** What the button just drawn does, for the narrator, when it shows a picture instead of a word. */
     void name(Component what) {
         if (hits.isEmpty()
@@ -175,32 +173,43 @@ public class CompassScreen extends Screen {
         hits.add(new Hit(h.x0(), h.y0(), h.x1(), h.y1(), h.action(), what.getString()));
     }
 
+    /** Draws a button sized to its label (never cut) and registers its click; returns its width. */
     int button(GuiGraphics g, int x, int y, String label, Style s, int mouseX, int mouseY, Runnable action) {
         return button(g, x, y, buttonW(label, s), label, s, mouseX, mouseY, action);
     }
 
     /** The same, as wide as asked. */
-    int button(GuiGraphics g, int x, int y, int w, String label, Style s, int mouseX, int mouseY, Runnable action) {
-        int h = s == Style.LINK ? 10 : BTN_H;
+    int button(
+            GuiGraphics graphics,
+            int x,
+            int y,
+            int w,
+            String label,
+            Style style,
+            int mouseX,
+            int mouseY,
+            Runnable action) {
+        int h = style == Style.LINK ? 10 : BTN_H;
         boolean hover =
                 !menu.menuShown && action != null && mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
-        if (s == Style.LINK) {
-            g.drawString(font, label, x, y + 1, hover ? INK_RED : INK_SOFT, false);
+        if (style == Style.LINK) {
+            graphics.drawString(font, label, x, y + 1, hover ? INK_RED : INK_SOFT, false);
         } else {
-            if (s == Style.WAX) raised(g, x, y, x + w, y + h, hover ? WAX_HOVER : WAX, hover);
+            if (style == Style.WAX) raised(graphics, x, y, x + w, y + h, hover ? WAX_HOVER : WAX, hover);
             else { // nothing to press: flat
-                g.fill(x, y, x + w, y + h, 0xFF3C3228);
-                g.fill(x + 1, y + 1, x + w - 1, y + h - 1, GREY);
+                graphics.fill(x, y, x + w, y + h, 0xFF3C3228);
+                graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, GREY);
             }
-            g.drawString(
+            graphics.drawString(
                     font,
                     label,
                     x + (w - font.width(label)) / 2,
                     y + (h - 8) / 2,
-                    s == Style.WAX ? 0xFFFFEBD2 : 0xFFDCCFB8,
-                    s == Style.WAX);
+                    style == Style.WAX ? 0xFFFFEBD2 : BUTTON_TEXT_OFF,
+                    style == Style.WAX);
         }
-        hits.add(new Hit(x, s == Style.LINK ? y - 3 : y, x + w, s == Style.LINK ? y + h + 3 : y + h, action, label));
+        hits.add(new Hit(
+                x, style == Style.LINK ? y - 3 : y, x + w, style == Style.LINK ? y + h + 3 : y + h, action, label));
         return w;
     }
 
@@ -264,15 +273,16 @@ public class CompassScreen extends Screen {
         // The chapters of the compass in hand; those it could still have leave an empty slot.
         Map<String, CompassFeature> need = new HashMap<>();
         for (CompassFeature f : CompassFeature.values()) need.put(f.chapter(), f);
-        for (Category c : Ribbons.ordered()) {
-            if (c.key().equals(MISSIONS) && !progress.missionsEnabled()) continue;
-            CompassFeature f = need.get(c.key());
-            boolean has = f == null
-                    || f.in(progress.features())
-                            && !(f == CompassFeature.BESTIARY && !ModList.get().isLoaded("fieldguide"));
-            if (has) tabs.add(c);
-            if (has || f.in(extra.offered())) ribbons.marks.add(c);
-            if (!has) ribbons.slots.put(c.key(), f);
+        for (Category category : Ribbons.ordered()) {
+            if (category.key().equals(MISSIONS) && !progress.missionsEnabled()) continue;
+            CompassFeature feature = need.get(category.key());
+            boolean has = feature == null
+                    || feature.in(progress.features())
+                            && !(feature == CompassFeature.BESTIARY
+                                    && !ModList.get().isLoaded("fieldguide"));
+            if (has) tabs.add(category);
+            if (has || feature.in(extra.offered())) ribbons.marks.add(category);
+            if (!has) ribbons.slots.put(category.key(), feature);
         }
         // The settings ribbon: at the top of the left edge, unless moved.
         List<String> saved = Ribbons.savedOrder();
@@ -296,15 +306,16 @@ public class CompassScreen extends Screen {
     }
 
     Mod mod(String ns) {
-        return mods.computeIfAbsent(ns, n -> {
+        return mods.computeIfAbsent(ns, namespace -> {
             String name = ModList.get()
-                    .getModContainerById(n)
+                    .getModContainerById(namespace)
                     .map(c -> c.getModInfo().getDisplayName())
-                    .orElseGet(() -> CompassTarget.pretty(n)); // a data pack has no name of its own
-            if (n.equals("c"))
-                name = Component.translatable("screen.guidingwind.common").getString(); // the tags mods agree on
+                    .orElseGet(() -> CompassTarget.pretty(namespace)); // a data pack has no name of its own
+            // the tags mods agree on
+            if (namespace.equals("c"))
+                name = Component.translatable("screen.guidingwind.common").getString();
             return new Mod(
-                    n,
+                    namespace,
                     name,
                     Arrays.stream(name.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+"))
                             .filter(w -> !w.isEmpty())
@@ -313,8 +324,8 @@ public class CompassScreen extends Screen {
     }
 
     /** "bestiary:alexsmobs:grizzly_bear" → "alexsmobs". */
-    static String beastNs(OpenCompassPayload.MissionEntry m) {
-        String id = m.key().substring(BEAST_KEY.length());
+    static String beastNs(OpenCompassPayload.MissionEntry mission) {
+        String id = mission.key().substring(BEAST_KEY.length());
         int c = id.indexOf(':');
         return c > 0 ? id.substring(0, c) : "minecraft";
     }
@@ -328,10 +339,8 @@ public class CompassScreen extends Screen {
 
     @Override
     protected void init() {
-        GLFW.glfwSetInputMode(
-                minecraft.getWindow().getWindow(),
-                GLFW.GLFW_CURSOR,
-                GLFW.GLFW_CURSOR_HIDDEN); // the quill is the cursor
+        // the quill is the cursor
+        GLFW.glfwSetInputMode(minecraft.getWindow().getWindow(), GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_HIDDEN);
         bx = (width - BW) / 2;
         by = (height - BH) / 2 + 6; // the bookmarks stick out above it
         cover.baseX = bx;
@@ -394,26 +403,27 @@ public class CompassScreen extends Screen {
     // ------------------------------------------------------------------ drawing
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g, mouseX, mouseY, partialTick);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        renderBackground(graphics, mouseX, mouseY, partialTick);
         hits.clear();
         cover.followMouse(mouseX, mouseY);
-        cover.drawVolume(g);
+        cover.drawVolume(graphics);
 
-        int over = ribbons.drawRibbons(g, mouseX, mouseY);
-        cover.drawCover(g);
+        int over = ribbons.drawRibbons(graphics, mouseX, mouseY);
+        cover.drawCover(graphics);
         for (int i = 0; i < ribbons.marks.size(); i++)
-            if (!tabs.contains(ribbons.marks.get(i))) ribbons.drawSlot(g, i, i == over);
+            if (!tabs.contains(ribbons.marks.get(i))) ribbons.drawSlot(graphics, i, i == over);
 
         // ---- Left page: the chapter's name, the player's levels, the search line.
         int lx = bx + 20, lw = 130;
-        drawTitle(g, lx, lw);
+        drawTitle(graphics, lx, lw);
         search.visible = page().searchable();
         if (search.visible) {
-            sheet(g, lx - 3, by + SEARCH_Y - 1, lx + lw + 2, by + SEARCH_Y + 10);
-            g.drawString(font, "\u2726", lx + 1, by + SEARCH_Y + 1, INK_SOFT, false); // little star before the search
+            sheet(graphics, lx - 3, by + SEARCH_Y - 1, lx + lw + 2, by + SEARCH_Y + 10);
+            // little star before the search
+            graphics.drawString(font, "\u2726", lx + 1, by + SEARCH_Y + 1, INK_SOFT, false);
             if (search.getValue().isEmpty())
-                g.drawString(
+                graphics.drawString(
                         font,
                         fit(Component.translatable("screen.guidingwind.search"), 108),
                         lx + 16,
@@ -422,39 +432,40 @@ public class CompassScreen extends Screen {
                         false); // after the blinking line
         } else suggested.suggestions.clear();
 
-        page().draw(g, mouseX, mouseY);
-        cover.drawFlip(g);
+        page().draw(graphics, mouseX, mouseY);
+        cover.drawFlip(graphics);
         if (search.visible) {
-            search.render(g, mouseX, mouseY, partialTick);
-            suggested.drawSuggestions(g, mouseX, mouseY);
+            search.render(graphics, mouseX, mouseY, partialTick);
+            suggested.drawSuggestions(graphics, mouseX, mouseY);
         }
-        if (menu.menuShown) menu.drawMenu(g, mouseX, mouseY);
-        Hit f = focusedHit();
-        if (f == null) focused = null;
+        if (menu.menuShown) menu.drawMenu(graphics, mouseX, mouseY);
+        Hit current = focusedHit();
+        if (current == null) focused = null;
         else { // what the keyboard is on: two frames, dark and light, seen on any background
-            g.pose().pushPose();
-            g.pose().translate(0, 0, 600);
-            outline(g, f.x0() - 1, f.y0() - 1, f.x1() + 1, f.y1() + 1, INK);
-            outline(g, f.x0() - 2, f.y0() - 2, f.x1() + 2, f.y1() + 2, CREAM);
-            g.pose().popPose();
+            graphics.pose().pushPose();
+            graphics.pose().translate(0, 0, 600);
+            outline(graphics, current.x0() - 1, current.y0() - 1, current.x1() + 1, current.y1() + 1, INK);
+            outline(graphics, current.x0() - 2, current.y0() - 2, current.x1() + 2, current.y1() + 2, CREAM);
+            graphics.pose().popPose();
         }
-        if (tip != null && suggested.suggestions.isEmpty()) g.renderComponentTooltip(font, tip, mouseX, mouseY);
-        cover.drawQuill(g);
+        if (tip != null && suggested.suggestions.isEmpty()) graphics.renderComponentTooltip(font, tip, mouseX, mouseY);
+        cover.drawQuill(graphics);
     }
 
     /** The chapter's name after its ribbon, and the player's levels on the right. */
-    private void drawTitle(GuiGraphics g, int x, int w) {
+    private void drawTitle(GuiGraphics graphics, int x, int w) {
         int from = x, end = x + w;
-        var p = minecraft.player;
+        var player = minecraft.player;
         Component name = tabName(tabs.get(lastCategory));
-        String levels = p == null
+        String levels = player == null
                 ? ""
-                : Component.translatable("screen.guidingwind.levels", p.experienceLevel)
+                : Component.translatable("screen.guidingwind.levels", player.experienceLevel)
                         .getString();
-        if (font.width(name) + font.width(levels) + 8 > w) levels = p == null ? "" : String.valueOf(p.experienceLevel);
-        band(g, x - 4, by + 20, end + 3, by + 33);
-        g.drawString(font, fit(name, w - font.width(levels) - 6), from, by + 22, CREAM, false);
-        g.drawString(font, levels, end - font.width(levels), by + 22, BAND_GREEN, false);
+        if (font.width(name) + font.width(levels) + 8 > w)
+            levels = player == null ? "" : String.valueOf(player.experienceLevel);
+        band(graphics, x - 4, by + 20, end + 3, by + 33);
+        graphics.drawString(font, fit(name, w - font.width(levels) - 6), from, by + 22, CREAM, false);
+        graphics.drawString(font, levels, end - font.width(levels), by + 22, BAND_GREEN, false);
     }
 
     /** The settings ribbon: not a chapter, the menu of the winds and of who shows the way. */
@@ -525,10 +536,10 @@ public class CompassScreen extends Screen {
 
     @Override
     protected void updateNarratedWidget(NarrationElementOutput out) {
-        Hit h = focusedHit();
-        String text = h != null
-                ? h.label()
-                        + (h.action() == null
+        Hit hit = focusedHit();
+        String text = hit != null
+                ? hit.label()
+                        + (hit.action() == null
                                 ? ", "
                                         + Component.translatable("screen.guidingwind.narrate.off")
                                                 .getString()
@@ -541,10 +552,8 @@ public class CompassScreen extends Screen {
     @Override
     public void removed() {
         super.removed();
-        GLFW.glfwSetInputMode(
-                minecraft.getWindow().getWindow(),
-                GLFW.GLFW_CURSOR,
-                GLFW.GLFW_CURSOR_NORMAL); // the system cursor comes back
+        // the system cursor comes back
+        GLFW.glfwSetInputMode(minecraft.getWindow().getWindow(), GLFW.GLFW_CURSOR, GLFW.GLFW_CURSOR_NORMAL);
         PreviewMesh.release(); // the preview's GPU memory goes with the book
     }
 
@@ -559,10 +568,12 @@ public class CompassScreen extends Screen {
         };
     }
 
-    Component tabName(Category c) {
-        Component name = Component.translatable("screen.guidingwind.tab." + c.key());
-        if (c.key().equals(MISSIONS) && !missions.isEmpty()) name = name.copy().append(" (" + missions.size() + ")");
-        if (c.key().equals(BESTIARY) && !beasts.isEmpty()) name = name.copy().append(" (" + beasts.size() + ")");
+    Component tabName(Category category) {
+        Component name = Component.translatable("screen.guidingwind.tab." + category.key());
+        if (category.key().equals(MISSIONS) && !missions.isEmpty())
+            name = name.copy().append(" (" + missions.size() + ")");
+        if (category.key().equals(BESTIARY) && !beasts.isEmpty())
+            name = name.copy().append(" (" + beasts.size() + ")");
         return name;
     }
 
@@ -591,10 +602,10 @@ public class CompassScreen extends Screen {
             moveFocus(shift ? -1 : 1);
             return true;
         }
-        Hit h = focusedHit();
-        if (h != null) {
+        Hit hit = focusedHit();
+        if (hit != null) {
             if (enter || key == GLFW.GLFW_KEY_SPACE) {
-                if (h.action() != null) h.action().run();
+                if (hit.action() != null) hit.action().run();
                 if (menu.menuShown)
                     focused = Component.translatable("screen.guidingwind.gear.winds")
                             .getString();
@@ -649,11 +660,12 @@ public class CompassScreen extends Screen {
             ribbons.heldY = my - (r[5] - by) - by;
             return true;
         }
+        // buttons drawn this frame, the last drawn first
         if (button == 0)
-            for (Hit h : List.copyOf(hits).reversed())
-                if (h.action() != null && h.in(mx, my)) { // buttons drawn this frame, the last drawn first
+            for (Hit hit : List.copyOf(hits).reversed())
+                if (hit.action() != null && hit.in(mx, my)) {
                     minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F, 0.6F));
-                    h.action().run();
+                    hit.action().run();
                     return true;
                 }
         if (menu.menuShown) { // a click elsewhere closes the menu

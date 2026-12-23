@@ -64,11 +64,11 @@ public final class SkyGuide {
     }
 
     /** The rune, drawn as part of the sky (stage AFTER_SKY), Spyglass Astronomy or not. */
-    public static void render(RenderLevelStageEvent e) {
+    public static void render(RenderLevelStageEvent event) {
         // Same stage and matrices as the soul lantern ghosts (known to work with Sodium/Iris): after the
         // translucent blocks, camera-relative positions. At 200 blocks with depth testing, terrain hides it
         // where it should, and open sky shows it: it reads as part of the sky.
-        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         // Fade: a new destination fades the rune out, then in at its new place; stopping fades it out.
         long now = System.nanoTime();
         float dt = lastNanos == 0 ? 0 : Math.min(0.1f, (now - lastNanos) / 1e9f);
@@ -83,38 +83,42 @@ public final class SkyGuide {
         }
         if (fade <= 0 || shown == null) return;
         Vec3 dir = shown; // the direction being drawn (it lags behind a change, while fading)
-        var cam = e.getCamera();
+        var cam = event.getCamera();
         Vector3f left = cam.getLeftVector(), up = cam.getUpVector();
         Vec3 right = new Vec3(-dir.z, 0, dir.x).normalize(),
                 skyUp = dir.cross(right).normalize().scale(-1);
-        var pose = e.getPoseStack().last().pose();
+        var pose = event.getPoseStack().last().pose();
         var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         var buf = buffers.getBuffer(RenderType.lightning()); // additive glow, position + colour
         // Crisp and readable: the rune is drawn larger (1.8 deg per unit), with thin solid lines and small
         // sharp square stars like vanilla's, no soft halo (it blurred the shape).
         double unit = Math.toRadians(0.225) * DIST; // 75 % smaller than the first version
         float twinkle = (0.85f + 0.15f * (float) Math.sin(System.currentTimeMillis() / 400.0)) * fade;
-        for (int[] l : LINES) {
-            Vec3 a = dir.scale(DIST).add(right.scale(STARS[l[0]][0] * unit)).add(skyUp.scale(STARS[l[0]][1] * unit));
-            Vec3 b = dir.scale(DIST).add(right.scale(STARS[l[1]][0] * unit)).add(skyUp.scale(STARS[l[1]][1] * unit));
-            Vec3 side = b.subtract(a).cross(dir).normalize().scale(0.045);
+        for (int[] line : LINES) {
+            Vec3 from = dir.scale(DIST)
+                    .add(right.scale(STARS[line[0]][0] * unit))
+                    .add(skyUp.scale(STARS[line[0]][1] * unit));
+            Vec3 to = dir.scale(DIST)
+                    .add(right.scale(STARS[line[1]][0] * unit))
+                    .add(skyUp.scale(STARS[line[1]][1] * unit));
+            Vec3 side = to.subtract(from).cross(dir).normalize().scale(0.045);
             int la = (int) (110 * twinkle);
-            buf.addVertex(pose, (float) (a.x - side.x), (float) (a.y - side.y), (float) (a.z - side.z))
+            buf.addVertex(pose, (float) (from.x - side.x), (float) (from.y - side.y), (float) (from.z - side.z))
                     .setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (b.x - side.x), (float) (b.y - side.y), (float) (b.z - side.z))
+            buf.addVertex(pose, (float) (to.x - side.x), (float) (to.y - side.y), (float) (to.z - side.z))
                     .setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (b.x + side.x), (float) (b.y + side.y), (float) (b.z + side.z))
+            buf.addVertex(pose, (float) (to.x + side.x), (float) (to.y + side.y), (float) (to.z + side.z))
                     .setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (a.x + side.x), (float) (a.y + side.y), (float) (a.z + side.z))
+            buf.addVertex(pose, (float) (from.x + side.x), (float) (from.y + side.y), (float) (from.z + side.z))
                     .setColor(200, 215, 255, la);
             // the same quad the other way round: the render type culls back faces, and a line can face either way
-            buf.addVertex(pose, (float) (a.x + side.x), (float) (a.y + side.y), (float) (a.z + side.z))
+            buf.addVertex(pose, (float) (from.x + side.x), (float) (from.y + side.y), (float) (from.z + side.z))
                     .setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (b.x + side.x), (float) (b.y + side.y), (float) (b.z + side.z))
+            buf.addVertex(pose, (float) (to.x + side.x), (float) (to.y + side.y), (float) (to.z + side.z))
                     .setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (b.x - side.x), (float) (b.y - side.y), (float) (b.z - side.z))
+            buf.addVertex(pose, (float) (to.x - side.x), (float) (to.y - side.y), (float) (to.z - side.z))
                     .setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (a.x - side.x), (float) (a.y - side.y), (float) (a.z - side.z))
+            buf.addVertex(pose, (float) (from.x - side.x), (float) (from.y - side.y), (float) (from.z - side.z))
                     .setColor(200, 215, 255, la);
         }
         for (float[] s : STARS) {
@@ -128,29 +132,30 @@ public final class SkyGuide {
         RenderSystem.setShaderFogStart(fogStart);
     }
 
-    private static void star(VertexConsumer buf, Matrix4f pose, Vector3f left, Vector3f up, Vec3 c, float size, int a) {
+    private static void star(
+            VertexConsumer buf, Matrix4f pose, Vector3f left, Vector3f up, Vec3 center, float size, int alpha) {
         float lx = left.x() * size,
                 ly = left.y() * size,
                 lz = left.z() * size,
                 ux = up.x() * size,
                 uy = up.y() * size,
                 uz = up.z() * size;
-        buf.addVertex(pose, (float) c.x + lx - ux, (float) c.y + ly - uy, (float) c.z + lz - uz)
-                .setColor(255, 245, 210, a);
-        buf.addVertex(pose, (float) c.x - lx - ux, (float) c.y - ly - uy, (float) c.z - lz - uz)
-                .setColor(255, 245, 210, a);
-        buf.addVertex(pose, (float) c.x - lx + ux, (float) c.y - ly + uy, (float) c.z - lz + uz)
-                .setColor(255, 245, 210, a);
-        buf.addVertex(pose, (float) c.x + lx + ux, (float) c.y + ly + uy, (float) c.z + lz + uz)
-                .setColor(255, 245, 210, a);
-        buf.addVertex(pose, (float) c.x + lx + ux, (float) c.y + ly + uy, (float) c.z + lz + uz)
-                .setColor(255, 245, 210, a); // back face too
-        buf.addVertex(pose, (float) c.x - lx + ux, (float) c.y - ly + uy, (float) c.z - lz + uz)
-                .setColor(255, 245, 210, a);
-        buf.addVertex(pose, (float) c.x - lx - ux, (float) c.y - ly - uy, (float) c.z - lz - uz)
-                .setColor(255, 245, 210, a);
-        buf.addVertex(pose, (float) c.x + lx - ux, (float) c.y + ly - uy, (float) c.z + lz - uz)
-                .setColor(255, 245, 210, a);
+        buf.addVertex(pose, (float) center.x + lx - ux, (float) center.y + ly - uy, (float) center.z + lz - uz)
+                .setColor(255, 245, 210, alpha);
+        buf.addVertex(pose, (float) center.x - lx - ux, (float) center.y - ly - uy, (float) center.z - lz - uz)
+                .setColor(255, 245, 210, alpha);
+        buf.addVertex(pose, (float) center.x - lx + ux, (float) center.y - ly + uy, (float) center.z - lz + uz)
+                .setColor(255, 245, 210, alpha);
+        buf.addVertex(pose, (float) center.x + lx + ux, (float) center.y + ly + uy, (float) center.z + lz + uz)
+                .setColor(255, 245, 210, alpha);
+        buf.addVertex(pose, (float) center.x + lx + ux, (float) center.y + ly + uy, (float) center.z + lz + uz)
+                .setColor(255, 245, 210, alpha); // back face too
+        buf.addVertex(pose, (float) center.x - lx + ux, (float) center.y - ly + uy, (float) center.z - lz + uz)
+                .setColor(255, 245, 210, alpha);
+        buf.addVertex(pose, (float) center.x - lx - ux, (float) center.y - ly - uy, (float) center.z - lz - uz)
+                .setColor(255, 245, 210, alpha);
+        buf.addVertex(pose, (float) center.x + lx - ux, (float) center.y + ly - uy, (float) center.z + lz - uz)
+                .setColor(255, 245, 210, alpha);
     }
 
     private SkyGuide() {}

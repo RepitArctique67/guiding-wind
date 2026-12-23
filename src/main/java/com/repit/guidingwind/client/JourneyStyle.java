@@ -54,17 +54,17 @@ public final class JourneyStyle {
 
     // ------------------------------------------------------------------ reading what was sent
 
-    private static @Nullable WindDef wind(String s) {
-        if (s.isEmpty()) return null;
+    private static @Nullable WindDef wind(String text) {
+        if (text.isEmpty()) return null;
         try {
-            if (s.startsWith("{"))
+            if (text.startsWith("{"))
                 return WindPacks.forQuest(WindDef.parse(
-                        GuidingWind.id("quest"), JsonParser.parseString(s).getAsJsonObject()));
-            WindDef pack = s.contains(":") ? WindPacks.all().get(ResourceLocation.parse(s)) : null;
+                        GuidingWind.id("quest"), JsonParser.parseString(text).getAsJsonObject()));
+            WindDef pack = text.contains(":") ? WindPacks.all().get(ResourceLocation.parse(text)) : null;
             if (pack != null && pack.guide() == null) return WindPacks.forQuest(pack);
-            String style = s.startsWith("guidingwind:") ? s.substring("guidingwind:".length()) : s;
+            String style = text.startsWith("guidingwind:") ? text.substring("guidingwind:".length()) : text;
             if (WindPacks.known(style)) return WindPacks.forQuest(WindPacks.packOf(style));
-            GuidingWind.LOGGER.warn("A quest asks for the wind \"{}\", which is not here: the usual one is used", s);
+            GuidingWind.LOGGER.warn("A quest asks for the wind \"{}\", which is not here: the usual one is used", text);
         } catch (RuntimeException e) {
             GuidingWind.LOGGER.warn(
                     "A quest asks for a wind that cannot be read: the usual one is used ({})", e.toString());
@@ -96,8 +96,8 @@ public final class JourneyStyle {
 
     /** What the creature wears, its colour, its age: "nbt", written as in a /summon command. */
     static CompoundTag nbt(String choice) {
-        JsonObject j = written(choice);
-        String s = j == null ? "" : text(j, "nbt");
+        JsonObject json = written(choice);
+        String s = json == null ? "" : text(json, "nbt");
         if (!s.isBlank())
             try {
                 return TagParser.parseTag(s);

@@ -24,11 +24,11 @@ final class Voxels {
         for (int k = 1; ; k++) {
             Map<BlockPos, BlockState> cells = k == 1 ? blocks : coarse(blocks, k);
             List<BlockPos> visible = new ArrayList<>();
-            for (BlockPos p : cells.keySet())
-                for (Direction d : Direction.values()) {
-                    BlockState n = cells.get(p.relative(d));
+            for (BlockPos pos : cells.keySet())
+                for (Direction direction : Direction.values()) {
+                    BlockState n = cells.get(pos.relative(direction));
                     if (n == null || seeThrough && (!n.getFluidState().isEmpty() || !n.canOcclude())) {
-                        visible.add(p);
+                        visible.add(pos);
                         break;
                     }
                 }
@@ -56,12 +56,12 @@ final class Voxels {
     private static Map<BlockPos, BlockState> coarse(Map<BlockPos, BlockState> blocks, int k) {
         Map<BlockPos, BlockState> cells = new HashMap<>();
         Map<BlockPos, Integer> top = new HashMap<>();
-        blocks.forEach((p, st) -> {
-            BlockPos c =
-                    new BlockPos(Math.floorDiv(p.getX(), k), Math.floorDiv(p.getY(), k), Math.floorDiv(p.getZ(), k));
+        blocks.forEach((pos, st) -> {
+            BlockPos c = new BlockPos(
+                    Math.floorDiv(pos.getX(), k), Math.floorDiv(pos.getY(), k), Math.floorDiv(pos.getZ(), k));
             Integer y = top.get(c);
-            if (y == null || p.getY() > y) {
-                top.put(c, p.getY());
+            if (y == null || pos.getY() > y) {
+                top.put(c, pos.getY());
                 cells.put(c, st);
             }
         });

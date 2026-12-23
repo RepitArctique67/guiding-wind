@@ -9,8 +9,8 @@ def shots = layout.buildDirectory.dir('screenshots')
 
 sourceSets {
     clienttest {
-        compileClasspath += sourceSets.main.output + configurations.compileOnly.copyRecursive().tap { canBeResolved = true } // FTB Quests, for its editor
-        runtimeClasspath += sourceSets.main.output
+        compileClasspath += sourceSets.main.output + sourceSets.gametest.output + configurations.compileOnly.copyRecursive().tap { canBeResolved = true } // FTB Quests, for its editor
+        runtimeClasspath += sourceSets.main.output + sourceSets.gametest.output
     }
 }
 configurations.clienttestRuntimeClasspath.extendsFrom configurations.localRuntime // Windy, Living Wind...

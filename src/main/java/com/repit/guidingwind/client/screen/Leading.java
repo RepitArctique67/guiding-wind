@@ -25,11 +25,11 @@ public final class Leading {
         return WindGuide.active();
     }
 
-    static void draw(SplitPage page, GuiGraphics g, int x, int y, int mouseX, int mouseY) {
+    static void draw(SplitPage page, GuiGraphics graphics, int x, int y, int mouseX, int mouseY) {
         var target = WindGuide.target();
         boolean creature = MobGuide.leads(), away = MobGuide.away();
-        band(g, x, y, x + 135, y + 22);
-        g.renderItem(creature ? icon(GuideDef.chosen()) : new ItemStack(Items.FEATHER), x + 2, y + 2);
+        band(graphics, x, y, x + 135, y + 22);
+        graphics.renderItem(creature ? icon(GuideDef.chosen()) : new ItemStack(Items.FEATHER), x + 2, y + 2);
         Component who = Component.translatable(
                 creature && away ? "screen.guidingwind.leading.rests" : "screen.guidingwind.leading",
                 creature
@@ -42,12 +42,12 @@ public final class Leading {
                                         .getString()
                                 : page.wayTo(target.pos());
         int room = creature ? 82 : 98;
-        page.slide(g, who.getString(), x + 21, y + 2, room, CREAM, true);
-        page.slide(g, name.isEmpty() ? to : name + ", " + to, x + 21, y + 12, room, BAND_SOFT, true);
+        page.slide(graphics, who.getString(), x + 21, y + 2, room, CREAM, true);
+        page.slide(graphics, name.isEmpty() ? to : name + ", " + to, x + 21, y + 12, room, BAND_SOFT, true);
         if (creature)
             small(
                     page,
-                    g,
+                    graphics,
                     x + 103,
                     y + 4,
                     away ? BACK : AWAY,
@@ -55,7 +55,7 @@ public final class Leading {
                     mouseX,
                     mouseY,
                     () -> MobGuide.call(page.minecraft.player));
-        small(page, g, x + 119, y + 4, STOP, "screen.guidingwind.leading.stop", mouseX, mouseY, WindGuide::end);
+        small(page, graphics, x + 119, y + 4, STOP, "screen.guidingwind.leading.stop", mouseX, mouseY, WindGuide::end);
     }
 
     /** The creature's egg, or a lead for a model. */
@@ -72,7 +72,7 @@ public final class Leading {
     /** A small button with a sign on it; its name beside the mouse. */
     static void small(
             SplitPage page,
-            GuiGraphics g,
+            GuiGraphics graphics,
             int x,
             int y,
             String[] sign,
@@ -81,8 +81,8 @@ public final class Leading {
             int mouseY,
             Runnable action) {
         boolean hover = page.over(mouseX, mouseY, x, y, 14, 14);
-        raised(g, x, y, x + 13, y + 13, STRIP, hover);
-        pixels(g, sign, x + 3, y + 3, hover ? INK_RED : INK);
+        raised(graphics, x, y, x + 13, y + 13, STRIP, hover);
+        pixels(graphics, sign, x + 3, y + 3, hover ? INK_RED : INK);
         Component name = Component.translatable(key);
         if (hover) page.book.tooltip(List.of(name));
         page.book.hits.add(new Hit(x, y, x + 14, y + 14, action, name.getString()));

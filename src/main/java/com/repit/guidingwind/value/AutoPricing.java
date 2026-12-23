@@ -217,8 +217,8 @@ public final class AutoPricing {
                 }
             } catch (Throwable t) {
                 GuidingWind.LOGGER.warn("Guiding Wind auto-pricing failed, using keyword prices", t);
-                if (wanted.getAsBoolean() && !RouteIndex.ready())
-                    RouteIndex.build(server, wanted); // the missions do not need the prices
+                // the missions do not need the prices
+                if (wanted.getAsBoolean() && !RouteIndex.ready()) RouteIndex.build(server, wanted);
             }
         });
     }
@@ -238,12 +238,12 @@ public final class AutoPricing {
             int total = set.structures().stream()
                     .mapToInt(StructureSet.StructureSelectionEntry::weight)
                     .sum();
-            StructurePlacement p = set.placement();
+            StructurePlacement placed = set.placement();
             double area; // blocks² per occurrence of ANY structure of the set
-            if (p instanceof RandomSpreadStructurePlacement rs) {
-                double freq = frequency(server, p);
+            if (placed instanceof RandomSpreadStructurePlacement rs) {
+                double freq = frequency(server, placed);
                 area = Math.pow(rs.spacing() * 16.0, 2) / Math.max(1.0E-4, freq);
-            } else if (p instanceof ConcentricRingsStructurePlacement) {
+            } else if (placed instanceof ConcentricRingsStructurePlacement) {
                 area = Math.pow(1500, 2); // strongholds: ~1 per 1.5 km around spawn
             } else {
                 area = Math.pow(32 * 16.0, 2);
@@ -262,13 +262,14 @@ public final class AutoPricing {
         Map<ResourceLocation, double[]> raw = new HashMap<>(); // id -> {lootValue, meanDistance}
         Map<ResourceLocation, List<ResourceLocation>> tablesOf = new HashMap<>();
         Map<ResourceLocation, String> sourceOf = new HashMap<>();
-        for (var h : structureReg.holders().toList()) {
-            ResourceLocation id = h.key().location();
+        for (var structure : structureReg.holders().toList()) {
+            ResourceLocation id = structure.key().location();
             Set<ResourceLocation> tables = new LinkedHashSet<>();
             String source = "templates";
             try {
-                scanJigsaw(server, h.value(), tables);
-            } catch (Exception ignored) {
+                scanJigsaw(server, structure.value(), tables);
+            } catch (Exception e) {
+                GuidingWind.LOGGER.debug("The loot of a structure could not be read: {}", e.toString());
             }
             if (tables.isEmpty()) {
                 source = "names";
@@ -291,10 +292,10 @@ public final class AutoPricing {
         // so modded structures land on the scale the player approved.
         double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
         int n = 0;
-        for (var e : raw.entrySet()) {
-            if (!e.getKey().getNamespace().equals("minecraft")) continue;
-            double w = worth(e.getValue());
-            Integer ref = vanillaPrice(e.getKey().getPath());
+        for (var entry : raw.entrySet()) {
+            if (!entry.getKey().getNamespace().equals("minecraft")) continue;
+            double w = worth(entry.getValue());
+            Integer ref = vanillaPrice(entry.getKey().getPath());
             if (w <= 0 || ref == null) continue;
             double x = Math.log(w);
             sx += x;
@@ -306,28 +307,28 @@ public final class AutoPricing {
         }
         // Same mean and spread as the hand-made table (a plain regression would squash the range).
         double vx = n * sxx - sx * sx, vy = n * syy - sy * sy, cov = n * sxy - sx * sy;
-        double b = n >= 4 && vx > 0 && cov > 0 ? Math.sqrt(vy / vx) : 0;
-        double a = n >= 4 ? (sy - b * sx) / n : 0;
-        if (!(b > 0)) {
-            b = 6;
-            a = -30;
-        } // fallback scale
-        calibration = String.format("price = %.1f + %.2f ln(worth), %d vanilla points", a, b, n);
+        double slope = n >= 4 && vx > 0 && cov > 0 ? Math.sqrt(vy / vx) : 0;
+        double intercept = n >= 4 ? (sy - slope * sx) / n : 0;
+        if (!(slope > 0)) { // fallback scale
+            slope = 6;
+            intercept = -30;
+        }
+        calibration = String.format("price = %.1f + %.2f ln(worth), %d vanilla points", intercept, slope, n);
         Map<ResourceLocation, StructureInfo> out = new HashMap<>();
-        for (var e : raw.entrySet()) {
-            double w = worth(e.getValue());
+        for (var measured : raw.entrySet()) {
+            double w = worth(measured.getValue());
             int price = 0;
             if (w > 0) {
-                price = (int) Math.round(a + b * Math.log(w));
+                price = (int) Math.round(intercept + slope * Math.log(w));
                 price = Math.max(1, Math.min(40, price));
             }
             out.put(
-                    e.getKey(),
+                    measured.getKey(),
                     new StructureInfo(
-                            e.getValue()[0],
-                            e.getValue()[1],
-                            tablesOf.get(e.getKey()),
-                            sourceOf.get(e.getKey()),
+                            measured.getValue()[0],
+                            measured.getValue()[1],
+                            tablesOf.get(measured.getKey()),
+                            sourceOf.get(measured.getKey()),
                             price));
         }
         return out;
@@ -367,16 +368,18 @@ public final class AutoPricing {
             if (j != null && j.getAsJsonObject().has("frequency"))
                 return j.getAsJsonObject().get("frequency").getAsDouble();
         } catch (Exception ignored) {
+            // a placement that cannot be written as JSON: as frequent as the others
         }
         return 1;
     }
 
     /** Fraction of the world covered by the structure's allowed biomes (max over dimensions). */
-    private static double biomeCoverage(Structure s, Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq) {
+    private static double biomeCoverage(
+            Structure structure, Map<ResourceKey<Level>, Map<ResourceLocation, Double>> biomeFreq) {
         double best = 0;
         for (var freq : biomeFreq.values()) {
             double c = 0;
-            for (Holder<Biome> b : s.biomes()) {
+            for (Holder<Biome> b : structure.biomes()) {
                 var key = b.unwrapKey();
                 if (key.isPresent()) c += freq.getOrDefault(key.get().location(), 0.0);
             }
@@ -414,9 +417,9 @@ public final class AutoPricing {
                     CompoundTag nbt = tpl.save(new CompoundTag());
                     ListTag blocks = nbt.getList("blocks", Tag.TAG_COMPOUND);
                     for (int i = 0; i < blocks.size(); i++) {
-                        CompoundTag b = blocks.getCompound(i);
-                        if (!b.contains("nbt")) continue;
-                        CompoundTag be = b.getCompound("nbt");
+                        CompoundTag block = blocks.getCompound(i);
+                        if (!block.contains("nbt")) continue;
+                        CompoundTag be = block.getCompound("nbt");
                         if (be.contains("LootTable")) {
                             ResourceLocation lt = ResourceLocation.tryParse(be.getString("LootTable"));
                             if (lt != null) tables.add(lt);
@@ -431,14 +434,14 @@ public final class AutoPricing {
         }
     }
 
-    private static void collectLocations(JsonElement e, List<String> out) {
-        if (e.isJsonObject()) {
-            JsonObject o = e.getAsJsonObject();
-            if (o.has("location") && o.get("location").isJsonPrimitive())
-                out.add(o.get("location").getAsString());
-            for (var en : o.entrySet()) collectLocations(en.getValue(), out);
-        } else if (e.isJsonArray()) {
-            for (JsonElement c : e.getAsJsonArray()) collectLocations(c, out);
+    private static void collectLocations(JsonElement element, List<String> out) {
+        if (element.isJsonObject()) {
+            JsonObject json = element.getAsJsonObject();
+            if (json.has("location") && json.get("location").isJsonPrimitive())
+                out.add(json.get("location").getAsString());
+            for (var en : json.entrySet()) collectLocations(en.getValue(), out);
+        } else if (element.isJsonArray()) {
+            for (JsonElement c : element.getAsJsonArray()) collectLocations(c, out);
         }
     }
 
@@ -492,12 +495,12 @@ public final class AutoPricing {
             for (int j = -64; j < 64; j++) {
                 for (int y : ys) {
                     if (y < level.getMinBuildHeight() || y >= level.getMaxBuildHeight()) continue;
-                    Holder<Biome> b = source.getNoiseBiome(
+                    Holder<Biome> biome = source.getNoiseBiome(
                             QuartPos.fromBlock(spawn.getX() + i * 64),
                             QuartPos.fromBlock(y),
                             QuartPos.fromBlock(spawn.getZ() + j * 64),
                             sampler);
-                    var key = b.unwrapKey();
+                    var key = biome.unwrapKey();
                     if (key.isPresent()) count.merge(key.get().location(), 1.0, Double::sum);
                     n++;
                 }

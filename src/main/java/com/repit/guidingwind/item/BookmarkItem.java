@@ -31,22 +31,23 @@ public class BookmarkItem extends Item {
                 : null;
     }
 
-    public static ItemStack of(CompassFeature f) {
+    public static ItemStack of(CompassFeature feature) {
         ItemStack s = new ItemStack(ModRegistry.BOOKMARK.get());
-        s.set(ModRegistry.CHAPTER.get(), f.id());
+        s.set(ModRegistry.CHAPTER.get(), feature.id());
         return s;
     }
 
     /** Slips the bookmark into the compass; false if it already has it. */
     public static boolean insert(Player player, ItemStack bookmark, ItemStack compass) {
-        CompassFeature f = chapter(bookmark);
-        if (f == null || !(compass.getItem() instanceof GuidingCompassItem) || CompassFeature.has(compass, f))
-            return false;
-        CompassFeature.add(compass, f);
+        CompassFeature feature = chapter(bookmark);
+        if (feature == null
+                || !(compass.getItem() instanceof GuidingCompassItem)
+                || CompassFeature.has(compass, feature)) return false;
+        CompassFeature.add(compass, feature);
         bookmark.consume(1, player);
         player.level()
                 .playSound(null, player.blockPosition(), SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 1, 0.8f);
-        player.displayClientMessage(Component.translatable("message.guidingwind.bookmark_added", name(f)), true);
+        player.displayClientMessage(Component.translatable("message.guidingwind.bookmark_added", name(feature)), true);
         return true;
     }
 
@@ -93,9 +94,9 @@ public class BookmarkItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        CompassFeature f = chapter(stack);
-        if (f != null)
-            tooltip.add(Component.translatable("tooltip.guidingwind.feature." + f.id())
+        CompassFeature feature = chapter(stack);
+        if (feature != null)
+            tooltip.add(Component.translatable("tooltip.guidingwind.feature." + feature.id())
                     .withStyle(ChatFormatting.GOLD));
         tooltip.add(Component.translatable("tooltip.guidingwind.bookmark")
                 .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));

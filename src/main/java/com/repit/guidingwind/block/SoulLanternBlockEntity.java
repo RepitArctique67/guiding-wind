@@ -31,8 +31,8 @@ public class SoulLanternBlockEntity extends BlockEntity {
     public static void serverTick(Level level, BlockPos pos, BlockState state, SoulLanternBlockEntity be) {
         if (!CommonConfig.SOUL_LANTERN.get() || !(level instanceof ServerLevel sl)) return;
         be.age++;
-        int r = radius();
-        var area = new AABB(pos).inflate(r, 4, r);
+        int radius = radius();
+        var area = new AABB(pos).inflate(radius, 4, radius);
         var players = sl.getEntitiesOfClass(ServerPlayer.class, area, p -> !p.isSpectator());
         if (players.isEmpty()) return;
         // The lantern feeds on the living: half a heart every few seconds, never below half a heart.
@@ -43,7 +43,7 @@ public class SoulLanternBlockEntity extends BlockEntity {
         }
         // Every 2 s: the latest passage through the zone (entry to exit), to the players near it.
         if (be.age % 40 == 1) {
-            var passage = PresenceHistory.latestPassage(sl, pos, r);
+            var passage = PresenceHistory.latestPassage(sl, pos, radius);
             var payload = new SoulTrailsPayload(pos, passage == null ? List.of() : List.of(passage));
             for (ServerPlayer p : players) PacketDistributor.sendToPlayer(p, payload);
         }
@@ -58,21 +58,22 @@ public class SoulLanternBlockEntity extends BlockEntity {
         be.age++;
         var rnd = level.random;
         double cx = pos.getX() + 0.5, cz = pos.getZ() + 0.5, y = pos.getY() + 0.05;
-        double r = VISUAL_RADIUS, turn = be.age * 0.02;
+        double radius = VISUAL_RADIUS, turn = be.age * 0.02;
         for (int k = 0; k < 8; k++) { // the line: points spread around the circle, drifting with the turn
             double a = turn + k * Math.PI / 4 + rnd.nextDouble() * Math.PI / 4;
-            level.addParticle(ParticleTypes.SOUL_FIRE_FLAME, cx + Math.cos(a) * r, y, cz + Math.sin(a) * r, 0, 0, 0);
+            level.addParticle(
+                    ParticleTypes.SOUL_FIRE_FLAME, cx + Math.cos(a) * radius, y, cz + Math.sin(a) * radius, 0, 0, 0);
         }
         if (be.age % 3 == 0) { // a soul leaves the line and rises, turning along it
-            double a = rnd.nextDouble() * Math.PI * 2;
+            double angle = rnd.nextDouble() * Math.PI * 2;
             level.addParticle(
                     ParticleTypes.SOUL,
-                    cx + Math.cos(a) * r,
+                    cx + Math.cos(angle) * radius,
                     y + 0.2,
-                    cz + Math.sin(a) * r,
-                    -Math.sin(a) * 0.03,
+                    cz + Math.sin(angle) * radius,
+                    -Math.sin(angle) * 0.03,
                     0.05,
-                    Math.cos(a) * 0.03);
+                    Math.cos(angle) * 0.03);
         }
     }
 

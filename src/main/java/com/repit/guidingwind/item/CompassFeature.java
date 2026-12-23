@@ -14,6 +14,7 @@ import net.neoforged.fml.ModList;
  * See {@link CommonConfig} to switch a feature off, or to give every feature to every compass.
  */
 public enum CompassFeature {
+    // a bit each on the compass: only ever add at the end
     NETHER,
     BESTIARY,
     CAVES,
@@ -21,7 +22,7 @@ public enum CompassFeature {
     GROUPS,
     ATLAS,
     DIVINATION,
-    AIRCRAFT; // a bit each on the compass: only ever add at the end
+    AIRCRAFT;
 
     /** Chapters every compass opened before bookmarks had to be collected: a compass of that time keeps them. */
     private static final int BEFORE = 1 << 4 | 1 << 5 | 1 << 6 | 1 << 7;

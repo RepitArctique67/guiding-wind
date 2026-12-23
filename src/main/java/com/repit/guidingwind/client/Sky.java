@@ -49,6 +49,8 @@ public final class Sky {
             try {
                 return SpyglassBridge.figures();
             } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+                GuidingWind.LOGGER.warn(
+                        "Spyglass Astronomy could not be read, its constellations are left out: {}", e.toString());
                 broken = true;
             }
         return List.of();
@@ -65,18 +67,18 @@ public final class Sky {
 
     /** The same draw as the game's (LevelRenderer): same seed, same places. */
     private static List<Star> vanilla() {
-        RandomSource r = RandomSource.create(10842L);
+        RandomSource random = RandomSource.create(10842L);
         List<Star> out = new ArrayList<>();
         for (int i = 0; i < 1500; i++) {
-            float x = r.nextFloat() * 2 - 1,
-                    y = r.nextFloat() * 2 - 1,
-                    z = r.nextFloat() * 2 - 1,
-                    size = 0.15f + r.nextFloat() * 0.1f,
-                    d = x * x + y * y + z * z;
-            if (d <= 0.010000001f || d >= 1) continue;
-            float k = (float) (1 / Math.sqrt(d));
+            float x = random.nextFloat() * 2 - 1,
+                    y = random.nextFloat() * 2 - 1,
+                    z = random.nextFloat() * 2 - 1,
+                    size = 0.15f + random.nextFloat() * 0.1f,
+                    lengthSquared = x * x + y * y + z * z;
+            if (lengthSquared <= 0.010000001f || lengthSquared >= 1) continue;
+            float k = (float) (1 / Math.sqrt(lengthSquared));
             out.add(new Star(x * k, y * k, z * k, (size - 0.1f) * 6, 0xFFFFFF));
-            r.nextDouble(); // the star's own turn
+            random.nextDouble(); // the star's own turn
         }
         return out;
     }

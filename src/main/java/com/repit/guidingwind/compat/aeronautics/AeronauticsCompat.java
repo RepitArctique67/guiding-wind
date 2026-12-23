@@ -124,7 +124,7 @@ public final class AeronauticsCompat {
 
     /** The table's view of the compass: where to point, and what to do when it is put in. */
     private static InvocationHandler handler() {
-        return (proxy, m, args) -> switch (m.getName()) {
+        return (proxy, method, args) -> switch (method.getName()) {
             case "getTarget" -> target((BlockEntity) args[0], (ItemStack) args[1]);
             case "onInsert" -> {
                 onInsert((ItemStack) args[0], args[2]);
@@ -133,7 +133,7 @@ public final class AeronauticsCompat {
             case "hashCode" -> System.identityHashCode(proxy);
             case "equals" -> proxy == args[0];
             case "toString" -> "GuidingWindNavigationTarget";
-            default -> m.isDefault() ? InvocationHandler.invokeDefault(proxy, m, args) : null;
+            default -> method.isDefault() ? InvocationHandler.invokeDefault(proxy, method, args) : null;
         };
     }
 
@@ -182,6 +182,7 @@ public final class AeronauticsCompat {
             if (projectedSelfPos == null) projectedSelfPos = table.getClass().getMethod("getProjectedSelfPos");
             return (Vec3) projectedSelfPos.invoke(table);
         } catch (ReflectiveOperationException | RuntimeException e) {
+            // another version of the mod: the place of the block itself
             return Vec3.atCenterOf(table.getBlockPos());
         }
     }
@@ -202,51 +203,52 @@ public final class AeronauticsCompat {
     }
 
     /** Sneak + use the compass on a Navigation Table: this aircraft joins the remembered ones (8 at most). */
-    private static void onUseBlock(PlayerInteractEvent.RightClickBlock e) {
+    private static void onUseBlock(PlayerInteractEvent.RightClickBlock event) {
         if (!enabled()) return;
-        if (!e.getEntity().isShiftKeyDown() || !(e.getItemStack().getItem() instanceof GuidingCompassItem)) return;
-        BlockEntity be = e.getLevel().getBlockEntity(e.getPos());
+        if (!event.getEntity().isShiftKeyDown() || !(event.getItemStack().getItem() instanceof GuidingCompassItem))
+            return;
+        BlockEntity be = event.getLevel().getBlockEntity(event.getPos());
         if (!isTable(be)) return;
-        e.setCanceled(true);
-        e.setCancellationResult(InteractionResult.SUCCESS);
-        if (!(e.getEntity() instanceof ServerPlayer player)) return;
+        event.setCanceled(true);
+        event.setCancellationResult(InteractionResult.SUCCESS);
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
         var list = aircraft(player);
-        String dim = e.getLevel().dimension().location().toString();
+        String dim = event.getLevel().dimension().location().toString();
         for (int i = list.size() - 1; i >= 0; i--) { // the same table again: moved to the end, not doubled
             CompoundTag old = list.getCompound(i);
             if (old.getString("dim").equals(dim)
                     && NbtUtils.readBlockPos(old, "table")
-                            .map(e.getPos()::equals)
+                            .map(event.getPos()::equals)
                             .orElse(false)) list.remove(i);
         }
-        CompoundTag t = new CompoundTag();
-        t.putString("dim", dim);
-        t.put("table", NbtUtils.writeBlockPos(e.getPos()));
+        CompoundTag tag = new CompoundTag();
+        tag.putString("dim", dim);
+        tag.put("table", NbtUtils.writeBlockPos(event.getPos()));
         Vec3 w = worldPos(be);
-        if (w != null) t.put("last", NbtUtils.writeBlockPos(BlockPos.containing(w)));
-        list.add(t);
+        if (w != null) tag.put("last", NbtUtils.writeBlockPos(BlockPos.containing(w)));
+        list.add(tag);
         while (list.size() > 8) list.remove(0);
         player.getPersistentData().put(TAG, list);
         player.displayClientMessage(Component.translatable("message.guidingwind.aircraft_linked", list.size()), true);
     }
 
     /** Where an aircraft is now: its table if loaded, else where it was last seen (the entry is updated). */
-    private static GlobalPos locate(MinecraftServer server, CompoundTag t) {
-        ResourceLocation dim = ResourceLocation.tryParse(t.getString("dim"));
+    private static GlobalPos locate(MinecraftServer server, CompoundTag tag) {
+        ResourceLocation dim = ResourceLocation.tryParse(tag.getString("dim"));
         if (dim == null) return null;
         ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, dim);
         ServerLevel level = server.getLevel(key);
-        BlockPos table = NbtUtils.readBlockPos(t, "table").orElse(null);
+        BlockPos table = NbtUtils.readBlockPos(tag, "table").orElse(null);
         if (level != null && table != null && level.isLoaded(table)) {
             BlockEntity be = level.getBlockEntity(table);
             Vec3 w = isTable(be) ? worldPos(be) : null;
             if (w != null) {
                 BlockPos now = BlockPos.containing(w);
-                t.put("last", NbtUtils.writeBlockPos(now));
+                tag.put("last", NbtUtils.writeBlockPos(now));
                 return GlobalPos.of(key, now);
             }
         }
-        return NbtUtils.readBlockPos(t, "last").map(p -> GlobalPos.of(key, p)).orElse(null);
+        return NbtUtils.readBlockPos(tag, "last").map(p -> GlobalPos.of(key, p)).orElse(null);
     }
 
     /** The remembered aircraft as book marks ("guidingwind:aircraft/<n>"): listed on the Aircraft page and drawn on the Atlas map. */
@@ -274,15 +276,17 @@ public final class AeronauticsCompat {
         Long last = PLANNED.put(player.getUUID(), player.serverLevel().getGameTime());
         if (last != null && last == player.serverLevel().getGameTime()) return List.of();
         try {
-            CompoundTag t = aircraft(player).getCompound(Integer.parseInt(mark.substring(AIRCRAFT_MARK.length() + 1)));
-            ResourceLocation dim = ResourceLocation.tryParse(t.getString("dim"));
+            CompoundTag tag =
+                    aircraft(player).getCompound(Integer.parseInt(mark.substring(AIRCRAFT_MARK.length() + 1)));
+            ResourceLocation dim = ResourceLocation.tryParse(tag.getString("dim"));
             ServerLevel level =
                     dim == null ? null : player.server.getLevel(ResourceKey.create(Registries.DIMENSION, dim));
-            BlockPos table = NbtUtils.readBlockPos(t, "table").orElse(null);
+            BlockPos table = NbtUtils.readBlockPos(tag, "table").orElse(null);
             return level == null || table == null || !level.isLoaded(table) || !isTable(level.getBlockEntity(table))
                     ? List.of()
                     : blocksAround(level, table);
         } catch (RuntimeException e) {
+            // a damaged or old tag: no aircraft to offer
             return List.of();
         }
     }
@@ -295,12 +299,15 @@ public final class AeronauticsCompat {
         Set<BlockPos> seen = new HashSet<>(next);
         List<Long> out = new ArrayList<>();
         while (!next.isEmpty() && out.size() < PLAN_BLOCKS) {
-            BlockPos p = next.poll();
-            var state = level.getBlockState(p);
+            BlockPos pos = next.poll();
+            var state = level.getBlockState(pos);
             if (state.isAir()) continue;
-            BlockPos d = p.subtract(from).offset(PLAN_REACH, PLAN_REACH, PLAN_REACH);
-            out.add(d.getX() | (long) d.getY() << 8 | (long) d.getZ() << 16 | (long) Block.getId(state) << 24);
-            for (BlockPos n : BlockPos.betweenClosed(p.offset(-1, -1, -1), p.offset(1, 1, 1)))
+            BlockPos offset = pos.subtract(from).offset(PLAN_REACH, PLAN_REACH, PLAN_REACH);
+            out.add(offset.getX()
+                    | (long) offset.getY() << 8
+                    | (long) offset.getZ() << 16
+                    | (long) Block.getId(state) << 24);
+            for (BlockPos n : BlockPos.betweenClosed(pos.offset(-1, -1, -1), pos.offset(1, 1, 1)))
                 if (Math.max(
                                         Math.abs(n.getX() - from.getX()),
                                         Math.max(Math.abs(n.getY() - from.getY()), Math.abs(n.getZ() - from.getZ())))
@@ -320,17 +327,18 @@ public final class AeronauticsCompat {
         try {
             i = Integer.parseInt(mark.substring(AIRCRAFT_MARK.length() + 1));
         } catch (RuntimeException e) {
+            // not a number: the request does not come from the book
             return;
         }
         var list = aircraft(player);
-        CompoundTag t = i >= 0 && i < list.size() ? list.getCompound(i) : null;
-        GlobalPos pos = t == null ? null : locate(player.server, t);
+        CompoundTag tag = i >= 0 && i < list.size() ? list.getCompound(i) : null;
+        GlobalPos pos = tag == null ? null : locate(player.server, tag);
         if (pos == null) {
             player.displayClientMessage(Component.translatable("message.guidingwind.aircraft_none"), true);
             return;
         }
         player.displayClientMessage(Component.translatable("message.guidingwind.aircraft_route", i + 1), true);
-        CompoundTag link = t.copy();
+        CompoundTag link = tag.copy();
         GuidingWindApi.updateCompasses(
                 player, d -> new CompassData(Optional.empty(), CompassData.State.FOUND, Optional.of(pos)));
         forCompasses(player, s -> CustomData.update(DataComponents.CUSTOM_DATA, s, c -> c.put(TAG, link)));
@@ -358,22 +366,19 @@ public final class AeronauticsCompat {
     private static final Map<UUID, CompoundTag> FOLLOWED = new HashMap<>();
 
     /** Every 2 s: a flying aircraft moved more than 6 blocks, the wind's target moves with it (until another guide replaces it). */
-    private static void follow(ServerTickEvent.Post e) {
-        if (FOLLOWING.isEmpty() || e.getServer().getTickCount() % 40 != 0) return;
+    private static void follow(ServerTickEvent.Post event) {
+        if (FOLLOWING.isEmpty() || event.getServer().getTickCount() % 40 != 0) return;
         FOLLOWING.entrySet().removeIf(entry -> {
-            ServerPlayer player = e.getServer().getPlayerList().getPlayer(entry.getKey());
-            CompoundTag t = FOLLOWED.get(entry.getKey());
-            if (player == null || t == null) return true;
+            ServerPlayer player = event.getServer().getPlayerList().getPlayer(entry.getKey());
+            CompoundTag tag = FOLLOWED.get(entry.getKey());
+            if (player == null || tag == null) return true;
             var guide = GuideManager.get(player);
-            if (guide == null || !guide.pos().pos().equals(entry.getValue()))
-                return true; // the player chose something else
-            GlobalPos now = locate(e.getServer(), t);
+            // the player chose something else
+            if (guide == null || !guide.pos().pos().equals(entry.getValue())) return true;
+            GlobalPos now = locate(event.getServer(), tag);
             if (now == null || now.pos().distSqr(entry.getValue()) < 36) return false;
-            GuideManager.start(
-                    player,
-                    now,
-                    GuidingWindApi.Source.COMPASS,
-                    null); // the same journey: a search asked meanwhile goes on
+            // the same journey: a search asked meanwhile goes on
+            GuideManager.start(player, now, GuidingWindApi.Source.COMPASS, null);
             entry.setValue(now.pos());
             return false;
         });

@@ -255,8 +255,8 @@ public final class WindGuide {
         if (!tracks) MobGuide.arrived();
         JourneyStyle.clear(); // chosen for that journey only
         arrivalTicks = tracks || led ? 0 : 80; // the whirl of wind only ends a wind guide
-        if (tracks && Minecraft.getInstance().level != null)
-            HuntReveal.start(Minecraft.getInstance().level, pos.pos()); // ring, crimson climb, glow
+        // ring, crimson climb, glow
+        if (tracks && Minecraft.getInstance().level != null) HuntReveal.start(Minecraft.getInstance().level, pos.pos());
         if (dark) HuntReveal.darkRing(pos.pos()); // divination: a black line circling the sensed area
         tracks = false;
     }
@@ -292,16 +292,16 @@ public final class WindGuide {
     private static boolean digHint;
 
     /** The compass in hand may guide here: the Nether needs the Nether feature, a track the Bestiary one, the cave exit the cave one. */
-    private static boolean featuresAllow(LocalPlayer p, ClientLevel level) {
-        if (CompassFeature.netherLike(level) && !CompassFeature.NETHER.allowedFor(p)) return false;
-        if (tracks && !CompassFeature.BESTIARY.allowedFor(p)) return false;
-        return !exitMode || CompassFeature.CAVES.allowedFor(p);
+    private static boolean featuresAllow(LocalPlayer player, ClientLevel level) {
+        if (CompassFeature.netherLike(level) && !CompassFeature.NETHER.allowedFor(player)) return false;
+        if (tracks && !CompassFeature.BESTIARY.allowedFor(player)) return false;
+        return !exitMode || CompassFeature.CAVES.allowedFor(player);
     }
 
     /** The compass in hand still looks for the place (true when none is in hand: unknown). */
-    private static boolean searching(LocalPlayer p) {
+    private static boolean searching(LocalPlayer player) {
         for (var hand : InteractionHand.values()) {
-            var data = p.getItemInHand(hand).get(ModRegistry.COMPASS_DATA.get());
+            var data = player.getItemInHand(hand).get(ModRegistry.COMPASS_DATA.get());
             if (data != null) return data.state() == CompassData.State.SEARCHING;
         }
         return true;
@@ -327,16 +327,16 @@ public final class WindGuide {
         }
         if (!CommonConfig.GUSTS.get()) return;
         if (target == null || gustCooldown > 0 || mc.player == null || !holdsCompass(mc.player)) return;
-        if (exitMode) {
+        if (exitMode) { // cave exit: local and free
             gustCooldown = 30;
             playGust();
             return;
-        } // cave exit: local and free
-        if (tracks) {
+        }
+        if (tracks) { // a track: a fresh walk from here, free
             gustCooldown = 30;
             FootprintTrail.reset();
             return;
-        } // a track: a fresh walk from here, free
+        }
         gustCooldown = 30;
         PacketDistributor.sendToServer(new GustPayload());
     }
@@ -388,13 +388,12 @@ public final class WindGuide {
             SpyglassBridge.checkDiscoveries();
         while (GuidingWindClient.GUST_KEY.consumeClick()) requestGust();
         if (gustCooldown > 0) gustCooldown--;
-        if (!expected.isEmpty() && System.currentTimeMillis() - expectedAt > 3000 && !searching(player))
-            expected = ""; // refused, or nothing found: not the name of the next journey
+        // refused, or nothing found: not the name of the next journey
+        if (!expected.isEmpty() && System.currentTimeMillis() - expectedAt > 3000 && !searching(player)) expected = "";
 
         ParticleStatus ps = mc.options.particles().get();
-        LivingWindLink
-                .tick(); // Living Wind's wind toward the target, ours lighter beside it (never in caves: there only
-        // ours leads)
+        // Living Wind's wind toward the target, ours lighter beside it (never in caves: there only ours leads)
+        LivingWindLink.tick();
         double density = ClientConfig.DENSITY.get()
                 * (ps == ParticleStatus.DECREASED ? 0.5 : 1.0)
                 * WindPacks.of(styleNow(level)).density();
@@ -410,10 +409,10 @@ public final class WindGuide {
 
         boolean free = JourneyStyle.withoutBook() && !exitMode; // a quest may lead without the compass
         visible = free || holdsCompass(player) && featuresAllow(player, level);
-        if (!visible) {
+        if (!visible) { // compass put away (or not the right one): the guiding wind falls
             gustTicks = 0;
             return;
-        } // compass put away (or not the right one): the guiding wind falls
+        }
         if (exitMode && level.canSeeSky(BlockPos.containing(player.getEyePosition()))) { // out in the open: done
             Aside before = aside;
             var way = entry;
@@ -422,10 +421,10 @@ public final class WindGuide {
             player.displayClientMessage(Component.translatable("message.guidingwind.exit_done"), true);
             return;
         }
-        if (exitMode && player.blockPosition().distManhattan(routeFrom) > 48)
-            requestRoute(player.blockPosition()); // far from the last prediction
-        if (exitMode && player.blockPosition().getY() - routeFrom.getY() >= 6)
-            requestRoute(player.blockPosition()); // climbed: a higher start may lead to a better exit
+        // far from the last prediction
+        if (exitMode && player.blockPosition().distManhattan(routeFrom) > 48) requestRoute(player.blockPosition());
+        // climbed: a higher start may lead to a better exit
+        if (exitMode && player.blockPosition().getY() - routeFrom.getY() >= 6) requestRoute(player.blockPosition());
         if (exitMode && WindField.digging()) {
             if (!digHint) {
                 digHint = true;
@@ -444,8 +443,8 @@ public final class WindGuide {
         // Direction toward the target, mostly horizontal.
         // Outdoors toward a buried structure: lead to its cave entrance first.
         BlockPos aim = entrance != null && !WindField.underground() ? entrance : target.pos();
-        if (CommonConfig.ASTRONOMY.get() && !exitMode)
-            StarGuide.tick(level, player, aim, true); // the guiding constellation
+        // the guiding constellation
+        if (CommonConfig.ASTRONOMY.get() && !exitMode) StarGuide.tick(level, player, aim, true);
         double dx = aim.getX() + 0.5 - player.getX();
         double dz = aim.getZ() + 0.5 - player.getZ();
         double h = Math.sqrt(dx * dx + dz * dz);
@@ -484,9 +483,8 @@ public final class WindGuide {
 
         if (MobGuide.leads()) { // a creature instead of the wind: never both
             gustTicks = 0;
-            BlockPos cave = WindField.underground() && !WindField.water()
-                    ? WindField.pathEnd()
-                    : null; // in a cave: the end of the path found through the air
+            // in a cave: the end of the path found through the air
+            BlockPos cave = WindField.underground() && !WindField.water() ? WindField.pathEnd() : null;
             if (cave != null) MobGuide.lead(level, player, cave, true);
             else MobGuide.lead(level, player, aim, h < 40);
             if (!JourneyStyle.windToo()) return; // the creature alone, unless the wind is asked for too
@@ -610,15 +608,15 @@ public final class WindGuide {
     }
 
     private static void spawnWhirl(ClientLevel level, RandomSource rand) {
-        double a = rand.nextDouble() * Math.PI * 2;
+        double angle = rand.nextDouble() * Math.PI * 2;
         double r = 3 + rand.nextDouble() * 4;
         Minecraft mc = Minecraft.getInstance();
         double cy = mc.player != null ? mc.player.getEyeY() : arrivalPos.getY();
-        double x = arrivalPos.getX() + 0.5 + Math.cos(a) * r;
-        double z = arrivalPos.getZ() + 0.5 + Math.sin(a) * r;
+        double x = arrivalPos.getX() + 0.5 + Math.cos(angle) * r;
+        double z = arrivalPos.getZ() + 0.5 + Math.sin(angle) * r;
         double y = cy - 1 + rand.nextDouble() * 4;
         // Tangential velocity with a slight rise: a whirl that climbs then fades.
-        spawn(level, x, y, z, -Math.sin(a) * 0.25, 0.04, Math.cos(a) * 0.25);
+        spawn(level, x, y, z, -Math.sin(angle) * 0.25, 0.04, Math.cos(angle) * 0.25);
     }
 
     /** First solid floor within 24 blocks under (x, y, z), or the minimum build height if inside rock or none. */

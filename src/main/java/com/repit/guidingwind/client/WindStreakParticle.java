@@ -8,6 +8,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.*;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.tags.FluidTags;
@@ -126,9 +127,9 @@ public class WindStreakParticle extends TextureSheetParticle {
         this.alpha = 0;
 
         // --- Fixed plane, chosen once ---
-        Vector3f a = new Vector3f((float) vx, (float) vy, (float) vz);
-        if (a.lengthSquared() < 1.0E-8f) a.set(1, 0, 0);
-        a.normalize();
+        Vector3f along = new Vector3f((float) vx, (float) vy, (float) vz);
+        if (along.lengthSquared() < 1.0E-8f) along.set(1, 0, 0);
+        along.normalize();
         Vec3 cam = viewer != null
                 ? viewer
                 : Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
@@ -136,17 +137,18 @@ public class WindStreakParticle extends TextureSheetParticle {
         if (toCam.lengthSquared() < 1.0E-6f) toCam.set(0, 1, 0);
         toCam.normalize();
         // Plane normal: the part of the view ray perpendicular to the wind.
-        Vector3f n = new Vector3f(a).mul(-a.dot(toCam)).add(toCam);
-        if (n.lengthSquared() < 0.04f) n.set(-a.z, 0, a.x); // looking straight along the wind: stand the streak up
-        n.normalize();
-        this.n0.set(n);
+        Vector3f normal = new Vector3f(along).mul(-along.dot(toCam)).add(toCam);
+        // looking straight along the wind: stand the streak up
+        if (normal.lengthSquared() < 0.04f) normal.set(-along.z, 0, along.x);
+        normal.normalize();
+        this.n0.set(normal);
         this.half = length * 0.5f;
         this.halfH = half * style.aspect;
         orient();
 
         if (style.small() && pendingTrail != null) initTrail();
         if (WindGuide.dark && !style.small()) setColor(0.12f, 0.08f, 0.14f); // divination: black wind, a hint of violet
-        else if (def.tint() != 0xFFFFFF)
+        else if (def.tint() != WindDef.NO_TINT)
             setColor((def.tint() >> 16 & 255) / 255f, (def.tint() >> 8 & 255) / 255f, (def.tint() & 255) / 255f);
         updateSprite();
         light = computeLight();
@@ -209,24 +211,27 @@ public class WindStreakParticle extends TextureSheetParticle {
     /** Scratch points for the trail maths (client thread only): no Vec3 garbage per tick. */
     private static final double[] P = new double[3], PA = new double[3], PB = new double[3];
 
-    static void point(Vec3[] t, double s, double[] out) { // Catmull-Rom through the path points: smooth curve
-        int i = Mth.clamp((int) Math.floor(s), 0, t.length - 2);
-        double f = s - i;
-        Vec3 p0 = t[Math.max(0, i - 1)], p1 = t[i], p2 = t[i + 1], p3 = t[Math.min(t.length - 1, i + 2)];
-        double f2 = f * f, f3 = f2 * f;
+    static void point(Vec3[] trail, double place, double[] out) { // Catmull-Rom through the path points: smooth curve
+        int i = Mth.clamp((int) Math.floor(place), 0, trail.length - 2);
+        double fraction = place - i;
+        Vec3 p0 = trail[Math.max(0, i - 1)],
+                p1 = trail[i],
+                p2 = trail[i + 1],
+                p3 = trail[Math.min(trail.length - 1, i + 2)];
+        double f2 = fraction * fraction, f3 = f2 * fraction;
         out[0] = 0.5
                 * (2 * p1.x
-                        + (-p0.x + p2.x) * f
+                        + (-p0.x + p2.x) * fraction
                         + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * f2
                         + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * f3);
         out[1] = 0.5
                 * (2 * p1.y
-                        + (-p0.y + p2.y) * f
+                        + (-p0.y + p2.y) * fraction
                         + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * f2
                         + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * f3);
         out[2] = 0.5
                 * (2 * p1.z
-                        + (-p0.z + p2.z) * f
+                        + (-p0.z + p2.z) * fraction
                         + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * f2
                         + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * f3);
     }
@@ -282,11 +287,10 @@ public class WindStreakParticle extends TextureSheetParticle {
             vz /= vl;
         }
         ang += angSpeed;
-        double c = Math.cos(ang) * rad, sn = Math.sin(ang) * rad;
+        double cos = Math.cos(ang) * rad, sn = Math.sin(ang) * rad;
         double br = 1 + 0.18 * Math.sin(age * 0.09 + ang0); // the beam breathes a little on its sides
-        double ox = (ux * c + vx * sn) * br,
-                oy = vy * sn * br,
-                oz = (uz * c + vz * sn) * br; // round beam (cylinder), floating
+        // round beam (cylinder), floating
+        double ox = (ux * cos + vx * sn) * br, oy = vy * sn * br, oz = (uz * cos + vz * sn) * br;
         // A narrow place: the beam tightens before it, then opens again gently; nothing ever goes into a wall.
         point(trail, Math.min(max, s + 1), PA);
         double can = Math.min(reach(P, ox, oy, oz), reach(PA, ox, oy, oz));
@@ -311,23 +315,22 @@ public class WindStreakParticle extends TextureSheetParticle {
     }
 
     /** Quad axes from the current velocity and the birth normal: A along the wind, B toward the sky. */
-    private static final Vector3f TA = new Vector3f(),
-            TN = new Vector3f(),
-            TB = new Vector3f(); // scratch, client thread only
+    // scratch, client thread only
+    private static final Vector3f TA = new Vector3f(), TN = new Vector3f(), TB = new Vector3f();
 
     private void orient() {
-        Vector3f a = TA.set((float) xd, (float) yd, (float) zd);
-        if (a.lengthSquared() < 1.0E-8f) return;
-        a.normalize();
-        float d = a.dot(n0);
-        Vector3f n = TN.set(a).mul(-d).add(n0);
-        if (n.lengthSquared() < 0.04f) n.set(-a.z, 0, a.x);
-        n.normalize();
-        Vector3f b = TB.set(a).cross(n).normalize();
+        Vector3f along = TA.set((float) xd, (float) yd, (float) zd);
+        if (along.lengthSquared() < 1.0E-8f) return;
+        along.normalize();
+        float d = along.dot(n0);
+        Vector3f normal = TN.set(along).mul(-d).add(n0);
+        if (normal.lengthSquared() < 0.04f) normal.set(-along.z, 0, along.x);
+        normal.normalize();
+        Vector3f b = TB.set(along).cross(normal).normalize();
         if (b.y < 0) b.negate();
-        ax = a.x * half;
-        ay = a.y * half;
-        az = a.z * half;
+        ax = along.x * half;
+        ay = along.y * half;
+        az = along.z * half;
         bx = b.x * halfH;
         by = b.y * halfH;
         bz = b.z * halfH;
@@ -417,16 +420,21 @@ public class WindStreakParticle extends TextureSheetParticle {
     }
 
     private int computeLight() {
-        if (def.light() >= 15) return 0xF000F0; // glows in the dark (fireflies, embers)
+        if (def.light() >= 15) return LightTexture.FULL_BRIGHT; // glows in the dark (fireflies, embers)
         int own = super.getLightColor(0);
         return def.light() > 0 ? Math.max(own & 0xFFFF, def.light() << 4) | (own & 0xFFFF0000) : own;
     }
 
     private void renderBillboard(
             VertexConsumer buffer, Camera camera, float px, float py, float pz, float partialTicks) {
-        Vector3f l = camera.getLeftVector(), u = camera.getUpVector();
+        Vector3f left = camera.getLeftVector(), up = camera.getUpVector();
         float s = half; // radius
-        float rx = -l.x() * s, ry = -l.y() * s, rz = -l.z() * s, ux = u.x() * s, uy = u.y() * s, uz = u.z() * s;
+        float rx = -left.x() * s,
+                ry = -left.y() * s,
+                rz = -left.z() * s,
+                ux = up.x() * s,
+                uy = up.y() * s,
+                uz = up.z() * s;
         float u0 = getU0(), u1 = getU1(), v0 = getV0(), v1 = getV1();
         int light = getLightColor(partialTicks);
         vertex(buffer, px - rx - ux, py - ry - uy, pz - rz - uz, u0, v1, light);

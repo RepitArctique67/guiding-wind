@@ -97,15 +97,16 @@ public final class PriceCache extends SavedData {
             return "biomes differ";
         var live = AutoPricing.structures();
         if (live.size() != back.structures.size()) return "structure count differs";
-        for (var e : live.entrySet()) {
-            var a = e.getValue();
-            var b = back.structures.get(e.getKey());
+        for (var entry : live.entrySet()) {
+            var a = entry.getValue();
+            var b = back.structures.get(entry.getKey());
             if (b == null
                     || a.price() != b.price()
                     || a.lootValue() != b.lootValue()
                     || a.meanDistance() != b.meanDistance()
                     || !a.tables().equals(b.tables())
-                    || !Objects.toString(a.source(), "").equals(b.source())) return "structure differs: " + e.getKey();
+                    || !Objects.toString(a.source(), "").equals(b.source()))
+                return "structure differs: " + entry.getKey();
         }
         return null;
     }
@@ -115,17 +116,17 @@ public final class PriceCache extends SavedData {
         tag.putString("fingerprint", fingerprint);
         tag.putString("calibration", calibration);
         ListTag list = new ListTag();
-        structures.forEach((id, s) -> {
-            CompoundTag t = new CompoundTag();
-            t.putString("id", id.toString());
-            t.putDouble("loot", s.lootValue());
-            t.putDouble("distance", s.meanDistance());
+        structures.forEach((id, info) -> {
+            CompoundTag saved = new CompoundTag();
+            saved.putString("id", id.toString());
+            saved.putDouble("loot", info.lootValue());
+            saved.putDouble("distance", info.meanDistance());
             ListTag tables = new ListTag();
-            s.tables().forEach(rl -> tables.add(StringTag.valueOf(rl.toString())));
-            t.put("tables", tables);
-            t.putString("source", s.source() == null ? "" : s.source());
-            t.putInt("price", s.price());
-            list.add(t);
+            info.tables().forEach(rl -> tables.add(StringTag.valueOf(rl.toString())));
+            saved.put("tables", tables);
+            saved.putString("source", info.source() == null ? "" : info.source());
+            saved.putInt("price", info.price());
+            list.add(saved);
         });
         tag.put("structures", list);
         CompoundTag biomes = new CompoundTag();
@@ -146,30 +147,31 @@ public final class PriceCache extends SavedData {
     }
 
     private static PriceCache load(CompoundTag tag, HolderLookup.Provider registries) {
-        PriceCache c = new PriceCache();
+        PriceCache cache = new PriceCache();
         try {
-            c.fingerprint = tag.getString("fingerprint");
-            c.calibration = tag.getString("calibration");
+            cache.fingerprint = tag.getString("fingerprint");
+            cache.calibration = tag.getString("calibration");
             Map<ResourceLocation, AutoPricing.StructureInfo> st = new HashMap<>();
             for (Tag e : tag.getList("structures", Tag.TAG_COMPOUND)) {
-                CompoundTag t = (CompoundTag) e;
+                CompoundTag saved = (CompoundTag) e;
                 List<ResourceLocation> tables = new ArrayList<>();
-                for (Tag s : t.getList("tables", Tag.TAG_STRING)) tables.add(ResourceLocation.parse(s.getAsString()));
+                for (Tag s : saved.getList("tables", Tag.TAG_STRING))
+                    tables.add(ResourceLocation.parse(s.getAsString()));
                 st.put(
-                        ResourceLocation.parse(t.getString("id")),
+                        ResourceLocation.parse(saved.getString("id")),
                         new AutoPricing.StructureInfo(
-                                t.getDouble("loot"),
-                                t.getDouble("distance"),
+                                saved.getDouble("loot"),
+                                saved.getDouble("distance"),
                                 tables,
-                                t.getString("source"),
-                                t.getInt("price")));
+                                saved.getString("source"),
+                                saved.getInt("price")));
             }
             Map<ResourceKey<Level>, Map<ResourceLocation, Integer>> bp = new HashMap<>();
             CompoundTag biomes = tag.getCompound("biomes");
             for (String dim : biomes.getAllKeys()) {
-                CompoundTag d = biomes.getCompound(dim);
+                CompoundTag data = biomes.getCompound(dim);
                 Map<ResourceLocation, Integer> m = new HashMap<>();
-                for (String b : d.getAllKeys()) m.put(ResourceLocation.parse(b), d.getInt(b));
+                for (String b : data.getAllKeys()) m.put(ResourceLocation.parse(b), data.getInt(b));
                 bp.put(ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(dim)), m);
             }
             Map<ResourceKey<Level>, Set<ResourceLocation>> sm = new HashMap<>();
@@ -179,12 +181,12 @@ public final class PriceCache extends SavedData {
                 for (Tag b : seen.getList(dim, Tag.TAG_STRING)) s.add(ResourceLocation.parse(b.getAsString()));
                 sm.put(ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(dim)), s);
             }
-            c.structures = st;
-            c.biomePrices = bp;
-            c.sampled = sm;
+            cache.structures = st;
+            cache.biomePrices = bp;
+            cache.sampled = sm;
         } catch (RuntimeException e) { // corrupted or hand-edited file: ignore it, prices get recomputed
-            c.fingerprint = "";
+            cache.fingerprint = "";
         }
-        return c;
+        return cache;
     }
 }

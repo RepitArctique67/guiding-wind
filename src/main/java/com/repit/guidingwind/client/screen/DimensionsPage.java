@@ -41,30 +41,30 @@ final class DimensionsPage extends TargetPage {
     }
 
     /** The mod's own name for it, else its id made readable. */
-    static Component name(Dim d) {
-        if (!d.is(Dim.KNOWN)) return Component.translatable("screen.guidingwind.dim.unknown");
-        String path = d.id().getPath();
+    static Component name(Dim dimension) {
+        if (!dimension.is(Dim.KNOWN)) return Component.translatable("screen.guidingwind.dim.unknown");
+        String path = dimension.id().getPath();
         for (String key : new String[] {
-            "screen.guidingwind.dim." + d.id().toLanguageKey(),
-            d.id().toLanguageKey("dimension"),
-            d.id().toLanguageKey("dimension").replace('/', '.')
+            "screen.guidingwind.dim." + dimension.id().toLanguageKey(),
+            dimension.id().toLanguageKey("dimension"),
+            dimension.id().toLanguageKey("dimension").replace('/', '.')
         }) if (I18n.exists(key)) return Component.translatable(key);
         return Component.literal(CompassTarget.pretty(path));
     }
 
     @Override
-    void build(String q, List<String> modTokens) {
-        boolean searching = !q.isEmpty() || !modTokens.isEmpty();
-        for (Dim d : dims) {
-            String id = d.id().toString();
-            boolean known = d.is(Dim.KNOWN), open = known && (searching || OPENED.contains(id));
+    void build(String query, List<String> modTokens) {
+        boolean searching = !query.isEmpty() || !modTokens.isEmpty();
+        for (Dim dimension : dims) {
+            String id = dimension.id().toString();
+            boolean known = dimension.is(Dim.KNOWN), open = known && (searching || OPENED.contains(id));
             if (searching && !known) continue;
             List<Row> in = open ? rows(id) : List.of();
             if (searching) {
-                boolean whole = !q.isEmpty()
-                        && name(d).getString().toLowerCase(Locale.ROOT).contains(q);
+                boolean whole = !query.isEmpty()
+                        && name(dimension).getString().toLowerCase(Locale.ROOT).contains(query);
                 in = in.stream()
-                        .filter(r -> (whole || r.haystack().contains(q))
+                        .filter(r -> (whole || r.haystack().contains(query))
                                 && (modTokens.isEmpty() || modTokens.stream().anyMatch(book.mods.get(r.ns())::matches)))
                         .toList();
                 if (in.isEmpty()) continue;
@@ -73,8 +73,8 @@ final class DimensionsPage extends TargetPage {
                     Kind.HEADER,
                     null,
                     0,
-                    name(d),
-                    known ? String.valueOf(searching ? in.size() : d.structures() + d.biomes()) : "",
+                    name(dimension),
+                    known ? String.valueOf(searching ? in.size() : dimension.structures() + dimension.biomes()) : "",
                     ItemStack.EMPTY,
                     "",
                     null,
@@ -101,8 +101,8 @@ final class DimensionsPage extends TargetPage {
     }
 
     /** The dimension of a line, its heading's or its place's. */
-    private Dim of(Row r) {
-        String id = r == null ? here : r.kind() == Kind.HEADER ? r.ns() : r.missionKey();
+    private Dim of(Row row) {
+        String id = row == null ? here : row.kind() == Kind.HEADER ? row.ns() : row.missionKey();
         for (Dim d : dims) if (d.id().toString().equals(id)) return d;
         return null;
     }
@@ -127,18 +127,18 @@ final class DimensionsPage extends TargetPage {
 
     /** A heading is opened or closed, and shown on the right. */
     @Override
-    void choose(Row r) {
-        if (r.kind() != Kind.HEADER) {
-            super.choose(r);
+    void choose(Row row) {
+        if (row.kind() != Kind.HEADER) {
+            super.choose(row);
             return;
         }
-        choose(r, true);
-        fold(r.ns());
+        choose(row, true);
+        fold(row.ns());
     }
 
     private void fold(String id) {
-        Dim d = of(chosen);
-        if (d == null || !d.is(Dim.KNOWN)) return;
+        Dim dimension = of(chosen);
+        if (dimension == null || !dimension.is(Dim.KNOWN)) return;
         if (!OPENED.remove(id)) OPENED.add(id);
         refresh();
     }
@@ -158,16 +158,16 @@ final class DimensionsPage extends TargetPage {
 
     @Override
     String under() {
-        Dim d = of(chosen);
-        if (d == null || !d.is(Dim.KNOWN)) return "";
+        Dim dimension = of(chosen);
+        if (dimension == null || !dimension.is(Dim.KNOWN)) return "";
         return heading()
-                ? book.mod(d.id().getNamespace()).name()
-                        + (d.id().toString().equals(here)
+                ? book.mod(dimension.id().getNamespace()).name()
+                        + (dimension.id().toString().equals(here)
                                 ? ", "
                                         + Component.translatable("screen.guidingwind.dim.here")
                                                 .getString()
                                 : "")
-                : name(d).getString() + ", " + super.under();
+                : name(dimension).getString() + ", " + super.under();
     }
 
     /** What is written of a dimension is read on bare paper. */
@@ -177,51 +177,54 @@ final class DimensionsPage extends TargetPage {
     }
 
     @Override
-    void drawView(GuiGraphics g, int mouseX, int mouseY) {
+    void drawView(GuiGraphics graphics, int mouseX, int mouseY) {
         if (!heading()) {
-            super.drawView(g, mouseX, mouseY);
+            super.drawView(graphics, mouseX, mouseY);
             return;
         }
-        Dim d = of(chosen);
-        if (d == null) return;
+        Dim dimension = of(chosen);
+        if (dimension == null) return;
         List<Component> say = new ArrayList<>();
-        if (!d.is(Dim.KNOWN)) say.add(Component.translatable("screen.guidingwind.dim.not_yet"));
+        if (!dimension.is(Dim.KNOWN)) say.add(Component.translatable("screen.guidingwind.dim.not_yet"));
         else {
-            say.add(Component.translatable("screen.guidingwind.dim.structures", d.structures()));
-            say.add(Component.translatable("screen.guidingwind.dim.biomes", d.biomes()));
-            say.add(Component.translatable(
-                    "screen.guidingwind.dim." + (d.is(Dim.CEILING) ? "ceiling" : d.is(Dim.SKY) ? "sky" : "dark")));
-            if (d.is(Dim.STILL)) say.add(Component.translatable("screen.guidingwind.dim.still"));
-            if (d.is(Dim.HOT)) say.add(Component.translatable("screen.guidingwind.dim.hot"));
-            if (!d.is(Dim.BED)) say.add(Component.translatable("screen.guidingwind.dim.bed"));
-            say.add(Component.translatable("screen.guidingwind.dim.height", d.bottom(), d.top()));
+            say.add(Component.translatable("screen.guidingwind.dim.structures", dimension.structures()));
+            say.add(Component.translatable("screen.guidingwind.dim.biomes", dimension.biomes()));
+            say.add(Component.translatable("screen.guidingwind.dim."
+                    + (dimension.is(Dim.CEILING) ? "ceiling" : dimension.is(Dim.SKY) ? "sky" : "dark")));
+            if (dimension.is(Dim.STILL)) say.add(Component.translatable("screen.guidingwind.dim.still"));
+            if (dimension.is(Dim.HOT)) say.add(Component.translatable("screen.guidingwind.dim.hot"));
+            if (!dimension.is(Dim.BED)) say.add(Component.translatable("screen.guidingwind.dim.bed"));
+            say.add(Component.translatable("screen.guidingwind.dim.height", dimension.bottom(), dimension.top()));
         }
-        ItemStack ground = new ItemStack(BuiltInRegistries.ITEM.get(d.ground()));
+        ItemStack ground = new ItemStack(BuiltInRegistries.ITEM.get(dimension.ground()));
         int y = top + 5;
         if (!ground.isEmpty()) {
-            drawIcon(g, ground, rx + RW / 2, y + 14);
+            drawIcon(graphics, ground, rx + RW / 2, y + 14);
             y += 32;
         }
         for (Component c : say)
-            if (y + 10 < bottom - 4) y += text(g, c, rx + 7, y, RW - 14, Math.max(1, (bottom - 6 - y) / 10), INK) + 1;
+            if (y + 10 < bottom - 4)
+                y += text(graphics, c, rx + 7, y, RW - 14, Math.max(1, (bottom - 6 - y) / 10), INK) + 1;
     }
 
     /** One has to be there to follow the wind. */
     @Override
     Component hindrance() {
-        Dim d = of(chosen);
+        Dim dimension = of(chosen);
         if (heading())
-            return d == null || !d.is(Dim.KNOWN) ? Component.translatable("screen.guidingwind.dim.not_yet") : null;
-        return d != null && !d.id().toString().equals(here)
-                ? Component.translatable("screen.guidingwind.dim.away", name(d))
+            return dimension == null || !dimension.is(Dim.KNOWN)
+                    ? Component.translatable("screen.guidingwind.dim.not_yet")
+                    : null;
+        return dimension != null && !dimension.id().toString().equals(here)
+                ? Component.translatable("screen.guidingwind.dim.away", name(dimension))
                 : super.hindrance();
     }
 
     @Override
     String goKey() {
         if (!heading()) return super.goKey();
-        Dim d = of(chosen);
-        return d == null || !d.is(Dim.KNOWN)
+        Dim dimension = of(chosen);
+        return dimension == null || !dimension.is(Dim.KNOWN)
                 ? "screen.guidingwind.dim.unknown"
                 : OPENED.contains(chosen.ns()) ? "screen.guidingwind.dim.close" : "screen.guidingwind.dim.open";
     }

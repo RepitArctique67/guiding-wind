@@ -106,12 +106,12 @@ public class GuideScreen extends Screen {
             if (editing.equals(file())) return;
             keep();
             if (aside == null) aside = GuideDef.mine("");
-            GuideDef d = poster() ? GuideDef.of(choice()) : GuideDef.packed(choice());
-            if (d == null) return;
+            GuideDef guide = poster() ? GuideDef.of(choice()) : GuideDef.packed(choice());
+            if (guide == null) return;
             editing = file();
             name = GuideDef.name(choice()).getString();
-            rest = d;
-            d.toConfig();
+            rest = guide;
+            guide.toConfig();
         } else {
             keep();
             editing = "";
@@ -134,23 +134,23 @@ public class GuideScreen extends Screen {
 
     /** What the page shows now, for the saved guide being changed. */
     private GuideDef live() {
-        GuideDef d = GuideDef.mine(rest.subject()).with(rest.animations(), rest.effects());
+        GuideDef guide = GuideDef.mine(rest.subject()).with(rest.animations(), rest.effects());
         return editing.startsWith("poster/")
                 ? new GuideDef(
-                        d.subject(),
-                        d.moves(),
-                        d.nearest(),
-                        d.farthest(),
-                        d.faster(),
-                        d.liveliness(),
-                        d.size(),
-                        d.ghost(),
-                        d.across(),
-                        d.light(),
+                        guide.subject(),
+                        guide.moves(),
+                        guide.nearest(),
+                        guide.farthest(),
+                        guide.faster(),
+                        guide.liveliness(),
+                        guide.size(),
+                        guide.ghost(),
+                        guide.across(),
+                        guide.light(),
                         rest.holds(),
-                        d.animations(),
-                        d.effects())
-                : d; // a poster's held item is given in the book
+                        guide.animations(),
+                        guide.effects())
+                : guide; // a poster's held item is given in the book
     }
 
     /** A guide of a pack brings its own settings. */
@@ -179,16 +179,16 @@ public class GuideScreen extends Screen {
                         })))
                 .bounds(x, y, w * 2 + 6, 18)
                 .build(Leather.Strip::new));
-        who.active =
-                fixed == null || poster() && GuideAccess.creative(); // a poster's creature changes in creative only
+        // a poster's creature changes in creative only
+        who.active = fixed == null || poster() && GuideAccess.creative();
         y += row + 4;
         boolean mine = !choice().isEmpty() && (!fromPack() || own()), saved = own(), board = poster();
         if (mine) {
             int y2 = y;
-            for (String m : GuideDef.MOVES) {
-                addRenderableWidget(Button.builder(move(m), b -> {
+            for (String move : GuideDef.MOVES) {
+                addRenderableWidget(Button.builder(move(move), b -> {
                             List<String> l = new ArrayList<>(moves());
-                            if (!l.remove(m)) l.add(m);
+                            if (!l.remove(move)) l.add(move);
                             ClientConfig.GUIDE_MOVES.set(l.isEmpty() ? "walk" : String.join(",", l));
                             rebuildWidgets();
                         })
@@ -241,9 +241,8 @@ public class GuideScreen extends Screen {
                                     + "_guide");
                             boolean ok = WindFolder.saveGuide(
                                     file, GuideDef.name(choice()).getString(), GuideDef.mine(choice()));
-                            if (ok)
-                                pick("guidingwind:"
-                                        + file); // chosen at once: its page has its name, and lets it be changed again
+                            // chosen at once: its page has its name, and lets it be changed again
+                            if (ok) pick("guidingwind:" + file);
                             message = ok ? null : Component.translatable("screen.guidingwind.workshop.export_failed");
                             rebuildWidgets();
                         })
@@ -304,8 +303,8 @@ public class GuideScreen extends Screen {
         sure = false;
         int wx = 272, side = window();
         if (board && side > 70) { // where it may lead: at least one place
-            var p = GuideAccess.poster(choice());
-            List<String> now = p.places().isEmpty() ? WindPacks.PLACES : p.places();
+            var poster = GuideAccess.poster(choice());
+            List<String> now = poster.places().isEmpty() ? WindPacks.PLACES : poster.places();
             int py = 28 + side * 2 / 3 + 4 + 36, pw = (side - 6) / 4;
             for (int i = 0; i < 4; i++) {
                 String pl = WindPacks.PLACES.get(i);
@@ -320,7 +319,7 @@ public class GuideScreen extends Screen {
                                     if (next.isEmpty()) return; // somewhere at least
                                     var data = new CompoundTag();
                                     data.putString("places", String.join(",", next));
-                                    PacketDistributor.sendToServer(new GuideEditPayload("edit", p.key(), data));
+                                    PacketDistributor.sendToServer(new GuideEditPayload("edit", poster.key(), data));
                                     placesSent = System.currentTimeMillis();
                                 })
                         .bounds(wx + i * (pw + 2), py, pw, 18)
@@ -352,8 +351,8 @@ public class GuideScreen extends Screen {
                         ClientConfig.GUIDE_GHOST.set(ClientConfig.GUIDE_GHOST.getDefault());
                         ClientConfig.GUIDE_ACROSS.set(ClientConfig.GUIDE_ACROSS.getDefault());
                         ClientConfig.GUIDE_WIND.set(ClientConfig.GUIDE_WIND.getDefault());
-                        ClientConfig.GUIDE_MOVES.set(
-                                ClientConfig.GUIDE_MOVES.getDefault()); // the creature decides again
+                        // the creature decides again
+                        ClientConfig.GUIDE_MOVES.set(ClientConfig.GUIDE_MOVES.getDefault());
                         message = Component.translatable("screen.guidingwind.guide.reset_done");
                         rebuildWidgets();
                     })
@@ -414,9 +413,10 @@ public class GuideScreen extends Screen {
                 .build(Leather.Strip::new));
     }
 
-    private void slider(int x, int y, int w, String key, ModConfigSpec.DoubleValue v, double min, double max) {
+    private void slider(int x, int y, int w, String key, ModConfigSpec.DoubleValue setting, double min, double max) {
         addRenderableWidget(
-                new Leather.Groove(x, y, w, 18, Component.empty(), Mth.clamp((v.get() - min) / (max - min), 0, 1)) {
+                new Leather.Groove(
+                        x, y, w, 18, Component.empty(), Mth.clamp((setting.get() - min) / (max - min), 0, 1)) {
                     {
                         updateMessage();
                     }
@@ -431,7 +431,7 @@ public class GuideScreen extends Screen {
 
                     @Override
                     protected void applyValue() {
-                        v.set(Math.round((min + value * (max - min)) * 100) / 100.0);
+                        setting.set(Math.round((min + value * (max - min)) * 100) / 100.0);
                     }
                 });
     }
@@ -442,34 +442,35 @@ public class GuideScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
-        g.drawString(font, title, 10, 12, 0xFFE8DCC0, false);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        graphics.drawString(font, title, 10, 12, Palette.TEXT, false);
         Component note = choice().isEmpty()
                 ? Component.translatable("screen.guidingwind.guide.wind")
                 : fromPack() && !own() ? Component.translatable("screen.guidingwind.guide.pack") : null;
-        if (note != null) g.drawWordWrap(font, note, 10, 56, 246, 0xFFE8DCC0);
+        if (note != null) graphics.drawWordWrap(font, note, 10, 56, 246, Palette.TEXT);
         int wx = 272, side = window();
-        GuideDef d = own() && rest != null && editing.equals(file()) ? live() : GuideDef.of(choice());
+        GuideDef guide = own() && rest != null && editing.equals(file()) ? live() : GuideDef.of(choice());
         if (side <= 70 || choice().isEmpty()) return;
         String name = GuideScene.NAMES.get(scene);
-        Component why = d == null
+        Component why = guide == null
                 ? Component.translatable("screen.guidingwind.guide.none")
-                : GuidePreview.draw(g, wx, 28, wx + side, 28 + side * 2 / 3, name, d);
+                : GuidePreview.draw(graphics, wx, 28, wx + side, 28 + side * 2 / 3, name, guide);
         int by = 28 + side * 2 / 3 + 4;
-        g.drawCenteredString(
+        graphics.drawCenteredString(
                 font,
                 Component.translatable("screen.guidingwind.guide.scene." + name),
                 wx + side / 2,
                 by + 5,
-                0xFFFFFFFF);
+                Palette.WHITE);
         if (message != null) why = message;
-        if (why == null && d != null && unmoving(d)) why = Component.translatable("screen.guidingwind.guide.no_walk");
+        if (why == null && guide != null && unmoving(guide))
+            why = Component.translatable("screen.guidingwind.guide.no_walk");
         if (poster()) {
-            g.drawString(
-                    font, Component.translatable("screen.guidingwind.guide.places"), wx, by + 25, 0xFFE8DCC0, false);
-            if (why != null) g.drawWordWrap(font, why, wx, by + 60, side, 0xFFFFB080);
-        } else if (why != null) g.drawWordWrap(font, why, wx, by + 24, side, 0xFFFFB080);
+            graphics.drawString(
+                    font, Component.translatable("screen.guidingwind.guide.places"), wx, by + 25, Palette.TEXT, false);
+            if (why != null) graphics.drawWordWrap(font, why, wx, by + 60, side, Palette.WARNING);
+        } else if (why != null) graphics.drawWordWrap(font, why, wx, by + 24, side, Palette.WARNING);
     }
 
     /** The server answers a change of places: the buttons show it. */

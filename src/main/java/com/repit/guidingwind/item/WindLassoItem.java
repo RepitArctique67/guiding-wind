@@ -131,14 +131,14 @@ public class WindLassoItem extends Item {
     }
 
     /** Before the creature itself answers the click (a villager would trade, a wolf sit). */
-    public static void onInteract(PlayerInteractEvent.EntityInteract e) {
-        ItemStack stack = e.getItemStack();
-        if (!stack.is(ModRegistry.WIND_LASSO.get()) || !(e.getTarget() instanceof Mob mob)) return;
-        e.setCanceled(true);
-        String why = why(e.getEntity(), mob);
-        e.setCancellationResult(
-                why == null ? InteractionResult.sidedSuccess(e.getLevel().isClientSide) : InteractionResult.FAIL);
-        if (!(e.getEntity() instanceof ServerPlayer player)) return;
+    public static void onInteract(PlayerInteractEvent.EntityInteract event) {
+        ItemStack stack = event.getItemStack();
+        if (!stack.is(ModRegistry.WIND_LASSO.get()) || !(event.getTarget() instanceof Mob mob)) return;
+        event.setCanceled(true);
+        String why = why(event.getEntity(), mob);
+        event.setCancellationResult(
+                why == null ? InteractionResult.sidedSuccess(event.getLevel().isClientSide) : InteractionResult.FAIL);
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
         if (why != null)
             player.displayClientMessage(
                     Component.translatable(why, Math.round(ServerConfig.CAPTURE_HEALTH.get() * 100)), true);

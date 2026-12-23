@@ -37,24 +37,27 @@ public final class PresenceHistory {
         long keep = ServerConfig.LANTERN_HISTORY_MINUTES.get() * 1200L;
         for (ServerLevel level : server.getAllLevels()) {
             long now = level.getGameTime();
-            for (Entity e : level.getAllEntities()) {
-                if (!tracked(e)) continue;
+            for (Entity entity : level.getAllEntities()) {
+                if (!tracked(entity)) continue;
                 Track t = HISTORY.computeIfAbsent(
-                        e.getUUID(),
+                        entity.getUUID(),
                         k -> new Track(
                                 BuiltInRegistries.ENTITY_TYPE
-                                        .getKey(e.getType())
+                                        .getKey(entity.getType())
                                         .toString(),
-                                e.getUUID(),
-                                e.getName().getString(),
+                                entity.getUUID(),
+                                entity.getName().getString(),
                                 new ArrayDeque<>()));
                 ArrayDeque<Sample> h = t.samples();
                 Sample last = h.peekLast();
                 if (last == null
                         || !last.dim.equals(level.dimension())
-                        || Math.abs(last.x - e.getX()) + Math.abs(last.y - e.getY()) + Math.abs(last.z - e.getZ())
+                        || Math.abs(last.x - entity.getX())
+                                        + Math.abs(last.y - entity.getY())
+                                        + Math.abs(last.z - entity.getZ())
                                 > 0.3) {
-                    h.addLast(new Sample(now, level.dimension(), e.getX(), e.getY(), e.getZ(), e.getYRot()));
+                    h.addLast(new Sample(
+                            now, level.dimension(), entity.getX(), entity.getY(), entity.getZ(), entity.getYRot()));
                 }
             }
         }
@@ -69,11 +72,11 @@ public final class PresenceHistory {
         HISTORY.values().removeIf(t -> t.samples().isEmpty());
     }
 
-    private static boolean tracked(Entity e) {
-        if (e instanceof Player p) return !p.isSpectator();
-        if (!(e instanceof LivingEntity) || !e.isAlive()) return false;
-        if (ServerConfig.DEBUG_PIGS_AS_PLAYERS.get() && e.getType() == EntityType.PIG) return true;
-        return e.getType().is(Tags.EntityTypes.BOSSES) || e.hasCustomName();
+    private static boolean tracked(Entity entity) {
+        if (entity instanceof Player p) return !p.isSpectator();
+        if (!(entity instanceof LivingEntity) || !entity.isAlive()) return false;
+        if (ServerConfig.DEBUG_PIGS_AS_PLAYERS.get() && entity.getType() == EntityType.PIG) return true;
+        return entity.getType().is(Tags.EntityTypes.BOSSES) || entity.hasCustomName();
     }
 
     /**
@@ -86,15 +89,15 @@ public final class PresenceHistory {
         Track bestTrack = null;
         List<Sample> bestRun = null;
         long bestEnd = Long.MIN_VALUE;
-        for (Track t : HISTORY.values()) {
+        for (Track track : HISTORY.values()) {
             List<Sample> run = null, current = null;
-            for (Sample s : t.samples()) {
-                boolean in = s.dim.equals(level.dimension())
-                        && Math.abs(s.y - pos.getY()) < 8
-                        && (s.x - cx) * (s.x - cx) + (s.z - cz) * (s.z - cz) <= r2;
+            for (Sample sample : track.samples()) {
+                boolean in = sample.dim.equals(level.dimension())
+                        && Math.abs(sample.y - pos.getY()) < 8
+                        && (sample.x - cx) * (sample.x - cx) + (sample.z - cz) * (sample.z - cz) <= r2;
                 if (in) {
                     if (current == null) current = new ArrayList<>();
-                    current.add(s);
+                    current.add(sample);
                 } else if (current != null) {
                     run = current;
                     current = null;
@@ -106,7 +109,7 @@ public final class PresenceHistory {
             if (end > bestEnd) {
                 bestEnd = end;
                 bestRun = run;
-                bestTrack = t;
+                bestTrack = track;
             }
         }
         if (bestRun == null) return null;

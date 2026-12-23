@@ -132,8 +132,8 @@ public final class GuidingWindApi {
             @Nullable ResourceLocation questId,
             @Nullable Runnable onNotFound) {
         ServerLevel level = asker.serverLevel();
-        var who = GuideManager.NEXT.remove(
-                asker.getUUID()); // asked for this journey only, not for another one started meanwhile
+        // asked for this journey only, not for another one started meanwhile
+        var who = GuideManager.NEXT.remove(asker.getUUID());
         asker.displayClientMessage(Component.translatable("message.guidingwind.searching", name), true);
         SearchScheduler.submit(
                 asker.getUUID(),
@@ -174,12 +174,8 @@ public final class GuidingWindApi {
                                     ? new CompassData(d.target(), CompassData.State.IDLE, Optional.empty())
                                     : d);
                 });
-        updateCompasses(
-                asker,
-                d -> new CompassData(
-                        target,
-                        CompassData.State.SEARCHING,
-                        Optional.empty())); // after the search it replaces has let go of it
+        // after the search it replaces has let go of it
+        updateCompasses(asker, d -> new CompassData(target, CompassData.State.SEARCHING, Optional.empty()));
     }
 
     /** What to give back to players who are dead for now: anything given before they come back is lost with the body. */

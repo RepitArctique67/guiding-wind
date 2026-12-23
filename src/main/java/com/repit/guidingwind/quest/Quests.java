@@ -105,17 +105,19 @@ public final class Quests {
         return out;
     }
 
-    public static List<Way> ways(ServerPlayer player, QuestSource.Active q) {
+    public static List<Way> ways(ServerPlayer player, QuestSource.Active quest) {
         List<Way> out = new ArrayList<>();
-        JsonObject whole = Journey.merge(JourneyFiles.of(q.id(), ""), used(q.settings()));
+        JsonObject whole = Journey.merge(JourneyFiles.of(quest.id(), ""), used(quest.settings()));
         boolean led = false;
-        for (var s : q.steps()) {
+        for (var step : quest.steps()) {
             JsonObject own = Journey.merge(
-                    JourneyFiles.about(q.id()) && !s.key().isEmpty() ? JourneyFiles.of(q.id(), s.key()) : null,
-                    used(s.settings()));
-            if (!own.has("target")
-                    && whole.has("target")) { // said for the whole quest: one journey, whatever the objective
-                if (!led) add(out, q, "", QuestTarget.written(whole, player.registryAccess()), whole);
+                    JourneyFiles.about(quest.id()) && !step.key().isEmpty()
+                            ? JourneyFiles.of(quest.id(), step.key())
+                            : null,
+                    used(step.settings()));
+            // said for the whole quest: one journey, whatever the objective
+            if (!own.has("target") && whole.has("target")) {
+                if (!led) add(out, quest, "", QuestTarget.written(whole, player.registryAccess()), whole);
                 led = true;
                 continue;
             }
@@ -124,46 +126,51 @@ public final class Quests {
                 under = whole.deepCopy();
                 for (String k : List.of("target", "target_type", "dimension")) under.remove(k);
             }
-            JsonObject j = Journey.merge(under, own);
+            JsonObject json = Journey.merge(under, own);
             add(
                     out,
-                    q,
-                    s.key(),
-                    own.has("target") ? QuestTarget.written(j, player.registryAccess()) : QuestTarget.read(s.data()),
-                    j);
+                    quest,
+                    step.key(),
+                    own.has("target")
+                            ? QuestTarget.written(json, player.registryAccess())
+                            : QuestTarget.read(step.data()),
+                    json);
         }
-        if (q.steps().isEmpty() && whole.has("target"))
-            add(out, q, "", QuestTarget.written(whole, player.registryAccess()), whole);
+        if (quest.steps().isEmpty() && whole.has("target"))
+            add(out, quest, "", QuestTarget.written(whole, player.registryAccess()), whole);
         return out;
     }
 
-    private static void add(List<Way> out, QuestSource.Active q, String step, @Nullable QuestTarget t, JsonObject j) {
-        if (t == null) {
-            if (j.has("target")) Journey.once(q.id().toString(), "the target " + j.get("target") + " is not valid");
+    private static void add(
+            List<Way> out, QuestSource.Active q, String step, @Nullable QuestTarget target, JsonObject json) {
+        if (target == null) {
+            if (json.has("target"))
+                Journey.once(q.id().toString(), "the target " + json.get("target") + " is not valid");
             return;
         }
-        Journey journey = Journey.parse(j, q.id().toString());
-        if (journey.mode() != Journey.Mode.OFF) out.add(new Way(q.id(), q.title(), step, t, journey, q.followed()));
+        Journey journey = Journey.parse(json, q.id().toString());
+        if (journey.mode() != Journey.Mode.OFF)
+            out.add(new Way(q.id(), q.title(), step, target, journey, q.followed()));
     }
 
     /** Settings with the file they are built on ("use"), if they name one. */
-    public static @Nullable JsonObject used(@Nullable JsonObject j) {
-        if (j == null || !j.has("use")) return j;
-        String name = QuestTarget.text(j, "use");
+    public static @Nullable JsonObject used(@Nullable JsonObject json) {
+        if (json == null || !json.has("use")) return json;
+        String name = QuestTarget.text(json, "use");
         ResourceLocation id = ResourceLocation.tryParse(name);
         JsonObject base = id == null || !name.contains(":") ? JourneyFiles.named(name) : JourneyFiles.get(id);
         if (base == null) Journey.once(name, "no such journey file");
-        JsonObject out = Journey.merge(base, j);
+        JsonObject out = Journey.merge(base, json);
         out.remove("use");
         return out;
     }
 
     /** How this journey begins for this player: what the quest asks, within what the server and the player accept. */
-    static Journey.Mode mode(Way w, Choice c, boolean server) {
-        Journey.Mode m = w.journey().mode();
-        if (m == null) m = w.followed() && w.target().place() ? Journey.Mode.AUTO : Journey.Mode.MANUAL;
+    static Journey.Mode mode(Way way, Choice choice, boolean server) {
+        Journey.Mode m = way.journey().mode();
+        if (m == null) m = way.followed() && way.target().place() ? Journey.Mode.AUTO : Journey.Mode.MANUAL;
         if (m == Journey.Mode.AUTO && !server) m = Journey.Mode.MANUAL;
-        return m.ordinal() < c.most().ordinal() ? c.most() : m;
+        return m.ordinal() < choice.most().ordinal() ? choice.most() : m;
     }
 
     // ------------------------------------------------------------------ beginning and ending
@@ -193,45 +200,47 @@ public final class Quests {
             return;
         }
         if (SearchScheduler.isSearching(player.getUUID()) || player.isDeadOrDying()) return;
-        Choice c = CHOICES.getOrDefault(player.getUUID(), Choice.ALL);
+        Choice choice = CHOICES.getOrDefault(player.getUUID(), Choice.ALL);
         // (kept while offline: coming back does not begin it again)
         Set<String> done = DONE.computeIfAbsent(player.getUUID(), k -> new HashSet<>());
         done.retainAll(ways.stream().map(Way::key).toList()); // finished, unpinned: a quest taken again leads again
         Set<ResourceLocation> seen = new HashSet<>();
-        for (Way w : ways) {
-            if (!seen.add(w.quest())) continue; // the first objective left of each quest
-            if (done.contains(w.key())) continue;
-            Journey.Mode m = mode(w, c, ServerConfig.AUTO_GUIDE_QUESTS.get());
-            if (m != Journey.Mode.AUTO && m != Journey.Mode.ASK) continue;
-            if (MissionRoutes.questRoutes(player, w).stream().noneMatch(MissionRoutes::leads))
-                continue; // nothing to find from here for now
-            if (m == Journey.Mode.ASK) {
-                done.add(w.key());
-                offer(player, w);
-            } else if (now == null || now.quest() == null && w.journey().takeover() && c.takeover()) {
-                done.add(w.key());
-                begin(player, w);
+        for (Way way : ways) {
+            if (!seen.add(way.quest())) continue; // the first objective left of each quest
+            if (done.contains(way.key())) continue;
+            Journey.Mode mode = mode(way, choice, ServerConfig.AUTO_GUIDE_QUESTS.get());
+            if (mode != Journey.Mode.AUTO && mode != Journey.Mode.ASK) continue;
+            // nothing to find from here for now
+            if (MissionRoutes.questRoutes(player, way).stream().noneMatch(MissionRoutes::leads)) continue;
+            if (mode == Journey.Mode.ASK) {
+                done.add(way.key());
+                offer(player, way);
+            } else if (now == null || now.quest() == null && way.journey().takeover() && choice.takeover()) {
+                done.add(way.key());
+                begin(player, way);
                 return;
             }
         }
     }
 
     /** Begins the journey of a quest; false: nothing leads there from here. */
-    static boolean begin(ServerPlayer player, Way w) {
-        for (var r : MissionRoutes.questRoutes(player, w)) {
-            if (!MissionRoutes.leads(r)) continue;
-            Missions.run(r);
+    static boolean begin(ServerPlayer player, Way way) {
+        for (var route : MissionRoutes.questRoutes(player, way)) {
+            if (!MissionRoutes.leads(route)) continue;
+            Missions.run(route);
             return true;
         }
         return false;
     }
 
-    private static void offer(ServerPlayer player, Way w) {
+    private static void offer(ServerPlayer player, Way way) {
         offer(
                 player,
                 Component.translatable(
-                        "message.guidingwind.quest.offer", w.title(), w.target().describe()),
-                "/guidingwind follow " + w.quest());
+                        "message.guidingwind.quest.offer",
+                        way.title(),
+                        way.target().describe()),
+                "/guidingwind follow " + way.quest());
     }
 
     private static void offer(ServerPlayer player, MutableComponent what, String command) {
@@ -259,23 +268,23 @@ public final class Quests {
 
     /** A reward: begins its journey, or offers it to a player who does not want to be led without asking. */
     public static void reward(ServerPlayer player, JsonObject settings, String where) {
-        JsonObject j = used(settings);
-        Choice c = CHOICES.getOrDefault(player.getUUID(), Choice.ALL);
-        Journey.Mode m = Journey.parse(j, where).mode();
-        QuestTarget t = QuestTarget.written(j, player.registryAccess());
+        JsonObject json = used(settings);
+        Choice choice = CHOICES.getOrDefault(player.getUUID(), Choice.ALL);
+        Journey.Mode m = Journey.parse(json, where).mode();
+        QuestTarget target = QuestTarget.written(json, player.registryAccess());
         boolean ask = m == Journey.Mode.ASK
-                || c.most() != Journey.Mode.AUTO
+                || choice.most() != Journey.Mode.AUTO
                 || !ServerConfig.AUTO_GUIDE_QUESTS.get()
-                || !c.takeover() && GuideManager.isGuiding(player);
-        if (t == null || !ask) {
-            String why = start(player, j, where);
-            if (t == null) Journey.once(where, why);
+                || !choice.takeover() && GuideManager.isGuiding(player);
+        if (target == null || !ask) {
+            String why = start(player, json, where);
+            if (target == null) Journey.once(where, why);
             return;
         }
-        OFFERED.put(player.getUUID(), j);
+        OFFERED.put(player.getUUID(), json);
         offer(
                 player,
-                Component.translatable("message.guidingwind.quest.offer_reward", t.describe()),
+                Component.translatable("message.guidingwind.quest.offer_reward", target.describe()),
                 "/guidingwind follow");
     }
 
@@ -285,16 +294,16 @@ public final class Quests {
      * @return why it cannot begin, or null when it does
      */
     public static @Nullable String start(ServerPlayer player, JsonObject settings, String where) {
-        JsonObject j = used(settings);
-        QuestTarget t = QuestTarget.written(j, player.registryAccess());
-        if (t == null) return "no valid target";
-        Journey journey = Journey.parse(j, where);
-        for (var r : MissionRoutes.routes(player, t, JourneyRequest.of(journey, null, "", true))) {
-            if (!MissionRoutes.leads(r)) continue;
-            Missions.run(r);
+        JsonObject json = used(settings);
+        QuestTarget target = QuestTarget.written(json, player.registryAccess());
+        if (target == null) return "no valid target";
+        Journey journey = Journey.parse(json, where);
+        for (var route : MissionRoutes.routes(player, target, JourneyRequest.of(journey, null, "", true))) {
+            if (!MissionRoutes.leads(route)) continue;
+            Missions.run(route);
             return null;
         }
-        player.displayClientMessage(Component.translatable("message.guidingwind.not_found", t.describe()), true);
+        player.displayClientMessage(Component.translatable("message.guidingwind.not_found", target.describe()), true);
         return "nothing leads there from this place";
     }
 

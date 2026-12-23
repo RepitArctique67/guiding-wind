@@ -38,6 +38,7 @@ public final class LivingWindFoliage {
                     out = in.lines().collect(Collectors.joining("\n", "", "\n"));
                 }
         } catch (ReflectiveOperationException | IOException | RuntimeException e) {
+            // Veil has changed: the file as the game reads it
             out = plain;
         }
         return new BufferedReader(new StringReader(out.equals(plain) ? plain : keepChoices(out)));

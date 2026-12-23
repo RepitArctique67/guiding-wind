@@ -1,5 +1,6 @@
 package com.repit.guidingwind.client.wind;
 
+import com.repit.guidingwind.client.Palette;
 import com.repit.guidingwind.client.screen.Leather;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -96,10 +97,10 @@ public class ParticleBrowserScreen extends Screen {
                 .build(Leather.Strip::new));
         addRenderableWidget(
                 Button.builder(Component.translatable("screen.guidingwind.particles.use", picked.size()), b -> {
-                            if (fresh && picked.isEmpty()) {
+                            if (fresh && picked.isEmpty()) { // nothing chosen: nothing made
                                 onClose();
                                 return;
-                            } // nothing chosen: nothing made
+                            }
                             WindPacks.tweak(WindPacks.raw(parent.style()).withParticles(new ArrayList<>(picked)));
                             WindPacks.save();
                             minecraft.setScreen(parent);
@@ -112,16 +113,16 @@ public class ParticleBrowserScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
-        g.drawString(font, title, 10, 10, 0xFFFFFFFF, false);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        graphics.drawString(font, title, 10, 10, Palette.WHITE, false);
         var atlas = minecraft.getTextureManager().getTexture(TextureAtlas.LOCATION_PARTICLES) instanceof TextureAtlas a
                 ? a
                 : null;
         int top = 50, cols = cols();
         long frame = System.currentTimeMillis() / 100;
         ResourceLocation hover = null;
-        g.enableScissor(0, top, width, height);
+        graphics.enableScissor(0, top, width, height);
         int first = Math.max(0, scroll / CELL * cols),
                 last = Math.min(shown.size(), ((scroll + height - top) / CELL + 1) * cols);
         for (int i = first; i < last; i++) { // only the visible rows: only they are drawn and animated
@@ -129,21 +130,23 @@ public class ParticleBrowserScreen extends Screen {
             ResourceLocation id = shown.get(i);
             boolean sel = picked(id) != null,
                     over = mouseX >= cx && mouseX < cx + CELL - 2 && mouseY >= cy && mouseY < cy + CELL - 2;
-            g.fill(cx, cy, cx + CELL - 2, cy + CELL - 2, sel ? 0xA0507030 : over ? 0x60FFFFFF : 0x40000000);
+            graphics.fill(
+                    cx, cy, cx + CELL - 2, cy + CELL - 2, sel ? 0xA0507030 : over ? Palette.CELL_HOVER : Palette.CELL);
             var fr = WindPreview3D.framesOf(id);
             if (atlas != null && !fr.isEmpty())
-                g.blit(cx + 1, cy + 1, 0, CELL - 4, CELL - 4, atlas.getSprite(fr.get((int) ((frame + i) % fr.size()))));
-            else g.drawCenteredString(font, "?", cx + CELL / 2 - 1, cy + CELL / 2 - 5, 0xFF888888);
+                graphics.blit(cx + 1, cy + 1, 0, CELL - 4, CELL - 4, atlas.getSprite(fr.get((int)
+                        ((frame + i) % fr.size()))));
+            else graphics.drawCenteredString(font, "?", cx + CELL / 2 - 1, cy + CELL / 2 - 5, Palette.NO_PICTURE);
             if (ParticleFavourites.is(id.toString()))
-                g.drawString(font, "★", cx + CELL - 10, cy + 1, 0xFFFFD040, false);
+                graphics.drawString(font, "★", cx + CELL - 10, cy + 1, 0xFFFFD040, false);
             if (over) hover = id;
         }
-        g.disableScissor();
+        graphics.disableScissor();
         if (hover != null) { // its id, and why it cannot be used if so
             var lines = new ArrayList<>(font.split(Component.literal(hover.toString()), 260));
             Component why = WindParticles.problem(hover.toString());
             if (why != null) lines.addAll(font.split(why.copy().withStyle(ChatFormatting.RED), 260));
-            g.renderTooltip(font, lines, mouseX, mouseY);
+            graphics.renderTooltip(font, lines, mouseX, mouseY);
         }
     }
 

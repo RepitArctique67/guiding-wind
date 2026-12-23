@@ -51,14 +51,14 @@ public final class JeiCompat implements IModPlugin {
         var level = Minecraft.getInstance().level;
         if (level != null) {
             for (var holder : level.getRecipeManager().getRecipes()) {
-                if (!(holder.value() instanceof CompassUpgradeRecipe r)) continue;
-                NonNullList<Ingredient> grid = NonNullList.withSize(9, r.ring());
+                if (!(holder.value() instanceof CompassUpgradeRecipe recipe)) continue;
+                NonNullList<Ingredient> grid = NonNullList.withSize(9, recipe.ring());
                 grid.set(4, Ingredient.of(compass));
                 var shown = new ShapedRecipe(
                         "",
                         CraftingBookCategory.EQUIPMENT,
                         new ShapedRecipePattern(3, 3, grid, Optional.empty()),
-                        r.getResultItem(level.registryAccess()));
+                        recipe.getResultItem(level.registryAccess()));
                 rings.add(new RecipeHolder<>(holder.id(), shown));
             }
         }

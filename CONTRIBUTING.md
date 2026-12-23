@@ -44,6 +44,16 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 9. **The "For creators" pages stay true.** Packs, guides, loot and the calls for other mods are explained in `docs/docs/creators`. Their examples are real files (`docs/examples`, `AddonGameTest`) that the tests load: change the page, the example and the code together.
 10. **Visual changes are announced.** The wiki lists every change to `client/`, textures, models, particles and shaders in [Interface and visual changes](https://moddedmc.wiki/en/project/guidingwind/latest/docs/visual_changes), and shows the drawings in "For artists". `tools/artist_pages` writes both. Do not run it in your pull request: say what looks or works differently, and the person who merges adds it.
 
+## Code style
+
+`spotlessApply` takes care of the layout. The rest:
+
+- A name says what the thing is: `player`, `target`, `distance`. One letter only for coordinates, sizes (`w`, `h`), loop counters, `e` for an exception, and lambdas of a line or two.
+- A colour used more than once has a name: `Palette` for the settings screens, `Ink` for the book.
+- A `catch` that ignores an error says why in a comment. If the player or the author should know, it writes to the log.
+- A comment goes above the line it explains, or after it if both fit on one line. It says why, not what.
+- A method that no longer fits on a screen (about 60 lines) should be split. Some older ones are still longer.
+
 ## Your own settings
 
 `local.properties`, at the root of the project, is never committed. It is optional:

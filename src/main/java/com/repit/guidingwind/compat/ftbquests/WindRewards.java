@@ -66,10 +66,10 @@ final class WindRewards {
 
         @Override
         public Component getAltTitle() {
-            QuestTarget t = QuestTarget.written(journey.json(), null);
-            return t == null
+            QuestTarget target = QuestTarget.written(journey.json(), null);
+            return target == null
                     ? Component.translatable("guidingwind.ftb.title.journey")
-                    : Component.translatable("guidingwind.ftb.title.journey_to", t.describe());
+                    : Component.translatable("guidingwind.ftb.title.journey_to", target.describe());
         }
 
         @Override

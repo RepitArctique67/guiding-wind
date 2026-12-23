@@ -69,39 +69,39 @@ public record Journey(
     /** Longest guide or wind sent to a player, well under what a packet holds. */
     private static final int LONGEST = 16_000;
 
-    public static Journey parse(JsonObject j, String where) {
-        for (String k : j.keySet()) if (!KNOWN.contains(k)) once(where, "unknown setting \"" + k + "\", ignored");
+    public static Journey parse(JsonObject json, String where) {
+        for (String k : json.keySet()) if (!KNOWN.contains(k)) once(where, "unknown setting \"" + k + "\", ignored");
         Mode mode = null;
-        String m = QuestTarget.text(j, "mode").toUpperCase(Locale.ROOT);
-        if (!m.isEmpty())
+        String modeName = QuestTarget.text(json, "mode").toUpperCase(Locale.ROOT);
+        if (!modeName.isEmpty())
             try {
-                mode = Mode.valueOf(m);
+                mode = Mode.valueOf(modeName);
             } catch (IllegalArgumentException e) {
-                once(where, "unknown mode \"" + m.toLowerCase(Locale.ROOT) + "\" (auto, ask, manual, off)");
+                once(where, "unknown mode \"" + modeName.toLowerCase(Locale.ROOT) + "\" (auto, ask, manual, off)");
             }
-        String trail = QuestTarget.text(j, "trail").toLowerCase(Locale.ROOT);
+        String trail = QuestTarget.text(json, "trail").toLowerCase(Locale.ROOT);
         if (!trail.isEmpty() && !List.of("wind", "footprints", "dark").contains(trail)) {
             once(where, "unknown trail \"" + trail + "\" (wind, footprints, dark)");
             trail = "";
         }
-        String wind = written(j.get("wind"), where, "wind"), guide = written(j.get("guide"), where, "guide");
+        String wind = written(json.get("wind"), where, "wind"), guide = written(json.get("guide"), where, "guide");
         if (guide.startsWith("{") && !guideHasSubject(guide)) {
             once(where, "the guide has no \"subject\" (which creature or model), or is not valid JSON: ignored");
             guide = "";
         }
-        if (guide.isEmpty() && !wind.isEmpty())
-            guide = "wind"; // a wind made for this quest is seen, whoever guides the player usually
-        int arrival = j.get("arrival_radius") instanceof JsonPrimitive p && p.isNumber()
-                ? Math.max(0, Math.min(256, p.getAsInt()))
+        // a wind made for this quest is seen, whoever guides the player usually
+        if (guide.isEmpty() && !wind.isEmpty()) guide = "wind";
+        int arrival = json.get("arrival_radius") instanceof JsonPrimitive primitive && primitive.isNumber()
+                ? Math.max(0, Math.min(256, primitive.getAsInt()))
                 : 0;
         return new Journey(
                 mode,
-                new JourneyLook(guide, wind, yes(j, "without_compass")),
+                new JourneyLook(guide, wind, yes(json, "without_compass")),
                 trail,
-                yes(j, "takeover"),
+                yes(json, "takeover"),
                 arrival,
-                QuestTarget.text(j, "message"),
-                QuestTarget.text(j, "arrival_message"));
+                QuestTarget.text(json, "message"),
+                QuestTarget.text(json, "arrival_message"));
     }
 
     private static boolean guideHasSubject(String g) {
@@ -109,6 +109,7 @@ public record Journey(
             return !QuestTarget.text(JsonParser.parseString(g).getAsJsonObject(), "subject")
                     .isEmpty();
         } catch (RuntimeException e) {
+            // not JSON: not a guide written in the quest
             return false;
         }
     }
@@ -123,12 +124,12 @@ public record Journey(
     }
 
     /** A name as it is, an object as JSON. */
-    private static String written(@Nullable JsonElement e, String where, String what) {
-        String s = e == null || e.isJsonNull()
+    private static String written(@Nullable JsonElement element, String where, String what) {
+        String s = element == null || element.isJsonNull()
                 ? ""
-                : e instanceof JsonObject o
-                        ? o.isEmpty() ? "" : o.toString()
-                        : e.isJsonPrimitive() ? e.getAsString().trim() : "";
+                : element instanceof JsonObject json
+                        ? json.isEmpty() ? "" : json.toString()
+                        : element.isJsonPrimitive() ? element.getAsString().trim() : "";
         if (s.length() <= LONGEST) return s;
         once(where, "the " + what + " is too long, ignored");
         return "";

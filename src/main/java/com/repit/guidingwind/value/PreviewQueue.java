@@ -1,5 +1,6 @@
 package com.repit.guidingwind.value;
 
+import com.repit.guidingwind.GuidingWind;
 import com.repit.guidingwind.config.ServerConfig;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,8 +13,10 @@ import net.minecraft.server.MinecraftServer;
 
 /** Who waits for which preview: built in the background, the latest request of each player first. */
 public final class PreviewQueue {
-    /** Builds previews off the server thread (one at a time), then answers on the server thread. */
-    /** Structures and biomes each have their own background thread: a slow structure never makes a biome wait. */
+    /**
+     * Builds previews off the server thread (one at a time), then answers on the server thread.
+     * Structures and biomes each have their own background thread: a slow structure never makes a biome wait.
+     */
     private static final ExecutorService WORKER = worker("GuidingWind-preview"),
             BIOME_WORKER = worker("GuidingWind-biome-preview");
 
@@ -22,10 +25,10 @@ public final class PreviewQueue {
 
     private static ExecutorService worker(String name) {
         return Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, name);
-            t.setDaemon(true);
-            t.setPriority(Thread.NORM_PRIORITY - 1);
-            return t;
+            Thread thread = new Thread(r, name);
+            thread.setDaemon(true);
+            thread.setPriority(Thread.NORM_PRIORITY - 1);
+            return thread;
         });
     }
 
@@ -68,8 +71,8 @@ public final class PreviewQueue {
     }
 
     private static void queue(MinecraftServer server, String id, UUID player, Consumer<List<Long>> done) {
-        if (!server.isRunning() || player != null && !id.equals(LATEST.get(player)))
-            return; // the world closed, or the player moved on while it waited
+        // the world closed, or the player moved on while it waited
+        if (!server.isRunning() || player != null && !id.equals(LATEST.get(player))) return;
         var exec = id.startsWith(BiomePreview.PREFIX) ? BIOME_WORKER : WORKER;
         // Per-player quota of new builds per minute: past it the request waits (a page left meanwhile is dropped).
         if (player != null && !StructurePreview.CACHE.containsKey(id) && !takeBuild(player)) {
@@ -77,12 +80,13 @@ public final class PreviewQueue {
             return;
         }
         exec.execute(() -> {
-            if (player != null && !id.equals(LATEST.get(player)) && !StructurePreview.CACHE.containsKey(id))
-                return; // the player moved on
+            // the player moved on
+            if (player != null && !id.equals(LATEST.get(player)) && !StructurePreview.CACHE.containsKey(id)) return;
             List<Long> v;
             try {
                 v = StructurePreview.of(server, id);
             } catch (RuntimeException | LinkageError e) {
+                GuidingWind.LOGGER.debug("No preview of {}: {}", id, e.toString());
                 v = List.of();
             }
             List<Long> result = v;

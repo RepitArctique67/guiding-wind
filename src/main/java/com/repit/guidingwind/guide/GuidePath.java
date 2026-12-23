@@ -110,23 +110,23 @@ public final class GuidePath {
         this.goal = goal;
         this.anyHeight = anyHeight;
         this.maxNodes = maxNodes;
-        Node s = null;
-        for (int dy = 0; dy <= 8 && s == null; dy++)
-            s = node(start.getX(), start.getY() - dy, start.getZ()); // the ground under the start
-        if (s == null) s = node(start.getX(), start.getY() + 1, start.getZ());
-        if (s == null) {
+        Node first = null;
+        // the ground under the start
+        for (int dy = 0; dy <= 8 && first == null; dy++) first = node(start.getX(), start.getY() - dy, start.getZ());
+        if (first == null) first = node(start.getX(), start.getY() + 1, start.getZ());
+        if (first == null) {
             done = true;
             return;
         }
-        if (s.swim) aimed = 3;
-        s.guess = guess(s);
-        startX = s.x;
-        startZ = s.z;
-        double lx = goal.getX() - s.x, lz = goal.getZ() - s.z, l = Math.max(1, Math.sqrt(lx * lx + lz * lz));
+        if (first.swim) aimed = 3;
+        first.guess = guess(first);
+        startX = first.x;
+        startZ = first.z;
+        double lx = goal.getX() - first.x, lz = goal.getZ() - first.z, l = Math.max(1, Math.sqrt(lx * lx + lz * lz));
         lineX = lx / l;
         lineZ = lz / l;
-        best = s;
-        open.add(new Turn(s, s.guess));
+        best = first;
+        open.add(new Turn(first, first.guess));
     }
 
     private @Nullable Caves caves;
@@ -146,20 +146,20 @@ public final class GuidePath {
                 done = true;
                 break;
             }
-            Node n = turn.node;
-            if (n.closed) continue;
+            Node node = turn.node;
+            if (node.closed) continue;
             if (visited++ >= maxNodes) {
                 done = true;
                 break;
             }
-            n.closed = true;
-            if (n.guess < best.guess) best = n;
-            if (arrived(n)) {
-                best = n;
+            node.closed = true;
+            if (node.guess < best.guess) best = node;
+            if (arrived(node)) {
+                best = node;
                 reached = done = true;
                 break;
             }
-            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if (dx != 0 || dz != 0) go(n, dx, dz);
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if (dx != 0 || dz != 0) go(node, dx, dz);
         }
         return done;
     }
@@ -189,70 +189,71 @@ public final class GuidePath {
         return true;
     }
 
-    private boolean arrived(Node n) {
-        return Math.abs(n.x - goal.getX()) <= near
-                && Math.abs(n.z - goal.getZ()) <= near
-                && (anyHeight || Math.abs(n.y - goal.getY()) <= 2);
+    private boolean arrived(Node node) {
+        return Math.abs(node.x - goal.getX()) <= near
+                && Math.abs(node.z - goal.getZ()) <= near
+                && (anyHeight || Math.abs(node.y - goal.getY()) <= 2);
     }
 
-    private double guess(Node n) {
-        double dx = n.x - goal.getX(), dz = n.z - goal.getZ();
+    private double guess(Node node) {
+        double dx = node.x - goal.getX(), dz = node.z - goal.getZ();
         return aimed * Math.sqrt(dx * dx + dz * dz)
                 + // a little greedy: far fewer places looked at for nearly the same way
-                (anyHeight ? 0 : Math.abs(n.y - goal.getY()) * 0.8);
+                (anyHeight ? 0 : Math.abs(node.y - goal.getY()) * 0.8);
     }
 
-    private void go(Node n, int dx, int dz) {
+    private void go(Node node, int dx, int dz) {
         boolean diagonal = dx != 0 && dz != 0;
         Node to = null;
         for (int dy = 1; dy >= -DROP; dy--) { // the highest place to stand on that side
-            if (dy == 1 && !body(n.x, n.y + 2, n.z)) continue; // no room to jump
-            Node t = node(n.x + dx, n.y + dy, n.z + dz);
+            if (dy == 1 && !body(node.x, node.y + 2, node.z)) continue; // no room to jump
+            Node t = node(node.x + dx, node.y + dy, node.z + dz);
             if (t == null) {
-                if (dy <= 0 && !body(n.x + dx, n.y + dy, n.z + dz)) break; // nothing to fall into
+                if (dy <= 0 && !body(node.x + dx, node.y + dy, node.z + dz)) break; // nothing to fall into
                 continue;
             }
             to = t;
             break;
         }
         if (!diagonal
-                && !n.swim
-                && (to == null || to.floor < n.floor - CLIMB)
-                && body(n.x + dx, n.y, n.z + dz)
-                && body(n.x + dx, n.y + 1, n.z + dz)
-                && body(n.x + dx, n.y + 2, n.z + dz)
-                && body(n.x, n.y + 2, n.z)) {
-            Node far = node(n.x + 2 * dx, n.y, n.z + 2 * dz); // over a hole one block wide, as a player would
-            if (far == null) far = node(n.x + 2 * dx, n.y - 1, n.z + 2 * dz);
-            if (far != null && !far.closed && Math.abs(far.floor - n.floor) <= 0.6)
-                reach(n, far, n.cost + 6 + near(far));
+                && !node.swim
+                && (to == null || to.floor < node.floor - CLIMB)
+                && body(node.x + dx, node.y, node.z + dz)
+                && body(node.x + dx, node.y + 1, node.z + dz)
+                && body(node.x + dx, node.y + 2, node.z + dz)
+                && body(node.x, node.y + 2, node.z)) {
+            Node far = node(node.x + 2 * dx, node.y, node.z + 2 * dz); // over a hole one block wide, as a player would
+            if (far == null) far = node(node.x + 2 * dx, node.y - 1, node.z + 2 * dz);
+            if (far != null && !far.closed && Math.abs(far.floor - node.floor) <= 0.6)
+                reach(node, far, node.cost + 6 + near(far));
         }
         if (to == null && !diagonal && can.swim) // a long drop is fine into water
-        for (int y = n.y - DROP - 1; y > n.y - 30 && body(n.x + dx, y + 1, n.z + dz); y--) {
-                Node t = node(n.x + dx, y, n.z + dz);
+        for (int y = node.y - DROP - 1; y > node.y - 30 && body(node.x + dx, y + 1, node.z + dz); y--) {
+                Node t = node(node.x + dx, y, node.z + dz);
                 if (t == null) continue;
                 if (t.swim) to = t;
                 break;
             }
         if (to == null || to.closed) return;
         if (caves != null && caves.at(to.x, to.y, to.z)) return; // a cave: no way through there when crossing the open
-        double rise = to.floor - n.floor;
+        double rise = to.floor - node.floor;
         if (rise > CLIMB) return;
-        if (rise < 0.0 && !body(to.x, n.y + 1, to.z)) return;
+        if (rise < 0.0 && !body(to.x, node.y + 1, to.z)) return;
         // A corner is cut over even ground, or going up or down a slope with room on both sides: otherwise hills are
         // crossed at right angles.
         if (diagonal
                 && (Math.abs(rise) > 0.6
-                        ? !side(n.x + dx, n.z, n, to) || !side(n.x, n.z + dz, n, to)
-                        : !flat(n.x + dx, n.y, n.z, n.floor) || !flat(n.x, n.y, n.z + dz, n.floor))) return;
+                        ? !side(node.x + dx, node.z, node, to) || !side(node.x, node.z + dz, node, to)
+                        : !flat(node.x + dx, node.y, node.z, node.floor)
+                                || !flat(node.x, node.y, node.z + dz, node.floor))) return;
         double step = diagonal ? 1.414 : 1;
-        double cost = n.cost
+        double cost = node.cost
                 + step * (to.swim ? 2.5 : 1)
                 + (rise > 0.6 ? 0.8 : 0)
                 + (rise < -1.1 ? 1.0 - rise * 0.5 : 0)
                 + near(to)
                 + step * aside(to);
-        reach(n, to, cost);
+        reach(node, to, cost);
     }
 
     private double startX, startZ, lineX, lineZ;
@@ -263,10 +264,10 @@ public final class GuidePath {
         return Math.min(0.6, Math.max(0, d - 3) * 0.03);
     }
 
-    private void reach(Node n, Node to, double cost) {
+    private void reach(Node node, Node to, double cost) {
         if (to.from == null && to != best || cost < to.cost) {
             if (to.cost > 0 && cost >= to.cost) return;
-            to.from = n;
+            to.from = node;
             to.cost = cost;
             to.guess = guess(to);
             open.add(new Turn(to, to.cost + to.guess));
@@ -288,22 +289,22 @@ public final class GuidePath {
     }
 
     /** Kept away from what hurts and from closed doors, if the detour is short. */
-    private double near(Node n) {
-        double c = type(n.x, n.y, n.z) == PathType.DOOR_WOOD_CLOSED ? 12 : 0;
-        for (Direction d : Direction.Plane.HORIZONTAL) {
-            PathType t = type(n.x + d.getStepX(), n.y, n.z + d.getStepZ()),
-                    below = type(n.x + d.getStepX(), n.y - 1, n.z + d.getStepZ());
+    private double near(Node node) {
+        double c = type(node.x, node.y, node.z) == PathType.DOOR_WOOD_CLOSED ? 12 : 0;
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            PathType t = type(node.x + direction.getStepX(), node.y, node.z + direction.getStepZ()),
+                    below = type(node.x + direction.getStepX(), node.y - 1, node.z + direction.getStepZ());
             if (hurts(t) || hurts(below)) c += 6;
             else if (t.getMalus() < 0) c += 0.15; // not brushing the walls
         }
         return c;
     }
 
-    private boolean hurts(PathType t) {
-        return t == PathType.LAVA && !can.onLava
-                || t == PathType.DAMAGE_FIRE
-                || t == PathType.DAMAGE_OTHER
-                || t == PathType.POWDER_SNOW;
+    private boolean hurts(PathType type) {
+        return type == PathType.LAVA && !can.onLava
+                || type == PathType.DAMAGE_FIRE
+                || type == PathType.DAMAGE_OTHER
+                || type == PathType.POWDER_SNOW;
     }
 
     private PathType type(int x, int y, int z) {
@@ -338,18 +339,18 @@ public final class GuidePath {
                 || y <= level.getMinBuildHeight()
                 || y + 1 >= level.getMaxBuildHeight()
                 || !body(x, y + 1, z)) return NONE;
-        PathType t = type(x, y, z);
-        if (t == PathType.WATER) { // at the surface: on it, or in it
+        PathType type = type(x, y, z);
+        if (type == PathType.WATER) { // at the surface: on it, or in it
             if (type(x, y + 1, z) == PathType.WATER) return NONE;
             return can.onWater
                     ? new Node(x, y, z, y + 0.9, false)
                     : can.swim ? new Node(x, y, z, y + 0.45, true) : NONE;
         }
-        if (t == PathType.LAVA && can.onLava)
+        if (type == PathType.LAVA && can.onLava)
             return type(x, y + 1, z) == PathType.LAVA ? NONE : new Node(x, y, z, y + 0.9, false);
-        if (t != PathType.DOOR_WOOD_CLOSED && t != PathType.BLOCKED && (t.getMalus() < 0 || hurts(t)))
+        if (type != PathType.DOOR_WOOD_CLOSED && type != PathType.BLOCKED && (type.getMalus() < 0 || hurts(type)))
             return NONE; // blocked: its shape tells (a slab can be stood on)
-        boolean door = t == PathType.DOOR_WOOD_CLOSED || t == PathType.DOOR_OPEN;
+        boolean door = type == PathType.DOOR_WOOD_CLOSED || type == PathType.DOOR_OPEN;
         VoxelShape in = door ? Shapes.empty() : shape(x, y, z);
         if (!in.isEmpty()) { // a slab, snow, a carpet: stands on it, in the same block
             double top = in.max(Direction.Axis.Y);

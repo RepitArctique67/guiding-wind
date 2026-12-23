@@ -9,6 +9,7 @@ import net.minecraft.client.particle.ParticleProvider;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.particle.SpriteSet;
 import net.minecraft.client.particle.TextureSheetParticle;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.SimpleParticleType;
 
@@ -51,20 +52,20 @@ public class GroundWindParticle extends TextureSheetParticle {
         this.maxAlpha = (float) Math.min(1, (mist ? 0.55 : 1.0) * def.opacity());
         this.alpha = 0;
         int t = def.tint();
-        if (t != 0xFFFFFF) setColor((t >> 16 & 255) / 255f, (t >> 8 & 255) / 255f, (t & 255) / 255f);
+        if (t != WindDef.NO_TINT) setColor((t >> 16 & 255) / 255f, (t >> 8 & 255) / 255f, (t & 255) / 255f);
         setSprite(sprites.get(0, 1));
         WindStreakParticle.count(1);
     }
 
     /** The floor under a point: the first solid block within a few blocks below (caves too). */
     private double floor(double x, double y, double z) {
-        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
         for (int dy = 2; dy >= -6; dy--) {
-            m.set(x, y + dy, z);
-            if (!level.getBlockState(m).getCollisionShape(level, m).isEmpty()
-                    && level.getBlockState(m.above())
-                            .getCollisionShape(level, m.above())
-                            .isEmpty()) return m.getY() + 1;
+            cursor.set(x, y + dy, z);
+            if (!level.getBlockState(cursor).getCollisionShape(level, cursor).isEmpty()
+                    && level.getBlockState(cursor.above())
+                            .getCollisionShape(level, cursor.above())
+                            .isEmpty()) return cursor.getY() + 1;
         }
         return y - hover;
     }
@@ -79,8 +80,8 @@ public class GroundWindParticle extends TextureSheetParticle {
             return;
         }
         if (!WindGuide.visible()) lifetime = Math.min(lifetime, age + 10); // compass put away: fade out quickly
-        if (!steer.step(level, x, y + 1.2, z, age, null))
-            lifetime = Math.min(lifetime, age + 12); // looks over steps; stuck: fade out
+        // looks over steps; stuck: fade out
+        if (!steer.step(level, x, y + 1.2, z, age, null)) lifetime = Math.min(lifetime, age + 12);
         x += steer.xd;
         z += steer.zd;
         double target = floor(x, y, z) + hover;
@@ -110,7 +111,7 @@ public class GroundWindParticle extends TextureSheetParticle {
     protected int getLightColor(float partialTick) {
         int own = super.getLightColor(partialTick);
         return def.light() >= 15
-                ? 0xF000F0
+                ? LightTexture.FULL_BRIGHT
                 : def.light() > 0 ? Math.max(own & 0xFFFF, def.light() << 4) | (own & 0xFFFF0000) : own;
     }
 

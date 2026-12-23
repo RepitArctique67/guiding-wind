@@ -18,6 +18,7 @@ import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.client.renderer.FogRenderer;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -135,9 +136,10 @@ final class PreviewParticles {
     }
 
     /** Draws the mix of this wind; returns what to tell the player, or null. {@code pace}: blocks travelled so far. */
-    static Component draw(String style, Matrix4f m, float angle, Vector3f eye, WindDef d, double t, double pace) {
+    static Component draw(
+            String style, Matrix4f matrix, float angle, Vector3f eye, WindDef wind, double time, double pace) {
         var mc = Minecraft.getInstance();
-        if (d.particles().isEmpty()) return Component.translatable("screen.guidingwind.workshop.preview.empty");
+        if (wind.particles().isEmpty()) return Component.translatable("screen.guidingwind.workshop.preview.empty");
         if (mc.level == null || mc.player == null)
             return Component.translatable("screen.guidingwind.workshop.preview.world");
         Box box = BOXES.computeIfAbsent(style, k -> new Box());
@@ -145,128 +147,138 @@ final class PreviewParticles {
         mix = box.mix;
         origin = box.origin;
         lastTick = box.lastTick;
-        if (!mix.equals(d.particles())) {
-            if (mix.size() != d.particles().size()) drop();
+        if (!mix.equals(wind.particles())) {
+            if (mix.size() != wind.particles().size()) drop();
             else
                 for (int i = 0; i < SLOTS.size(); i++) { // other settings: rebuilt on the spot, where they were
                     Slot old = SLOTS.get(i);
-                    String e = d.particles().get(i % mix.size());
+                    String e = wind.particles().get(i % mix.size());
                     if (old.entry.equals(e)) continue;
                     if (old.p != null) old.p.remove();
                     Slot s = new Slot(e);
                     s.resume = Math.max(6, old.age);
                     SLOTS.set(i, s);
                 }
-            mix = d.particles();
+            mix = wind.particles();
         }
         if (SLOTS.isEmpty()) origin = mc.player.getEyePosition();
-        int n = (int) Mth.clamp(Math.round(8 * d.density()), mix.size(), Math.max(40, mix.size()));
+        int n = (int) Mth.clamp(Math.round(8 * wind.density()), mix.size(), Math.max(40, mix.size()));
         while (SLOTS.size() > n) {
             var s = SLOTS.removeLast();
             if (s.p != null) s.p.remove();
         }
         while (SLOTS.size() < n) SLOTS.add(new Slot(mix.get(SLOTS.size() % mix.size())));
-        long now = (long) (t * 20);
+        long now = (long) (time * 20);
         int ticks = (int) Mth.clamp(now - lastTick, 0, 4);
         box.lastTick = now;
         box.mix = mix;
         box.origin = origin;
         VIEW.aim(origin, angle);
         Map<ParticleRenderType, FloatArrayList> byType = new LinkedHashMap<>();
-        float pt = (float) (t * 20 - now);
+        float pt = (float) (time * 20 - now);
         for (int i = 0; i < n; i++) {
-            Slot s = SLOTS.get(i);
+            Slot slot = SLOTS.get(i);
             float span = 8,
                     x = (float) Mth.positiveModulo(pace + i * span * 0.71, span) - 0.5f,
                     y = 2.9f + (i % 3) * 0.5f,
                     z = (float) (0.8 + (i * 2.17) % 5.4);
             double wx = origin.x + x, wy = origin.y + y, wz = origin.z + z;
             try {
-                if (s.p == null || s.age >= s.life) {
-                    if (s.p != null) {
-                        s.p.remove();
-                        if (!s.drew) WindParticles.hidden(s.entry, null);
+                if (slot.p == null || slot.age >= slot.life) {
+                    if (slot.p != null) {
+                        slot.p.remove();
+                        if (!slot.drew) WindParticles.hidden(slot.entry, null);
                     }
                     WindStreakParticle.viewer = new Vec3(wx + eye.x * 20, wy + eye.y * 20, wz + eye.z * 20);
                     try {
-                        s.p = WindParticles.make(s.entry, wx, wy, wz, 0.1 * Math.max(0.1, d.speed()), 0, 0);
+                        slot.p = WindParticles.make(slot.entry, wx, wy, wz, 0.1 * Math.max(0.1, wind.speed()), 0, 0);
                     } finally {
                         WindStreakParticle.viewer = null;
                     }
-                    s.life = (int) Math.max(
-                            10, 80 * d.lifetime() * (s.age == 0 ? 0.4 + 0.6 * (i * 0.618 % 1) : 1)); // not all at once
-                    s.age = 0;
-                    s.playing = true;
-                    if (s.p == null) {
-                        s.life = 20;
-                        s.age = 1;
+                    slot.life = (int) Math.max(
+                            10,
+                            80
+                                    * wind.lifetime()
+                                    * (slot.age == 0 ? 0.4 + 0.6 * (i * 0.618 % 1) : 1)); // not all at once
+                    slot.age = 0;
+                    slot.playing = true;
+                    if (slot.p == null) {
+                        slot.life = 20;
+                        slot.age = 1;
                         continue;
                     }
-                    s.p.setLifetime(s.life + 2);
-                    if (s.resume > 0) {
-                        s.age = Math.min(s.resume, s.life - 1);
-                        s.resume = 0;
+                    slot.p.setLifetime(slot.life + 2);
+                    if (slot.resume > 0) {
+                        slot.age = Math.min(slot.resume, slot.life - 1);
+                        slot.resume = 0;
                     }
-                    ((ParticleAccess) s.p).guidingwind$physics(false);
+                    ((ParticleAccess) slot.p).guidingwind$physics(false);
                 }
                 for (int k = 0; k < ticks; k++) {
-                    s.age++;
-                    s.playing = s.playing && WindParticles.play(s.p, 0.1 * Math.max(0.1, d.speed()), 0, 0);
+                    slot.age++;
+                    slot.playing = slot.playing && WindParticles.play(slot.p, 0.1 * Math.max(0.1, wind.speed()), 0, 0);
                 }
-                var a = (ParticleAccess) s.p;
-                a.guidingwind$xo(wx);
-                a.guidingwind$yo(wy);
-                a.guidingwind$zo(wz);
-                s.p.setPos(wx, wy, wz);
-                var c = new Catch();
-                s.p.render(c, VIEW, pt);
-                int size = c.v.size() / 36 * 36; // whole quads only
+                var access = (ParticleAccess) slot.p;
+                access.guidingwind$xo(wx);
+                access.guidingwind$yo(wy);
+                access.guidingwind$zo(wz);
+                slot.p.setPos(wx, wy, wz);
+                var caught = new Catch();
+                slot.p.render(caught, VIEW, pt);
+                int size = caught.v.size() / 36 * 36; // whole quads only
                 float far = 0;
                 for (int q = 0; q < size; q += 9)
                     far = Math.max(
                             far,
                             Math.max(
-                                    Math.abs(c.v.getFloat(q) - x),
-                                    Math.max(Math.abs(c.v.getFloat(q + 1) - y), Math.abs(c.v.getFloat(q + 2) - z))));
-                if (far > 0) s.drew = true;
-                s.extent = Math.max(s.extent, far);
-                if (s.extent <= 0) continue;
+                                    Math.abs(caught.v.getFloat(q) - x),
+                                    Math.max(
+                                            Math.abs(caught.v.getFloat(q + 1) - y),
+                                            Math.abs(caught.v.getFloat(q + 2) - z))));
+                if (far > 0) slot.drew = true;
+                slot.extent = Math.max(slot.extent, far);
+                if (slot.extent <= 0) continue;
                 // Small ones are enlarged to be seen, huge ones kept inside the window; then the size setting.
-                float zoom = (float)
-                        ((s.extent < 0.35f ? Math.min(4, 0.35f / s.extent) : s.extent > 2.5f ? 2.5f / s.extent : 1)
-                                * d.length());
-                float fade = (float) (Math.min(1, d.opacity())
+                float zoom = (float) ((slot.extent < 0.35f
+                                ? Math.min(4, 0.35f / slot.extent)
+                                : slot.extent > 2.5f ? 2.5f / slot.extent : 1)
+                        * wind.length());
+                float fade = (float) (Math.min(1, wind.opacity())
                         * Mth.clamp(Math.min(x + 0.5, 7.5 - x) / 0.8, 0, 1)
-                        * Math.min(1, Math.min((s.age + pt) / 6, (s.life - s.age) / 10f)));
-                var out = byType.computeIfAbsent(WindRider.type(s.p), k -> new FloatArrayList());
+                        * Math.min(1, Math.min((slot.age + pt) / 6, (slot.life - slot.age) / 10f)));
+                var out = byType.computeIfAbsent(WindRider.type(slot.p), k -> new FloatArrayList());
                 for (int q = 0; q < size; q += 9) {
-                    out.add(x + (c.v.getFloat(q) - x) * zoom);
-                    out.add(y + (c.v.getFloat(q + 1) - y) * zoom);
-                    out.add(z + (c.v.getFloat(q + 2) - z) * zoom);
-                    out.add(c.v.getFloat(q + 3));
-                    out.add(c.v.getFloat(q + 4));
-                    for (int k = 0; k < 3; k++) out.add(c.v.getFloat(q + 5 + k) * (d.tint() >> 16 - 8 * k & 255) / 255);
-                    out.add(c.v.getFloat(q + 8) * Math.max(0, fade));
+                    out.add(x + (caught.v.getFloat(q) - x) * zoom);
+                    out.add(y + (caught.v.getFloat(q + 1) - y) * zoom);
+                    out.add(z + (caught.v.getFloat(q + 2) - z) * zoom);
+                    out.add(caught.v.getFloat(q + 3));
+                    out.add(caught.v.getFloat(q + 4));
+                    for (int k = 0; k < 3; k++)
+                        out.add(caught.v.getFloat(q + 5 + k) * (wind.tint() >> 16 - 8 * k & 255) / 255);
+                    out.add(caught.v.getFloat(q + 8) * Math.max(0, fade));
                 }
             } catch (RuntimeException e) { // a particle that only works in the world
-                WindParticles.hidden(s.entry, e);
-                s.p = null;
+                WindParticles.hidden(slot.entry, e);
+                slot.p = null;
             }
         }
         mc.gameRenderer.lightTexture().turnOnLightLayer();
         FogRenderer.setupNoFog();
-        byType.forEach((type, v) -> {
+        byType.forEach((type, vertices) -> {
             try {
                 RenderSystem.setShader(GameRenderer::getParticleShader);
-                var b = type.begin(Tesselator.getInstance(), mc.getTextureManager());
-                if (b == null) return; // draws by itself, not here
-                for (int q = 0; q < v.size(); q += 9)
-                    b.addVertex(m, v.getFloat(q), v.getFloat(q + 1), v.getFloat(q + 2))
-                            .setUv(v.getFloat(q + 3), v.getFloat(q + 4))
-                            .setColor((int) v.getFloat(q + 5), (int) v.getFloat(q + 6), (int) v.getFloat(q + 7), (int)
-                                    v.getFloat(q + 8))
-                            .setLight(0xF000F0);
-                var mesh = b.build();
+                var buffer = type.begin(Tesselator.getInstance(), mc.getTextureManager());
+                if (buffer == null) return; // draws by itself, not here
+                for (int q = 0; q < vertices.size(); q += 9)
+                    buffer.addVertex(matrix, vertices.getFloat(q), vertices.getFloat(q + 1), vertices.getFloat(q + 2))
+                            .setUv(vertices.getFloat(q + 3), vertices.getFloat(q + 4))
+                            .setColor(
+                                    (int) vertices.getFloat(q + 5),
+                                    (int) vertices.getFloat(q + 6),
+                                    (int) vertices.getFloat(q + 7),
+                                    (int) vertices.getFloat(q + 8))
+                            .setLight(LightTexture.FULL_BRIGHT);
+                var mesh = buffer.build();
                 if (mesh != null) BufferUploader.drawWithShader(mesh);
             } catch (RuntimeException e) {
                 for (Slot s : SLOTS) if (s.p != null && WindRider.type(s.p) == type) WindParticles.hidden(s.entry, e);

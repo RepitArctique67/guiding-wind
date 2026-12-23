@@ -40,11 +40,11 @@ public final class GustCost {
     }
 
     /** XP points the player currently has (all levels plus the progress bar). */
-    static int totalPoints(ServerPlayer p) {
-        if (p.experienceLevel > 5000) return Integer.MAX_VALUE; // beyond what can be counted
+    static int totalPoints(ServerPlayer player) {
+        if (player.experienceLevel > 5000) return Integer.MAX_VALUE; // beyond what can be counted
         int points = 0;
-        for (int lvl = 0; lvl < p.experienceLevel; lvl++) points += costOfLevel(lvl);
-        return points + Math.round(p.experienceProgress * costOfLevel(p.experienceLevel));
+        for (int lvl = 0; lvl < player.experienceLevel; lvl++) points += costOfLevel(lvl);
+        return points + Math.round(player.experienceProgress * costOfLevel(player.experienceLevel));
     }
 
     private static int costOfLevel(int lvl) { // vanilla Player#getXpNeededForNextLevel

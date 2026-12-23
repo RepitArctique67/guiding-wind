@@ -29,17 +29,17 @@ public final class Divination {
     public static final int MAX_SOUL = 10_000;
 
     /** A kill with the knife in hand fills the first soul flask in the killer's inventory. */
-    public static void onDeath(LivingDeathEvent e) {
-        if (!CommonConfig.DIVINATION.get() || !(e.getSource().getEntity() instanceof ServerPlayer player)) return;
+    public static void onDeath(LivingDeathEvent event) {
+        if (!CommonConfig.DIVINATION.get() || !(event.getSource().getEntity() instanceof ServerPlayer player)) return;
         if (!player.getMainHandItem().is(ModRegistry.RITUAL_KNIFE.get())) return;
-        LivingEntity mob = e.getEntity();
+        LivingEntity mob = event.getEntity();
         if (mob instanceof ServerPlayer) return; // no soul harvested from players
         int soul = RouteIndex.trackingCost(mob.getType());
         if (RouteIndex.isBoss(mob.getType())) soul *= ServerConfig.BOSS_SOUL_MULTIPLIER.get();
-        for (ItemStack s : player.getInventory().items) {
-            if (!s.is(ModRegistry.SOUL_FLASK.get())) continue;
-            int now = Math.min(MAX_SOUL, s.getOrDefault(ModRegistry.SOUL.get(), 0) + soul);
-            s.set(ModRegistry.SOUL.get(), now);
+        for (ItemStack stack : player.getInventory().items) {
+            if (!stack.is(ModRegistry.SOUL_FLASK.get())) continue;
+            int now = Math.min(MAX_SOUL, stack.getOrDefault(ModRegistry.SOUL.get(), 0) + soul);
+            stack.set(ModRegistry.SOUL.get(), now);
             player.displayClientMessage(Component.translatable("message.guidingwind.soul_gained", soul, now), true);
             return;
         }
@@ -67,10 +67,10 @@ public final class Divination {
                         p.getUUID(), p.getGameProfile().getName()));
         }
         if (ServerConfig.DEBUG_PIGS_AS_PLAYERS.get()) {
-            for (Entity e : player.serverLevel()
+            for (Entity entity : player.serverLevel()
                     .getEntities(EntityType.PIG, player.getBoundingBox().inflate(256), x -> true)) {
                 if (out.size() >= 24) break;
-                out.add(new OpenCompassPayload.DivinationTarget(e.getUUID(), "Pig #" + e.getId()));
+                out.add(new OpenCompassPayload.DivinationTarget(entity.getUUID(), "Pig #" + entity.getId()));
             }
         }
         return out;
@@ -81,9 +81,9 @@ public final class Divination {
         if (!CommonConfig.DIVINATION.get()) return;
         Entity found = null;
         for (ServerLevel level : player.server.getAllLevels()) {
-            Entity e = level.getEntity(target);
-            if (e != null) {
-                found = e;
+            Entity entity = level.getEntity(target);
+            if (entity != null) {
+                found = entity;
                 break;
             }
         }
@@ -104,13 +104,13 @@ public final class Divination {
         }
         for (ItemStack s : player.getInventory().items)
             if (s.is(ModRegistry.SOUL_FLASK.get())) s.set(ModRegistry.SOUL.get(), 0);
-        int r = radius(soul);
+        int radius = radius(soul);
         double a = player.getRandom().nextDouble() * Math.PI * 2,
-                d = Math.sqrt(player.getRandom().nextDouble()) * r * 0.8;
+                d = Math.sqrt(player.getRandom().nextDouble()) * radius * 0.8;
         BlockPos guess =
                 BlockPos.containing(found.getX() + Math.cos(a) * d, found.getY(), found.getZ() + Math.sin(a) * d);
         player.displayClientMessage(
-                Component.translatable("message.guidingwind.divine_sensed", found.getName(), r), true);
+                Component.translatable("message.guidingwind.divine_sensed", found.getName(), radius), true);
         GuidingWindApi.guideTo(
                 player, GlobalPos.of(player.level().dimension(), guess), GuidingWindApi.Source.DIVINATION, null);
     }

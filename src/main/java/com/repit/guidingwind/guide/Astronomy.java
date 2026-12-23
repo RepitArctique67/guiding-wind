@@ -62,9 +62,9 @@ public final class Astronomy {
         var names = data.getList("guidingwind:constellations", Tag.TAG_STRING);
         for (var t : names) if (t.getAsString().equals(name)) return;
         ItemStack compass = null;
-        for (ItemStack s : player.getInventory().items)
-            if (s.getItem() instanceof GuidingCompassItem) {
-                compass = s;
+        for (ItemStack stack : player.getInventory().items)
+            if (stack.getItem() instanceof GuidingCompassItem) {
+                compass = stack;
                 break;
             }
         if (compass == null) compass = compass(player);
@@ -124,8 +124,8 @@ public final class Astronomy {
             player.displayClientMessage(Component.translatable("message.guidingwind.need_stars"), true);
             return;
         }
-        ItemStack c = compass(player);
-        if (c == null || c.getOrDefault(ModRegistry.ECHO.get(), 0) <= 0) {
+        ItemStack compass = compass(player);
+        if (compass == null || compass.getOrDefault(ModRegistry.ECHO.get(), 0) <= 0) {
             player.displayClientMessage(Component.translatable("message.guidingwind.echo_none"), true);
             return;
         }
@@ -137,7 +137,7 @@ public final class Astronomy {
         structures.sort(Comparator.comparingInt((CompassTarget t) -> XpEconomy.cost(level, t))
                 .reversed());
         CompassTarget pick = structures.get(player.getRandom().nextInt(Math.min(5, structures.size())));
-        String taken = take(c, name);
+        String taken = take(compass, name);
         player.displayClientMessage(Component.translatable("message.guidingwind.echo_used"), true);
         GuidingWindApi.searchAndGuide(
                 player,
@@ -145,7 +145,8 @@ public final class Astronomy {
                 GuidingWindApi.Source.COMPASS,
                 null,
                 () -> GuidingWindApi.giveBack(
-                        player, p -> giveBack(p, c, taken))); // nothing found, or interrupted: the fragment comes back
+                        player,
+                        p -> giveBack(p, compass, taken))); // nothing found, or interrupted: the fragment comes back
     }
 
     /** On the compass it was taken from if the player still has it, else on another one of theirs. */
@@ -153,19 +154,19 @@ public final class Astronomy {
         ItemStack to = from;
         var inv = player.getInventory();
         for (int i = 0; i < inv.getContainerSize(); i++) {
-            ItemStack s = inv.getItem(i);
-            if (s == from) {
+            ItemStack stack = inv.getItem(i);
+            if (stack == from) {
                 to = from;
                 break;
             }
-            if (to == from && s.getItem() instanceof GuidingCompassItem) to = s;
+            if (to == from && stack.getItem() instanceof GuidingCompassItem) to = stack;
         }
         give(to, name);
     }
 
-    private static ItemStack compass(ServerPlayer p) {
-        if (p.getMainHandItem().getItem() instanceof GuidingCompassItem) return p.getMainHandItem();
-        if (p.getOffhandItem().getItem() instanceof GuidingCompassItem) return p.getOffhandItem();
+    private static ItemStack compass(ServerPlayer player) {
+        if (player.getMainHandItem().getItem() instanceof GuidingCompassItem) return player.getMainHandItem();
+        if (player.getOffhandItem().getItem() instanceof GuidingCompassItem) return player.getOffhandItem();
         return null;
     }
 

@@ -1,5 +1,6 @@
 package com.repit.guidingwind.client.wind;
 
+import com.repit.guidingwind.client.Palette;
 import com.repit.guidingwind.client.screen.Leather;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -154,13 +155,13 @@ public class WindWorkshopScreen extends Screen {
                     .bounds(x + w / 2 + 2, y, w / 2 - 2, 18)
                     .build(Leather.Strip::new));
         y = y0 + 24;
-        for (int c = 0; c < 3; c++) {
-            int shift = 16 - 8 * c;
+        for (int column = 0; column < 3; column++) {
+            int shift = 16 - 8 * column;
             slider(
                     x2,
                     y,
                     w,
-                    c == 0 ? "red" : c == 1 ? "green" : "blue",
+                    column == 0 ? "red" : column == 1 ? "green" : "blue",
                     0,
                     255,
                     () -> d.tint() >> shift & 255,
@@ -310,25 +311,29 @@ public class WindWorkshopScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
-        g.drawString(font, title, 10, 12, 0xFFE8DCC0, false);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        graphics.drawString(font, title, 10, 12, Palette.TEXT, false);
         if (!WindPacks.custom(style()))
-            g.drawCenteredString(font, WindPacks.name(WindSkin.draw(style())), 10 + 123, 33, 0xFFFFFFFF);
-        g.drawWordWrap(
-                font, message != null ? message : usedIn(), 10, 216, 246, message != null ? 0xFFE8DCC0 : 0xFFFFE08A);
-        int wx = 272,
-                side = Math.min(150, Math.min(width - wx - 6, 52 + 6 * 20 - 28)); // the 3D window beside the panel
-        if (side > 70) WindPreview3D.draw(g, wx, 28, wx + side, 28 + side, style(), d);
+            graphics.drawCenteredString(font, WindPacks.name(WindSkin.draw(style())), 10 + 123, 33, Palette.WHITE);
+        graphics.drawWordWrap(
+                font,
+                message != null ? message : usedIn(),
+                10,
+                216,
+                246,
+                message != null ? Palette.TEXT : Palette.CHOSEN);
+        // the 3D window beside the panel
+        int wx = 272, side = Math.min(150, Math.min(width - wx - 6, 52 + 6 * 20 - 28));
+        if (side > 70) WindPreview3D.draw(graphics, wx, 28, wx + side, 28 + side, style(), d);
     }
 
     /** Files dropped on the window: imported into the wind folder (it reloads by itself). */
     @Override
     public void onFilesDrop(List<Path> files) {
         int n = WindFolder.importFiles(files);
-        if (n > 0)
-            minecraft
-                    .reloadResourcePacks(); // at once: the folder's watch may take a while, and misses a new sub-folder
+        // at once: the folder's watch may take a while, and misses a new sub-folder
+        if (n > 0) minecraft.reloadResourcePacks();
         message = Component.translatable("screen.guidingwind.workshop.imported", n);
     }
 

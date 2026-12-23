@@ -67,13 +67,13 @@ public final class RouteIndex {
     public static List<Holder<Biome>> biomesWithMob(ServerLevel level, EntityType<?> type) {
         List<Holder<Biome>> out = new ArrayList<>();
         var catalog = TargetCatalog.get(level); // what the server hides stays hidden
-        for (Holder<Biome> b :
+        for (Holder<Biome> biome :
                 level.getChunkSource().getGenerator().getBiomeSource().possibleBiomes()) {
-            if (!catalog.contains(CompassTarget.Kind.BIOME, b)) continue;
-            var settings = b.value().getMobSettings();
+            if (!catalog.contains(CompassTarget.Kind.BIOME, biome)) continue;
+            var settings = biome.value().getMobSettings();
             for (MobCategory c : MobCategory.values()) {
                 if (settings.getMobs(c).unwrap().stream().anyMatch(d -> d.type == type)) {
-                    out.add(b);
+                    out.add(biome);
                     break;
                 }
             }
@@ -136,25 +136,25 @@ public final class RouteIndex {
             for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
                 ResourceKey<LootTable> key = type.getDefaultLootTable();
                 if (key == null || type.getCategory() == MobCategory.MISC) continue;
-                double v;
+                double value;
                 try {
-                    v = loot.value(key.location());
+                    value = loot.value(key.location());
                 } catch (RuntimeException | LinkageError e) { // this creature only
                     GuidingWind.LOGGER.warn("Drops of {} unreadable", key.location(), e);
                     continue;
                 }
-                worth.put(type, v);
-                if (type.getCategory() == MobCategory.CREATURE && v > 0) basic.add(v);
+                worth.put(type, value);
+                if (type.getCategory() == MobCategory.CREATURE && value > 0) basic.add(value);
             }
             Collections.sort(basic);
             if (!wanted.getAsBoolean()) return; // another world since
             basicWorth = basic.isEmpty() ? 1 : Math.max(1e-3, basic.get(basic.size() / 2));
             mobWorth = worth;
-            Walker w = new Walker(server);
+            Walker walker = new Walker(server);
             Map<Item, Set<ResourceLocation>> byItem = new HashMap<>();
             AutoPricing.structures().forEach((id, info) -> {
                 for (ResourceLocation table : info.tables()) {
-                    for (Item item : w.items(table))
+                    for (Item item : walker.items(table))
                         byItem.computeIfAbsent(item, k -> new HashSet<>()).add(id);
                 }
             });
@@ -162,7 +162,7 @@ public final class RouteIndex {
             for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
                 ResourceKey<LootTable> key = type.getDefaultLootTable();
                 if (key == null) continue;
-                for (Item item : w.items(key.location()))
+                for (Item item : walker.items(key.location()))
                     byMob.computeIfAbsent(item, k -> new HashSet<>()).add(type);
             }
             if (!wanted.getAsBoolean()) return;
@@ -193,8 +193,8 @@ public final class RouteIndex {
         }
 
         private Set<Item> items(ResourceLocation id, int depth) {
-            Set<Item> c = cache.get(id);
-            if (c != null) return c;
+            Set<Item> cached = cache.get(id);
+            if (cached != null) return cached;
             if (depth > 4) return Set.of();
             cache.put(id, Set.of()); // loop guard
             Set<Item> out = new HashSet<>();
@@ -208,26 +208,29 @@ public final class RouteIndex {
                             .orElse(null);
                     if (json != null) walk(json, out, depth);
                 }
-            } catch (Exception ignored) {
+            } catch (Exception e) {
+                GuidingWind.LOGGER.debug("Loot table {} could not be read, it leads to nothing: {}", id, e.toString());
             }
             cache.put(id, out);
             return out;
         }
 
-        private void walk(JsonElement e, Set<Item> out, int depth) {
-            if (e.isJsonArray()) {
-                for (JsonElement c : (JsonArray) e) walk(c, out, depth);
-            } else if (e.isJsonObject()) {
-                JsonObject o = e.getAsJsonObject();
-                String type = o.has("type") && o.get("type").isJsonPrimitive()
-                        ? o.get("type").getAsString()
+        private void walk(JsonElement element, Set<Item> out, int depth) {
+            if (element.isJsonArray()) {
+                for (JsonElement c : (JsonArray) element) walk(c, out, depth);
+            } else if (element.isJsonObject()) {
+                JsonObject json = element.getAsJsonObject();
+                String type = json.has("type") && json.get("type").isJsonPrimitive()
+                        ? json.get("type").getAsString()
                         : "";
-                if (type.endsWith("item") && o.has("name") && o.get("name").isJsonPrimitive()) {
+                if (type.endsWith("item")
+                        && json.has("name")
+                        && json.get("name").isJsonPrimitive()) {
                     ResourceLocation rl =
-                            ResourceLocation.tryParse(o.get("name").getAsString());
+                            ResourceLocation.tryParse(json.get("name").getAsString());
                     if (rl != null) BuiltInRegistries.ITEM.getOptional(rl).ifPresent(out::add);
-                } else if (type.endsWith("loot_table") && o.has("value")) {
-                    JsonElement v = o.get("value");
+                } else if (type.endsWith("loot_table") && json.has("value")) {
+                    JsonElement v = json.get("value");
                     if (v.isJsonPrimitive()) {
                         ResourceLocation rl = ResourceLocation.tryParse(v.getAsString());
                         if (rl != null) out.addAll(items(rl, depth + 1));
@@ -235,7 +238,7 @@ public final class RouteIndex {
                         walk(v, out, depth + 1); // inline table
                     }
                 }
-                for (Map.Entry<String, JsonElement> c : o.entrySet()) {
+                for (Map.Entry<String, JsonElement> c : json.entrySet()) {
                     if (c.getKey().equals("entries")
                             || c.getKey().equals("pools")
                             || c.getKey().equals("children")) walk(c.getValue(), out, depth);

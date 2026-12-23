@@ -37,7 +37,7 @@ final class BookMenu {
 
     private int menuX, menuY;
 
-    void drawMenu(GuiGraphics g, int mouseX, int mouseY) {
+    void drawMenu(GuiGraphics graphics, int mouseX, int mouseY) {
         String guide = GuideDef.name(ClientConfig.GUIDE.get().trim()).getString();
         boolean tweaks = GuideAccess.creative() || GuideAccess.tweaks();
         boolean lw = LivingWindLink.present();
@@ -73,23 +73,23 @@ final class BookMenu {
         }
         int x, y;
         if (menuFrom != null) { // beside the settings ribbon, on the book's side of it
-            int[] r = menuFrom;
+            int[] from = menuFrom;
             switch (menuSide) {
                 case LEFT -> {
-                    x = r[2] + 2;
-                    y = r[1];
+                    x = from[2] + 2;
+                    y = from[1];
                 }
                 case RIGHT -> {
-                    x = r[0] - w - 2;
-                    y = r[1];
+                    x = from[0] - w - 2;
+                    y = from[1];
                 }
                 case TOP -> {
-                    x = r[0];
-                    y = r[3] + 2;
+                    x = from[0];
+                    y = from[3] + 2;
                 }
                 default -> {
-                    x = r[0];
-                    y = r[1] - mh - 2;
+                    x = from[0];
+                    y = from[1] - mh - 2;
                 }
             }
         } else {
@@ -99,16 +99,16 @@ final class BookMenu {
         x = Mth.clamp(x, 2, book.width - w - 2);
         y = Mth.clamp(y, 2, book.height - mh - 2);
         book.hits.clear(); // only the menu can be clicked while it is open
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 500); // above a 3D preview
-        g.fill(x + 2, y + 2, x + w + 2, y + mh + 2, 0x55000000);
-        g.fill(x, y, x + w, y + mh, INK);
-        g.fill(x + 1, y + 1, x + w - 1, y + mh - 1, 0xFFE2CE9E);
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 500); // above a 3D preview
+        graphics.fill(x + 2, y + 2, x + w + 2, y + mh + 2, SHADOW);
+        graphics.fill(x, y, x + w, y + mh, INK);
+        graphics.fill(x + 1, y + 1, x + w - 1, y + mh - 1, MENU);
         for (int i = 0; i < count; i++) {
             int ly = y + 2 + i * 16;
             boolean hover = mouseX >= x && mouseX < x + w && mouseY >= ly && mouseY < ly + 16;
-            if (hover) g.fill(x + 1, ly, x + w - 1, ly + 16, 0x33603C1E);
-            g.drawString(font, lines[i], x + 6, ly + 4, hover ? INK_RED : INK, false);
+            if (hover) graphics.fill(x + 1, ly, x + w - 1, ly + 16, MENU_HOVER);
+            graphics.drawString(font, lines[i], x + 6, ly + 4, hover ? INK_RED : INK, false);
             Runnable open = opens[i];
             book.hits.add(new CompassScreen.Hit(
                     x,
@@ -121,6 +121,6 @@ final class BookMenu {
                     },
                     lines[i]));
         }
-        g.pose().popPose();
+        graphics.pose().popPose();
     }
 }

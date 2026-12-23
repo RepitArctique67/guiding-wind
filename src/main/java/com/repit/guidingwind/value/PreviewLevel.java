@@ -57,16 +57,17 @@ final class PreviewLevel {
             try {
                 h = gen.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
             } catch (RuntimeException e) {
+                // a generator of another mod that cannot answer here: the usual height
                 h = GROUND;
             }
             floors.put(k, h);
             return h;
         };
-        Function<BlockPos, BlockState> ground = p -> {
-            BlockState s = blocks.get(p);
-            if (s != null) return s;
-            int f = floor.applyAsInt(p.getX(), p.getZ());
-            return p.getY() < f ? rock : p.getY() < sea ? fluid : Blocks.AIR.defaultBlockState();
+        Function<BlockPos, BlockState> ground = pos -> {
+            BlockState state = blocks.get(pos);
+            if (state != null) return state;
+            int f = floor.applyAsInt(pos.getX(), pos.getZ());
+            return pos.getY() < f ? rock : pos.getY() < sea ? fluid : Blocks.AIR.defaultBlockState();
         };
         return fakeLevel(server, level, blocks, biome, ground, (x, z) -> Math.max(floor.applyAsInt(x, z), sea), chunks);
     }
@@ -123,9 +124,9 @@ final class PreviewLevel {
                 real,
                 server.registryAccess().registryOrThrow(Registries.BIOME),
                 null);
-        InvocationHandler h = (proxy, m, args) -> {
+        InvocationHandler h = (proxy, method, args) -> {
             if (StructurePreview.late()) throw new IllegalStateException("structure preview: out of time");
-            switch (m.getName()) {
+            switch (method.getName()) {
                 case "setBlock": {
                     blocks.put(((BlockPos) args[0]).immutable(), (BlockState) args[1]);
                     return true;
@@ -215,16 +216,16 @@ final class PreviewLevel {
                     return "GuidingWindPreviewLevel";
                 default:
             }
-            if (m.isDefault()) return InvocationHandler.invokeDefault(proxy, m, args);
-            Class<?> t = m.getReturnType();
-            if (t == boolean.class) return false;
-            if (t == int.class) return 0;
-            if (t == long.class) return 0L;
-            if (t == float.class) return 0f;
-            if (t == double.class) return 0d;
-            if (t == short.class) return (short) 0;
-            if (t == byte.class) return (byte) 0;
-            if (t == char.class) return (char) 0;
+            if (method.isDefault()) return InvocationHandler.invokeDefault(proxy, method, args);
+            Class<?> type = method.getReturnType();
+            if (type == boolean.class) return false;
+            if (type == int.class) return 0;
+            if (type == long.class) return 0L;
+            if (type == float.class) return 0f;
+            if (type == double.class) return 0d;
+            if (type == short.class) return (short) 0;
+            if (type == byte.class) return (byte) 0;
+            if (type == char.class) return (char) 0;
             return null;
         };
         return (WorldGenLevel)

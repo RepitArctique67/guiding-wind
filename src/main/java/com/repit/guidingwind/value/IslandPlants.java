@@ -43,18 +43,18 @@ final class IslandPlants {
         var all = is.biome.value().getGenerationSettings().features();
         int veg = GenerationStep.Decoration.VEGETAL_DECORATION.ordinal();
         if (veg >= all.size()) return out;
-        for (Holder<PlacedFeature> h : all.get(veg)) {
+        for (Holder<PlacedFeature> feature : all.get(veg)) {
             if (StructurePreview.late()) break;
-            Kind k = classify(trial(
+            Kind kind = classify(trial(
                     is.server,
                     is.level,
                     is.gen,
                     is.biome,
                     is,
-                    h.value().feature().value(),
+                    feature.value().feature().value(),
                     at,
                     rnd.nextLong()));
-            if (k != null) out.put(h.value(), k);
+            if (kind != null) out.put(feature.value(), kind);
         }
         return out;
     }
@@ -125,6 +125,7 @@ final class IslandPlants {
         try {
             if (!f.place(sandbox, gen, RandomSource.create(seed), at)) return Map.of();
         } catch (RuntimeException | LinkageError e) {
+            // a plant that needs a real world: left out of the preview
             return Map.of();
         }
         set.entrySet().removeIf(e -> e.getValue().equals(is.at(e.getKey())));
@@ -141,15 +142,15 @@ final class IslandPlants {
                 minZ = Integer.MAX_VALUE,
                 maxZ = Integer.MIN_VALUE;
         int logs = 0, crowns = 0, solid = 0;
-        for (var e : placed.entrySet()) {
-            BlockPos p = e.getKey();
-            BlockState st = e.getValue();
-            minX = Math.min(minX, p.getX());
-            maxX = Math.max(maxX, p.getX());
-            minY = Math.min(minY, p.getY());
-            maxY = Math.max(maxY, p.getY());
-            minZ = Math.min(minZ, p.getZ());
-            maxZ = Math.max(maxZ, p.getZ());
+        for (var entry : placed.entrySet()) {
+            BlockPos pos = entry.getKey();
+            BlockState st = entry.getValue();
+            minX = Math.min(minX, pos.getX());
+            maxX = Math.max(maxX, pos.getX());
+            minY = Math.min(minY, pos.getY());
+            maxY = Math.max(maxY, pos.getY());
+            minZ = Math.min(minZ, pos.getZ());
+            maxZ = Math.max(maxZ, pos.getZ());
             if (st.is(BlockTags.LOGS)) logs++;
             if (st.is(BlockTags.LEAVES)
                     || st.is(BlockTags.WART_BLOCKS)
@@ -170,7 +171,7 @@ final class IslandPlants {
     private static boolean commit(
             ChunkGenerator gen,
             BiomePreview.Island is,
-            Candidate c,
+            Candidate candidate,
             BlockPos at,
             long seed,
             int radius,
@@ -179,30 +180,31 @@ final class IslandPlants {
         WorldGenLevel sandbox = PreviewLevel.fakeLevel(
                 is.server, is.level, set, is.biome, p -> set.containsKey(p) ? set.get(p) : is.at(p), is::height);
         try {
-            if (!c.feature().place(sandbox, gen, RandomSource.create(seed), at)) return false;
+            if (!candidate.feature().place(sandbox, gen, RandomSource.create(seed), at)) return false;
         } catch (RuntimeException | LinkageError e) {
+            // a plant that needs a real world: not a candidate
             return false;
         }
         set.entrySet().removeIf(e -> e.getValue().equals(is.at(e.getKey())));
         if (set.isEmpty()) return false;
         Map<Long, List<BlockPos>> columns = new LinkedHashMap<>();
-        for (BlockPos p : set.keySet()) {
-            if (Math.max(Math.abs(p.getX() - at.getX()), Math.abs(p.getZ() - at.getZ())) > radius) continue;
-            if (Math.sqrt(p.getX() * p.getX() + p.getZ() * p.getZ()) > BiomePreview.R + 2)
-                return false; // hangs off the island
-            if (is.taken.contains(BiomePreview.col(p.getX(), p.getZ()))) {
-                if (c.kind() == Kind.TREE) return false;
+        for (BlockPos pos : set.keySet()) {
+            if (Math.max(Math.abs(pos.getX() - at.getX()), Math.abs(pos.getZ() - at.getZ())) > radius) continue;
+            // hangs off the island
+            if (Math.sqrt(pos.getX() * pos.getX() + pos.getZ() * pos.getZ()) > BiomePreview.R + 2) return false;
+            if (is.taken.contains(BiomePreview.col(pos.getX(), pos.getZ()))) {
+                if (candidate.kind() == Kind.TREE) return false;
                 continue;
             }
-            columns.computeIfAbsent(BiomePreview.col(p.getX(), p.getZ()), k -> new ArrayList<>())
-                    .add(p);
+            columns.computeIfAbsent(BiomePreview.col(pos.getX(), pos.getZ()), k -> new ArrayList<>())
+                    .add(pos);
         }
         if (columns.isEmpty()) return false;
         int kept = 0;
         for (var e : columns.entrySet()) {
             if (kept++ >= maxColumns) break;
             for (BlockPos p : e.getValue()) is.blocks.put(p, set.get(p));
-            if (c.kind() != Kind.FLORA) is.taken.add(e.getKey());
+            if (candidate.kind() != Kind.FLORA) is.taken.add(e.getKey());
         }
         return true;
     }

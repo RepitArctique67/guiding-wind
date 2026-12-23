@@ -26,28 +26,28 @@ final class HuntReveal {
     static void start(ClientLevel level, BlockPos pos) {
         mob = null;
         double best = Double.MAX_VALUE;
-        for (LivingEntity e : level.getEntitiesOfClass(
+        for (LivingEntity entity : level.getEntitiesOfClass(
                 LivingEntity.class, new AABB(pos).inflate(8), e -> !(e instanceof Player) && e.isAlive())) {
-            double d = e.distanceToSqr(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+            double d = entity.distanceToSqr(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
             if (d < best) {
                 best = d;
-                mob = e;
+                mob = entity;
             }
         }
         if (mob == null) return;
         // The ring of prints around it, each turned along the circle (walking around the prey).
-        double r = Math.max(1.2, mob.getBbWidth() + 0.6);
+        double radius = Math.max(1.2, mob.getBbWidth() + 0.6);
         for (int i = 0; i < RING; i++) {
-            double a = i * Math.PI * 2 / RING;
-            double x = mob.getX() + Math.cos(a) * r, z = mob.getZ() + Math.sin(a) * r;
+            double angle = i * Math.PI * 2 / RING;
+            double x = mob.getX() + Math.cos(angle) * radius, z = mob.getZ() + Math.sin(angle) * radius;
             level.addParticle(
                     ModRegistry.FOOTPRINT.get(),
                     x,
                     mob.getY() + 0.01,
                     z,
-                    -Math.sin(a),
+                    -Math.sin(angle),
                     (i & 1) == 0 ? 1 : -1,
-                    Math.cos(a));
+                    Math.cos(angle));
         }
         climb = CLIMB_TICKS;
     }
@@ -65,23 +65,23 @@ final class HuntReveal {
 
     private static void tickRing(ClientLevel level) {
         if (ringStep < 0 || ringAt == null) return;
-        double a = ringStep * Math.PI * 2 / RING_MARKS, r = 5;
-        double x = ringAt.getX() + 0.5 + Math.cos(a) * r, z = ringAt.getZ() + 0.5 + Math.sin(a) * r;
-        var m = new BlockPos.MutableBlockPos(x, ringAt.getY() + 3, z);
+        double angle = ringStep * Math.PI * 2 / RING_MARKS, radius = 5;
+        double x = ringAt.getX() + 0.5 + Math.cos(angle) * radius, z = ringAt.getZ() + 0.5 + Math.sin(angle) * radius;
+        var cursor = new BlockPos.MutableBlockPos(x, ringAt.getY() + 3, z);
         for (int i = 0;
                 i < 8
-                        && level.getBlockState(m.below())
-                                .getCollisionShape(level, m.below())
+                        && level.getBlockState(cursor.below())
+                                .getCollisionShape(level, cursor.below())
                                 .isEmpty();
-                i++) m.move(0, -1, 0);
+                i++) cursor.move(0, -1, 0);
         level.addParticle(
                 ModRegistry.FOOTPRINT.get(),
                 x,
-                m.getY() + 0.01,
+                cursor.getY() + 0.01,
                 z,
-                -Math.sin(a),
+                -Math.sin(angle),
                 (ringStep & 1) == 0 ? 1 : -1,
-                Math.cos(a));
+                Math.cos(angle));
         if (++ringStep >= RING_MARKS) ringStep = -1;
     }
 

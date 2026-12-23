@@ -128,22 +128,22 @@ public final class GuideManager {
 
     /** Tracks a living mob: the guide follows it (positions refreshed twice a second while it is loaded). */
     public static void startEntity(ServerPlayer player, Entity mob, GuidingWindApi.Source source) {
-        Guide g = new Guide(GlobalPos.of(mob.level().dimension(), mob.blockPosition()), source, null, null);
-        g.entity = mob.getUUID();
+        Guide guide = new Guide(GlobalPos.of(mob.level().dimension(), mob.blockPosition()), source, null, null);
+        guide.entity = mob.getUUID();
         SearchScheduler.cancel(player.getUUID()); // an older search must not take its place
-        begin(player, g);
+        begin(player, guide);
     }
 
     /** Every journey begins here: with what was asked for it, and the one it interrupts kept aside when a quest takes the lead. */
-    private static void begin(ServerPlayer player, Guide g) {
+    private static void begin(ServerPlayer player, Guide guide) {
         var ask = NEXT.remove(player.getUUID());
-        if (ask != null) g.ask = ask;
+        if (ask != null) guide.ask = ask;
         Back waiting = BACK.remove(player.getUUID());
-        Guide old = GUIDES.put(player.getUUID(), g);
-        if (g.ask.aside())
-            g.before = old == null ? waiting == null ? null : waiting.guide : old.ask.aside() ? old.before : old;
-        PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.START, g));
-        if (!g.ask.message().isEmpty()) player.sendSystemMessage(Journey.say(g.ask.message()));
+        Guide old = GUIDES.put(player.getUUID(), guide);
+        if (guide.ask.aside())
+            guide.before = old == null ? waiting == null ? null : waiting.guide : old.ask.aside() ? old.before : old;
+        PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.START, guide));
+        if (!guide.ask.message().isEmpty()) player.sendSystemMessage(Journey.say(guide.ask.message()));
     }
 
     /** Ends the journey going on; one set aside comes back in a moment. */
@@ -160,20 +160,20 @@ public final class GuideManager {
 
     private static void comeBack(MinecraftServer server) {
         BACK.forEach((uuid, b) -> {
-            ServerPlayer p = server.getPlayerList().getPlayer(uuid);
-            if (p == null || GUIDES.containsKey(uuid)) BACK.remove(uuid); // gone, or led elsewhere since
+            ServerPlayer player = server.getPlayerList().getPlayer(uuid);
+            if (player == null || GUIDES.containsKey(uuid)) BACK.remove(uuid); // gone, or led elsewhere since
             else if (b.left > 0) BACK.put(uuid, new Back(b.guide, b.left - 1));
-            else resume(p);
+            else resume(player);
         });
     }
 
     /** The journey set aside comes back now. */
-    public static void resume(ServerPlayer p) {
-        Back b = BACK.remove(p.getUUID());
+    public static void resume(ServerPlayer player) {
+        Back b = BACK.remove(player.getUUID());
         if (b == null) return;
-        GUIDES.put(p.getUUID(), b.guide);
-        PacketDistributor.sendToPlayer(p, payload(GuidePayload.Action.START, b.guide));
-        p.displayClientMessage(Component.translatable("message.guidingwind.quest.back"), true);
+        GUIDES.put(player.getUUID(), b.guide);
+        PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.START, b.guide));
+        player.displayClientMessage(Component.translatable("message.guidingwind.quest.back"), true);
     }
 
     /** What the next journey of a player carries (asked just before its search). */
@@ -254,82 +254,87 @@ public final class GuideManager {
         if (g != null) step(p, g);
     }
 
-    private static void step(ServerPlayer p, Guide g) {
-        if (!p.level().dimension().equals(g.pos.dimension())) return;
-        if (g.entity != null) follow(p, g);
-        double dx = p.getX() - g.pos.pos().getX(), dz = p.getZ() - g.pos.pos().getZ();
+    private static void step(ServerPlayer player, Guide guide) {
+        if (!player.level().dimension().equals(guide.pos.dimension())) return;
+        if (guide.entity != null) follow(player, guide);
+        double dx = player.getX() - guide.pos.pos().getX(),
+                dz = player.getZ() - guide.pos.pos().getZ();
         double h2 = dx * dx + dz * dz;
-        long r = g.ask.arrival() > 0 ? g.ask.arrival() : ServerConfig.ARRIVAL_RADIUS.get();
-        if (!g.refined && h2 < 160 * 160) refine(p, g);
+        long radius = guide.ask.arrival() > 0 ? guide.ask.arrival() : ServerConfig.ARRIVAL_RADIUS.get();
+        if (!guide.refined && h2 < 160 * 160) refine(player, guide);
         boolean arrived;
-        if (g.entity != null) {
-            double dy = p.getY() - g.pos.pos().getY();
+        if (guide.entity != null) {
+            double dy = player.getY() - guide.pos.pos().getY();
             arrived = h2 + dy * dy <= MOB_ARRIVAL * MOB_ARRIVAL;
-        } else if (g.underground && g.box != null) {
-            arrived = g.box.isInside(p.blockPosition()); // inside the buried structure
+        } else if (guide.underground && guide.box != null) {
+            arrived = guide.box.isInside(player.blockPosition()); // inside the buried structure
         } else {
-            arrived = h2 <= r * r;
+            arrived = h2 <= radius * radius;
         }
         if (arrived) {
-            GUIDES.remove(p.getUUID());
-            PacketDistributor.sendToPlayer(p, payload(GuidePayload.Action.ARRIVED, g));
-            p.displayClientMessage(Component.translatable("message.guidingwind.arrived"), true);
-            if (!g.ask.arrived().isEmpty()) p.sendSystemMessage(Journey.say(g.ask.arrived()));
-            if (g.before != null) BACK.put(p.getUUID(), new Back(g.before, 8));
-            NeoForge.EVENT_BUS.post(new JourneyEvent.Arrived(p, g.pos, g.target, g.quest(), g.step()));
+            GUIDES.remove(player.getUUID());
+            PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.ARRIVED, guide));
+            player.displayClientMessage(Component.translatable("message.guidingwind.arrived"), true);
+            if (!guide.ask.arrived().isEmpty()) player.sendSystemMessage(Journey.say(guide.ask.arrived()));
+            if (guide.before != null) BACK.put(player.getUUID(), new Back(guide.before, 8));
+            NeoForge.EVENT_BUS.post(
+                    new JourneyEvent.Arrived(player, guide.pos, guide.target, guide.quest(), guide.step()));
         }
     }
 
     /** Tracked mob: move the target with it (only when it moved, to keep packets rare). Lost or dead: last known place. */
-    private static void follow(ServerPlayer player, Guide g) {
-        Entity e = player.serverLevel().getEntity(g.entity);
-        if (e == null || !e.isAlive()) return;
-        BlockPos now = e.blockPosition();
-        if (now.distSqr(g.pos.pos()) < 2 * 2) return;
-        g.pos = GlobalPos.of(g.pos.dimension(), now);
-        PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.UPDATE, g));
+    private static void follow(ServerPlayer player, Guide guide) {
+        Entity entity = player.serverLevel().getEntity(guide.entity);
+        if (entity == null || !entity.isAlive()) return;
+        BlockPos now = entity.blockPosition();
+        if (now.distSqr(guide.pos.pos()) < 2 * 2) return;
+        guide.pos = GlobalPos.of(guide.pos.dimension(), now);
+        PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.UPDATE, guide));
     }
 
     /** Reads the real structure once its chunk is loaded; buried ones get an entry route from the seed. */
-    private static void refine(ServerPlayer player, Guide g) {
+    private static void refine(ServerPlayer player, Guide guide) {
         ServerLevel level = player.serverLevel();
-        ChunkPos cp = new ChunkPos(g.pos.pos());
+        ChunkPos cp = new ChunkPos(guide.pos.pos());
         if (!level.hasChunk(cp.x, cp.z)) return; // try again next time
-        Structure s =
-                level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(g.structure);
-        if (s == null) {
-            g.refined = true;
+        Structure structure =
+                level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(guide.structure);
+        if (structure == null) {
+            guide.refined = true;
             return;
         }
         var chunk = level.getChunk(cp.x, cp.z);
-        StructureStart start = level.structureManager().getStartForStructure(SectionPos.bottomOf(chunk), s, chunk);
+        StructureStart start =
+                level.structureManager().getStartForStructure(SectionPos.bottomOf(chunk), structure, chunk);
         if (start == null || !start.isValid()) {
-            g.refined = true;
+            guide.refined = true;
             return;
         }
         BoundingBox box = start.getBoundingBox();
-        BlockPos c = box.getCenter();
-        if (!level.hasChunk(SectionPos.blockToSectionCoord(c.getX()), SectionPos.blockToSectionCoord(c.getZ())))
+        BlockPos center = box.getCenter();
+        if (!level.hasChunk(
+                SectionPos.blockToSectionCoord(center.getX()), SectionPos.blockToSectionCoord(center.getZ())))
             return; // the ground over its middle is not known yet
-        g.refined = true;
-        int surface = level.getHeight(Heightmap.Types.WORLD_SURFACE, c.getX(), c.getZ());
-        g.box = box.inflatedBy(2); // arrival zone: the structure plus 2 blocks, computed once
-        boolean underWater = level.getFluidState(new BlockPos(c.getX(), surface - 1, c.getZ()))
+        guide.refined = true;
+        int surface = level.getHeight(Heightmap.Types.WORLD_SURFACE, center.getX(), center.getZ());
+        guide.box = box.inflatedBy(2); // arrival zone: the structure plus 2 blocks, computed once
+        boolean underWater = level.getFluidState(new BlockPos(center.getX(), surface - 1, center.getZ()))
                 .is(FluidTags.WATER);
         // Buried (top well below ground) or under the sea (water above it): led inside, arrival in the box.
-        boolean ceiling =
-                level.dimensionType().hasCeiling(); // Nether: the "surface" is the bedrock roof, nothing is buried
-        g.underground = !ceiling && (box.maxY() < surface - 6 || (underWater && box.minY() < surface - 2));
-        g.pos = GlobalPos.of(
-                level.dimension(), g.underground || ceiling ? c : new BlockPos(c.getX(), surface, c.getZ()));
-        PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.UPDATE, g));
-        if (!g.underground) return;
+        // Nether: the "surface" is the bedrock roof, nothing is buried
+        boolean ceiling = level.dimensionType().hasCeiling();
+        guide.underground = !ceiling && (box.maxY() < surface - 6 || (underWater && box.minY() < surface - 2));
+        guide.pos = GlobalPos.of(
+                level.dimension(),
+                guide.underground || ceiling ? center : new BlockPos(center.getX(), surface, center.getZ()));
+        PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.UPDATE, guide));
+        if (!guide.underground) return;
         // Route from the structure up to the open sky, reversed: entrance first, structure last.
         SearchScheduler.executor().execute(() -> {
-            List<BlockPos> route = new ArrayList<>(CaveExitPlanner.plan(level, c));
+            List<BlockPos> route = new ArrayList<>(CaveExitPlanner.plan(level, center));
             Collections.reverse(route);
             level.getServer().execute(() -> {
-                if (GUIDES.get(player.getUUID()) == g)
+                if (GUIDES.get(player.getUUID()) == guide)
                     PacketDistributor.sendToPlayer(player, new ExitRoutePayload(route));
             });
         });
