@@ -99,13 +99,13 @@ public final class CaveExitPlanner {
                 long cell = open.poll()[0];
                 int cx = BlockPos.getX(cell), cy = BlockPos.getY(cell), cz = BlockPos.getZ(cell);
                 int surf = surface(gen, level, rs, surface, cx, cz);
-                if (cy * STEP + 2 > surf) {
+                if (cy * STEP + 2 > surf) { // above the predicted ground: open sky
                     goal = cell;
                     break;
-                } // above the predicted ground: open sky
+                }
                 int g = cost.get(cell);
-                for (int[] d : DIRS) {
-                    int nx = cx + d[0], ny = cy + d[1], nz = cz + d[2];
+                for (int[] step : DIRS) {
+                    int nx = cx + step[0], ny = cy + step[1], nz = cz + step[2];
                     if (Math.abs(nx - sx) * STEP > RADIUS
                             || Math.abs(nz - sz) * STEP > RADIUS
                             || ny * STEP < minY
@@ -135,16 +135,17 @@ public final class CaveExitPlanner {
     }
 
     /** Coarse cell is air if the density is negative at its centre or 2 blocks above (catches thin tunnels). */
-    private static boolean isAir(DensityFunction f, Long2ByteOpenHashMap cache, long key, int cx, int cy, int cz) {
-        byte v = cache.get(key);
-        if (v == 0) {
+    private static boolean isAir(
+            DensityFunction density, Long2ByteOpenHashMap cache, long key, int cx, int cy, int cz) {
+        byte cached = cache.get(key);
+        if (cached == 0) {
             int x = cx * STEP + 2, y = cy * STEP + 1, z = cz * STEP + 2;
-            boolean a = f.compute(new DensityFunction.SinglePointContext(x, y, z)) < 0
-                    || f.compute(new DensityFunction.SinglePointContext(x, y + 2, z)) < 0;
-            v = (byte) (a ? 1 : 2);
-            cache.put(key, v);
+            boolean a = density.compute(new DensityFunction.SinglePointContext(x, y, z)) < 0
+                    || density.compute(new DensityFunction.SinglePointContext(x, y + 2, z)) < 0;
+            cached = (byte) (a ? 1 : 2);
+            cache.put(key, cached);
         }
-        return v == 1;
+        return cached == 1;
     }
 
     private static int surface(

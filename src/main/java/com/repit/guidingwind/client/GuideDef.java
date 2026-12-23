@@ -96,12 +96,12 @@ public record GuideDef(
         var poster = GuideAccess.poster(choice);
         ResourceLocation id = ResourceLocation.tryParse(choice);
         WindDef pack = poster != null || id == null ? null : WindPacks.all().get(id);
-        GuideDef d = poster != null
+        GuideDef guide = poster != null
                 ? poster(poster)
                 : pack != null && pack.guide() != null ? parse(pack.subject(), pack.guide()) : mine(choice);
-        if (!choice.equals(imposed) && !GuideAccess.allowed(choice))
-            return null; // in survival: earned first (a quest's own guide always comes)
-        return banned(choice) || d.usable() == null || banned(d.usable()) ? null : d;
+        // in survival: earned first (a quest's own guide always comes)
+        if (!choice.equals(imposed) && !GuideAccess.allowed(choice)) return null;
+        return banned(choice) || guide.usable() == null || banned(guide.usable()) ? null : guide;
     }
 
     /** The creature or model of a guide written whole. */
@@ -174,33 +174,33 @@ public record GuideDef(
                 Map.of());
     }
 
-    public static GuideDef parse(String subject, JsonObject j) {
+    public static GuideDef parse(String subject, JsonObject json) {
         List<String> moves = new ArrayList<>();
-        for (String m : strings(j.get("moves"))) {
+        for (String m : strings(json.get("moves"))) {
             if (MOVES.contains(m) || m.equals("walk")) moves.add(m); // "walk" alone: nothing else
             else GuidingWind.LOGGER.warn("Guide {}: unknown move {}, ignored", subject, m);
         }
         Map<String, String> animations = new LinkedHashMap<>();
-        if (j.get("animations") instanceof JsonObject a)
+        if (json.get("animations") instanceof JsonObject a)
             a.entrySet()
                     .forEach(e ->
                             strings(e.getValue()).stream().findFirst().ifPresent(v -> animations.put(e.getKey(), v)));
         Map<String, List<String>> effects = new LinkedHashMap<>();
-        if (j.get("effects") instanceof JsonObject a)
+        if (json.get("effects") instanceof JsonObject a)
             a.entrySet().forEach(e -> effects.put(e.getKey(), strings(e.getValue())));
-        double near = num(j, "nearest", 4, 1.5, 32);
+        double near = num(json, "nearest", 4, 1.5, 32);
         return new GuideDef(
                 subject,
                 moves,
                 near,
-                Math.max(near + 2, num(j, "farthest", 12, 4, 64)),
-                num(j, "faster", 1.1, 1, 3),
-                num(j, "liveliness", 1, 0, 2),
-                num(j, "size", 1, 0.1, 5),
-                yes(j, "ghost"),
-                yes(j, "across"),
-                (int) num(j, "light", -1, -1, 15),
-                String.join("", strings(j.get("holds"))).trim(),
+                Math.max(near + 2, num(json, "farthest", 12, 4, 64)),
+                num(json, "faster", 1.1, 1, 3),
+                num(json, "liveliness", 1, 0, 2),
+                num(json, "size", 1, 0.1, 5),
+                yes(json, "ghost"),
+                yes(json, "across"),
+                (int) num(json, "light", -1, -1, 15),
+                String.join("", strings(json.get("holds"))).trim(),
                 animations,
                 effects);
     }
@@ -209,13 +209,13 @@ public record GuideDef(
     // absent.
 
     /** The texts of a list, or a single one; anything else is left out. */
-    static List<String> strings(@Nullable JsonElement e) {
+    static List<String> strings(@Nullable JsonElement element) {
         List<String> out = new ArrayList<>();
-        if (e instanceof JsonArray l)
+        if (element instanceof JsonArray l)
             l.forEach(x -> {
                 if (x.isJsonPrimitive()) out.add(x.getAsString());
             });
-        else if (e != null && e.isJsonPrimitive()) out.add(e.getAsString());
+        else if (element != null && element.isJsonPrimitive()) out.add(element.getAsString());
         return out;
     }
 
@@ -224,23 +224,23 @@ public record GuideDef(
     }
 
     public JsonObject toJson() {
-        JsonObject j = new JsonObject();
-        JsonArray m = new JsonArray();
-        moves.forEach(m::add);
-        if (!moves.isEmpty()) j.add("moves", m);
-        j.addProperty("nearest", nearest);
-        j.addProperty("farthest", farthest);
-        j.addProperty("faster", faster);
-        j.addProperty("liveliness", liveliness);
-        j.addProperty("size", size);
-        j.addProperty("ghost", ghost);
-        j.addProperty("across", across);
-        j.addProperty("light", light);
-        if (!holds.isEmpty()) j.addProperty("holds", holds);
+        JsonObject json = new JsonObject();
+        JsonArray movesJson = new JsonArray();
+        moves.forEach(movesJson::add);
+        if (!moves.isEmpty()) json.add("moves", movesJson);
+        json.addProperty("nearest", nearest);
+        json.addProperty("farthest", farthest);
+        json.addProperty("faster", faster);
+        json.addProperty("liveliness", liveliness);
+        json.addProperty("size", size);
+        json.addProperty("ghost", ghost);
+        json.addProperty("across", across);
+        json.addProperty("light", light);
+        if (!holds.isEmpty()) json.addProperty("holds", holds);
         if (!animations.isEmpty()) {
             JsonObject a = new JsonObject();
             animations.forEach(a::addProperty);
-            j.add("animations", a);
+            json.add("animations", a);
         }
         if (!effects.isEmpty()) {
             JsonObject a = new JsonObject();
@@ -249,9 +249,9 @@ public record GuideDef(
                 v.forEach(l::add);
                 a.add(k, l);
             });
-            j.add("effects", a);
+            json.add("effects", a);
         }
-        return j;
+        return json;
     }
 
     /** The item it holds (empty: none, or not installed). */
@@ -270,8 +270,8 @@ public record GuideDef(
         return light >= 0 ? light : Math.min(9, shines(held().getItem()) * 2 / 3);
     }
 
-    private static double num(JsonObject j, String k, double d, double min, double max) {
-        if (!(j.get(k) instanceof JsonPrimitive p) || !p.isNumber()) return d;
+    private static double num(JsonObject json, String k, double d, double min, double max) {
+        if (!(json.get(k) instanceof JsonPrimitive p) || !p.isNumber()) return d;
         double v = p.getAsDouble();
         return Double.isFinite(v) ? Math.max(min, Math.min(max, v)) : d;
     }
@@ -301,29 +301,29 @@ public record GuideDef(
         return t != EntityType.PLAYER && t != EntityType.ARMOR_STAND && DefaultAttributes.hasSupplier(t);
     }
 
-    /** How to call this choice in the notebook. */
     /** A poster's guide: its settings, the item it holds. */
-    static GuideDef poster(GuideAccess.Poster p) {
-        GuideDef d = parse(p.subject(), p.settings());
-        String held = p.held().isEmpty()
+    static GuideDef poster(GuideAccess.Poster poster) {
+        GuideDef guide = parse(poster.subject(), poster.settings());
+        String held = poster.held().isEmpty()
                 ? ""
-                : BuiltInRegistries.ITEM.getKey(p.held().getItem()).toString();
+                : BuiltInRegistries.ITEM.getKey(poster.held().getItem()).toString();
         return new GuideDef(
-                d.subject(),
-                d.moves(),
-                d.nearest(),
-                d.farthest(),
-                d.faster(),
-                d.liveliness(),
-                d.size(),
-                d.ghost(),
-                d.across(),
-                d.light(),
+                guide.subject(),
+                guide.moves(),
+                guide.nearest(),
+                guide.farthest(),
+                guide.faster(),
+                guide.liveliness(),
+                guide.size(),
+                guide.ghost(),
+                guide.across(),
+                guide.light(),
                 held,
-                d.animations(),
-                d.effects());
+                guide.animations(),
+                guide.effects());
     }
 
+    /** How to call this choice in the book. */
     public static Component name(String choice) {
         JsonObject whole = JourneyStyle.written(choice);
         if (whole != null)
@@ -337,9 +337,9 @@ public record GuideDef(
         WindDef pack = id == null ? null : WindPacks.all().get(id);
         if (pack != null && pack.guide() != null) return Component.literal(pack.name());
         if (choice.isEmpty() || choice.equals("wind")) return Component.translatable("guidingwind.wind.own");
-        var t = creature(choice.split("\\|")[0].trim());
-        return t != null
-                ? t.getDescription()
+        var type = creature(choice.split("\\|")[0].trim());
+        return type != null
+                ? type.getDescription()
                 : Component.literal(
                         choice.substring(choice.lastIndexOf('/') + 1).replaceFirst(".*:", ""));
     }

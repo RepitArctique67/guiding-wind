@@ -21,20 +21,20 @@ final class BestiaryPage extends SplitPage {
     }
 
     @Override
-    void build(String q, List<String> modTokens) {
+    void build(String query, List<String> modTokens) {
         unlockRow(3);
         Map<BeastGroup, List<OpenCompassPayload.MissionEntry>> sections = new EnumMap<>(BeastGroup.class);
-        for (var b : book.beasts) {
-            String ns = CompassScreen.beastNs(b);
+        for (var mission : book.beasts) {
+            String ns = CompassScreen.beastNs(mission);
             Mod mod = book.mods.get(ns);
-            if (!q.isEmpty()
-                    && !(b.title().getString() + " " + b.key() + " " + (mod == null ? "" : mod.name()))
+            if (!query.isEmpty()
+                    && !(mission.title().getString() + " " + mission.key() + " " + (mod == null ? "" : mod.name()))
                             .toLowerCase(Locale.ROOT)
-                            .contains(q)) continue;
+                            .contains(query)) continue;
             if (!modTokens.isEmpty() && (mod == null || modTokens.stream().noneMatch(mod::matches))) continue;
-            sections.computeIfAbsent(group(b), k -> new ArrayList<>()).add(b);
+            sections.computeIfAbsent(group(mission), k -> new ArrayList<>()).add(mission);
         }
-        boolean searching = !q.isEmpty() || !modTokens.isEmpty();
+        boolean searching = !query.isEmpty() || !modTokens.isEmpty();
         sections.forEach((grp, list) -> {
             list.sort(Comparator.comparing(b -> b.title().getString()));
             String head = CompassScreen.BESTIARY + "/group/" + grp.name();
@@ -53,9 +53,9 @@ final class BestiaryPage extends SplitPage {
                     null,
                     foldedGroup ? 1 : 0));
             if (foldedGroup) return;
-            for (var b : list) {
-                Mod mod = book.mods.get(CompassScreen.beastNs(b));
-                int cost = b.routes().stream()
+            for (var beast : list) {
+                Mod mod = book.mods.get(CompassScreen.beastNs(beast));
+                int cost = beast.routes().stream()
                         .filter(OpenCompassPayload.RouteEntry::hearts)
                         .findFirst()
                         .map(MissionsPage::rowCost)
@@ -64,13 +64,13 @@ final class BestiaryPage extends SplitPage {
                         Kind.MISSION,
                         null,
                         cost,
-                        b.title(),
-                        mod == null ? CompassScreen.beastNs(b) : mod.name(),
-                        b.icon(),
+                        beast.title(),
+                        mod == null ? CompassScreen.beastNs(beast) : mod.name(),
+                        beast.icon(),
                         "",
                         null,
                         "",
-                        b.key(),
+                        beast.key(),
                         0));
             }
         });
@@ -86,9 +86,9 @@ final class BestiaryPage extends SplitPage {
         OTHERS
     }
 
-    static BeastGroup group(OpenCompassPayload.MissionEntry m) {
+    static BeastGroup group(OpenCompassPayload.MissionEntry mission) {
         var type = BuiltInRegistries.ENTITY_TYPE
-                .getOptional(ResourceLocation.tryParse(m.key().substring(CompassScreen.BEAST_KEY.length())))
+                .getOptional(ResourceLocation.tryParse(mission.key().substring(CompassScreen.BEAST_KEY.length())))
                 .orElse(null);
         if (type == null) return BeastGroup.OTHERS;
         if (type.is(Tags.EntityTypes.BOSSES)) return BeastGroup.BOSSES;
@@ -112,10 +112,10 @@ final class BestiaryPage extends SplitPage {
     }
 
     private OpenCompassPayload.RouteEntry route() {
-        var b = beast();
-        return b == null || b.routes().isEmpty()
+        var mission = beast();
+        return mission == null || mission.routes().isEmpty()
                 ? null
-                : b.routes().get(Math.min(way, b.routes().size() - 1));
+                : mission.routes().get(Math.min(way, mission.routes().size() - 1));
     }
 
     @Override
@@ -136,13 +136,13 @@ final class BestiaryPage extends SplitPage {
 
     @Override
     String under() {
-        var b = beast();
+        var mission = beast();
         return chosen.subtitle()
-                + (b == null
+                + (mission == null
                         ? ""
                         : ", "
                                 + Component.translatable("screen.guidingwind.bestiary.group."
-                                                + group(b).name().toLowerCase(Locale.ROOT))
+                                                + group(mission).name().toLowerCase(Locale.ROOT))
                                         .getString());
     }
 
@@ -154,15 +154,15 @@ final class BestiaryPage extends SplitPage {
     }
 
     @Override
-    void drawView(GuiGraphics g, int mouseX, int mouseY) {
-        var b = beast();
-        if (b == null) return;
+    void drawView(GuiGraphics graphics, int mouseX, int mouseY) {
+        var mission = beast();
+        if (mission == null) return;
         drawMob(
-                g,
-                b.key().substring(CompassScreen.BEAST_KEY.length()),
-                b.icon(),
-                waysTop(b.routes().size()) - 7);
-        if (!b.routes().isEmpty()) drawWays(g, b.routes(), mouseX, mouseY);
+                graphics,
+                mission.key().substring(CompassScreen.BEAST_KEY.length()),
+                mission.icon(),
+                waysTop(mission.routes().size()) - 7);
+        if (!mission.routes().isEmpty()) drawWays(graphics, mission.routes(), mouseX, mouseY);
     }
 
     @Override

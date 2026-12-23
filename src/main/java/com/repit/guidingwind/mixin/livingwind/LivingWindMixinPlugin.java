@@ -21,6 +21,7 @@ public final class LivingWindMixinPlugin implements IMixinConfigPlugin {
                     ? List.of("ClientWindStateMixin", "VeilShaderMixin")
                     : List.of("ClientWindStateMixin");
         } catch (RuntimeException | LinkageError e) {
+            // the mod list cannot be read this early: no mixin, the game starts without this link
             return null;
         }
     }

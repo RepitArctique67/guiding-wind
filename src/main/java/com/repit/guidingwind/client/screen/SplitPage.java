@@ -96,11 +96,11 @@ abstract class SplitPage extends ListPage {
     abstract void leave();
 
     /** The end of a line of the list: its price unless the chapter has better to say. */
-    String note(Row r) {
-        return r.cost() == 0
+    String note(Row row) {
+        return row.cost() == 0
                 ? ""
-                : (canPay(r.cost()) ? "" : CROSS)
-                        + (r.cost() < 0 ? price(r.cost()).text() : String.valueOf(r.cost()));
+                : (canPay(row.cost()) ? "" : CROSS)
+                        + (row.cost() < 0 ? price(row.cost()).text() : String.valueOf(row.cost()));
     }
 
     // ---- the template
@@ -137,8 +137,8 @@ abstract class SplitPage extends ListPage {
     void layout() {
         super.layout();
         if (chosen != null) {
-            for (Row r : shown)
-                if (same(r, chosen)) chosen = r; // the list was made again: the same line is still the one chosen
+            // the list was made again: the same line is still the one chosen
+            for (Row r : shown) if (same(r, chosen)) chosen = r;
             return;
         }
         Row kept = CHOSEN.get(chapter.key()); // what was looked at last time
@@ -150,13 +150,13 @@ abstract class SplitPage extends ListPage {
             }
     }
 
-    final void choose(Row r, boolean keep) {
-        if (keep) CHOSEN.put(chapter.key(), r);
-        if (r != null && chosen != null && (r == chosen || same(r, chosen))) {
-            chosen = r;
+    final void choose(Row row, boolean keep) {
+        if (keep) CHOSEN.put(chapter.key(), row);
+        if (row != null && chosen != null && (row == chosen || same(row, chosen))) {
+            chosen = row;
             return;
         }
-        chosen = r;
+        chosen = row;
         turn = 0;
         way = 0;
         changed();
@@ -172,22 +172,22 @@ abstract class SplitPage extends ListPage {
     }
 
     @Override
-    void draw(GuiGraphics g, int mouseX, int mouseY) {
+    void draw(GuiGraphics graphics, int mouseX, int mouseY) {
         listH = Leading.on() ? 108 : 132;
-        if (Leading.on()) Leading.draw(this, g, listX - 3, listY + 111, mouseX, mouseY);
-        drawList(g, mouseX, mouseY);
-        sheet(g, rx, top, rx + RW, bottom);
+        if (Leading.on()) Leading.draw(this, graphics, listX - 3, listY + 111, mouseX, mouseY);
+        drawList(graphics, mouseX, mouseY);
+        sheet(graphics, rx, top, rx + RW, bottom);
         boolean closed = shown.stream().noneMatch(this::shows),
                 nothing = chosen == null && closed && shown.stream().noneMatch(r -> r.kind() == Kind.HEADER);
-        if (!nothing) band(g, rx - 1, ry - 1, rx + RW + 1, ry + 22);
-        g.enableScissor(rx, top, rx + RW, bottom);
-        if (!figureOf().isEmpty()) figure(g, figureOf(), rx, top - 5, chosen == null ? 0.95f : 0.6f);
-        g.disableScissor();
+        if (!nothing) band(graphics, rx - 1, ry - 1, rx + RW + 1, ry + 22);
+        graphics.enableScissor(rx, top, rx + RW, bottom);
+        if (!figureOf().isEmpty()) figure(graphics, figureOf(), rx, top - 5, chosen == null ? 0.95f : 0.6f);
+        graphics.disableScissor();
         if (chosen == null) {
-            frame(g, rx, top);
+            frame(graphics, rx, top);
             if (nothing) return; // nothing to choose: the list says what to do
             text(
-                    g,
+                    graphics,
                     Component.translatable(
                             closed ? "screen.guidingwind.choose.open" : "screen.guidingwind.choose." + chapter.key()),
                     rx + 2,
@@ -195,9 +195,9 @@ abstract class SplitPage extends ListPage {
                     RW - 4,
                     2,
                     CREAM);
-            sheet(g, rx, foot - 1, rx + RW - 21, foot + 19);
+            sheet(graphics, rx, foot - 1, rx + RW - 21, foot + 19);
             text(
-                    g,
+                    graphics,
                     Component.translatable(
                             closed ? "screen.guidingwind.preview.keys.open" : "screen.guidingwind.preview.keys"),
                     rx + 2,
@@ -207,9 +207,9 @@ abstract class SplitPage extends ListPage {
                     INK);
             return;
         }
-        drawName(g, mouseX, mouseY);
-        drawView(g, mouseX, mouseY);
-        frame(g, rx, top);
+        drawName(graphics, mouseX, mouseY);
+        drawView(graphics, mouseX, mouseY);
+        frame(graphics, rx, top);
         Component why = hindrance();
         int tier = lockedTier(chosen), w = RW - 20;
         String go = Component.translatable(goKey()).getString(),
@@ -224,7 +224,7 @@ abstract class SplitPage extends ListPage {
         if (tier == 0 && price() > 0 && font.width(label) > w - 4)
             label = go + "  " + (why == null ? "" : CROSS) + price(); // the price is never cut
         book.button(
-                g,
+                graphics,
                 rx,
                 foot,
                 w,
@@ -241,10 +241,10 @@ abstract class SplitPage extends ListPage {
     }
 
     /** Lines of text, at most so many. */
-    final int text(GuiGraphics g, Component c, int x, int y, int w, int most, int color) {
-        var lines = font.split(c, w);
+    final int text(GuiGraphics graphics, Component text, int x, int y, int w, int most, int color) {
+        var lines = font.split(text, w);
         for (int i = 0; i < Math.min(most, lines.size()); i++)
-            g.drawString(font, lines.get(i), x, y + i * 10, color, false);
+            graphics.drawString(font, lines.get(i), x, y + i * 10, color, false);
         return Math.min(most, lines.size()) * 10;
     }
 
@@ -254,17 +254,17 @@ abstract class SplitPage extends ListPage {
     }
 
     /** The whole name: on two lines when it needs them, the mod or the kind under it otherwise. */
-    void drawName(GuiGraphics g, int mouseX, int mouseY) {
+    void drawName(GuiGraphics graphics, int mouseX, int mouseY) {
         int w = RW - 4 - nameEnd();
         var lines = font.split(chosen.title(), w);
         if (lines.isEmpty()) return;
-        g.drawString(font, lines.get(0), rx + 2, ry + 1, CREAM, false);
-        if (lines.size() == 1) slide(g, under(), rx + 2, ry + 12, RW - 4, BAND_SOFT, true);
+        graphics.drawString(font, lines.get(0), rx + 2, ry + 1, CREAM, false);
+        if (lines.size() == 1) slide(graphics, under(), rx + 2, ry + 12, RW - 4, BAND_SOFT, true);
         else {
             StringBuilder rest = new StringBuilder();
             for (var l : lines.subList(1, lines.size()))
                 rest.append(rest.isEmpty() ? "" : " ").append(toText(l).trim());
-            slide(g, rest.toString(), rx + 2, ry + 12, RW - 4, CREAM, true);
+            slide(graphics, rest.toString(), rx + 2, ry + 12, RW - 4, CREAM, true);
         }
         if ((lines.size() > 1 || font.width(under()) > RW) && over(mouseX, mouseY, rx, ry, w, 22))
             book.tooltip(List.of(chosen.title(), Component.literal(under()).withStyle(ChatFormatting.GRAY)));
@@ -272,52 +272,52 @@ abstract class SplitPage extends ListPage {
 
     /** One line: icon, name, and its price. The line shown on the right has a mark of wax. */
     @Override
-    void drawEntry(GuiGraphics g, Row r, int ry, boolean hover) {
-        mark(g, r, ry);
-        if (!compact(r)) {
-            super.drawEntry(g, r, ry, hover);
+    void drawEntry(GuiGraphics graphics, Row row, int ry, boolean hover) {
+        mark(graphics, row, ry);
+        if (!compact(row)) {
+            super.drawEntry(graphics, row, ry, hover);
             return;
         }
-        int tier = lockedTier(r);
-        if (hover && r != chosen) g.fill(listX, ry, listX + listW, ry + LINE - 1, 0x50FFF3CE);
-        g.renderItem(r.icon(), listX + 1, ry);
-        boolean dark = negative(r);
+        int tier = lockedTier(row);
+        if (hover && row != chosen) graphics.fill(listX, ry, listX + listW, ry + LINE - 1, ROW_HOVER);
+        graphics.renderItem(row.icon(), listX + 1, ry);
+        boolean dark = negative(row);
         int ink = dark ? CREAM : tier > 0 ? INK_SOFT : INK, soft = dark ? BAND_SOFT : INK_SOFT;
         int end = listX + listW - 1;
         if (tier > 0) { // not yet in the book: its tier, after a little padlock
             String n = String.valueOf(tier);
             end -= font.width(n);
-            g.drawString(font, n, end, ry + 5, soft, false);
+            graphics.drawString(font, n, end, ry + 5, soft, false);
             end -= 8;
-            outline(g, end + 1, ry + 5, end + 5, ry + 9, soft);
-            g.fill(end, ry + 8, end + 6, ry + 12, soft);
+            outline(graphics, end + 1, ry + 5, end + 5, ry + 9, soft);
+            graphics.fill(end, ry + 8, end + 6, ry + 12, soft);
         } else {
-            String n = note(r);
-            end -= font.width(n);
-            g.drawString(
+            String note = note(row);
+            end -= font.width(note);
+            graphics.drawString(
                     font,
-                    n,
+                    note,
                     end,
                     ry + 5,
                     dark
-                            ? r.cost() == 0
+                            ? row.cost() == 0
                                     ? BAND_SOFT
-                                    : !canPay(r.cost()) ? BAND_RED : r.cost() < 0 ? BAND_HEART : BAND_GREEN
-                            : r.cost() == 0
+                                    : !canPay(row.cost()) ? BAND_RED : row.cost() < 0 ? BAND_HEART : BAND_GREEN
+                            : row.cost() == 0
                                     ? INK_SOFT
-                                    : canPay(r.cost()) ? r.cost() < 0 ? INK_HEART : INK_GREEN : INK_RED,
+                                    : canPay(row.cost()) ? row.cost() < 0 ? INK_HEART : INK_GREEN : INK_RED,
                     false);
         }
-        if (r.target() != null && Favorites.has(r.target())) {
-            g.pose().pushPose();
-            g.pose().translate(0, 0, 200); // above the item icon
-            g.drawString(font, "\u2605", listX + 11, ry + 9, 0xFFE0B020, true);
-            g.pose().popPose();
+        if (row.target() != null && Favorites.has(row.target())) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0, 0, 200); // above the item icon
+            graphics.drawString(font, "\u2605", listX + 11, ry + 9, STAR_GOLD, true);
+            graphics.pose().popPose();
         }
         int room = end - listX - 24;
-        slide(g, r.title().getString(), listX + 20, ry + 5, room, ink, hover || r == chosen);
-        if (hover && font.width(r.title()) > room) book.tooltip(List.of(r.title()));
-        rule(g, listX + 4, ry + LINE - 1, listW - 8);
+        slide(graphics, row.title().getString(), listX + 20, ry + 5, room, ink, hover || row == chosen);
+        if (hover && font.width(row.title()) > room) book.tooltip(List.of(row.title()));
+        rule(graphics, listX + 4, ry + LINE - 1, listW - 8);
     }
 
     @Override
@@ -325,10 +325,10 @@ abstract class SplitPage extends ListPage {
         return r == chosen;
     }
 
-    private void mark(GuiGraphics g, Row r, int ry) {
-        if (r != chosen) return;
-        g.fill(listX - 3, ry, listX + listW, ry + height(r) - 1, BAND);
-        g.fill(listX - 3, ry, listX - 1, ry + height(r) - 1, GOLD);
+    private void mark(GuiGraphics graphics, Row row, int ry) {
+        if (row != chosen) return;
+        graphics.fill(listX - 3, ry, listX + listW, ry + height(row) - 1, BAND);
+        graphics.fill(listX - 3, ry, listX - 1, ry + height(row) - 1, GOLD);
     }
 
     @Override
@@ -348,9 +348,9 @@ abstract class SplitPage extends ListPage {
     @Override
     boolean key(int key) {
         if (key != GLFW.GLFW_KEY_ENTER && key != GLFW.GLFW_KEY_KP_ENTER) return super.key(key);
-        Row r = cursor >= 0 && cursor < shown.size() ? shown.get(cursor) : null;
-        if (r != null && r == chosen) go();
-        else if (r != null) choose(r);
+        Row row = cursor >= 0 && cursor < shown.size() ? shown.get(cursor) : null;
+        if (row != null && row == chosen) go();
+        else if (row != null) choose(row);
         else
             for (int i = 0; i < shown.size(); i++)
                 if (shows(shown.get(i))) {
@@ -364,15 +364,15 @@ abstract class SplitPage extends ListPage {
 
     /** A click shows it on the right; a double click goes there. */
     @Override
-    void choose(Row r) {
-        if (!shows(r)) {
-            super.choose(r);
+    void choose(Row row) {
+        if (!shows(row)) {
+            super.choose(row);
             return;
         }
         long now = System.currentTimeMillis();
-        boolean twice = r == chosen && now - clickedAt < 300;
+        boolean twice = row == chosen && now - clickedAt < 300;
         clickedAt = now;
-        choose(r, true);
+        choose(row, true);
         if (twice) go();
     }
 
@@ -417,25 +417,25 @@ abstract class SplitPage extends ListPage {
     }
 
     /** Each way a button, the one that will be followed in negative; three at a time, around the chosen one. */
-    final void drawWays(GuiGraphics g, List<OpenCompassPayload.RouteEntry> ways, int mouseX, int mouseY) {
+    final void drawWays(GuiGraphics graphics, List<OpenCompassPayload.RouteEntry> ways, int mouseX, int mouseY) {
         int n = Math.min(WAYS, ways.size()), first = Mth.clamp(way - 1, 0, ways.size() - n), y = waysTop(ways.size());
         for (int i = first; i < first + n; i++, y += WAY_H) {
-            var r = ways.get(i);
-            int cost = MissionsPage.rowCost(r);
+            var route = ways.get(i);
+            int cost = MissionsPage.rowCost(route);
             boolean on = i == way, hover = over(mouseX, mouseY, rx + 3, y, RW - 6, WAY_H);
             if (on) {
-                g.fill(rx + 4, y, rx + RW - 4, y + 14, BAND);
-                g.fill(rx + 4, y, rx + 6, y + 14, GOLD);
-            } else raised(g, rx + 4, y, rx + RW - 5, y + 14, STRIP, hover);
-            String label = r.label().getString(),
+                graphics.fill(rx + 4, y, rx + RW - 4, y + 14, BAND);
+                graphics.fill(rx + 4, y, rx + 6, y + 14, GOLD);
+            } else raised(graphics, rx + 4, y, rx + RW - 5, y + 14, STRIP, hover);
+            String label = route.label().getString(),
                     price =
                             cost == 0
                                     ? ""
                                     : (canPay(cost) ? "" : CROSS)
                                             + (cost < 0 ? price(cost).text() : String.valueOf(cost));
             int room = RW - 18 - font.width(price) - (price.isEmpty() ? 0 : 4);
-            slide(g, label, rx + 9, y + 3, room, on ? CREAM : INK, on || hover);
-            g.drawString(
+            slide(graphics, label, rx + 9, y + 3, room, on ? CREAM : INK, on || hover);
+            graphics.drawString(
                     font,
                     price,
                     rx + RW - 8 - font.width(price),
@@ -444,7 +444,7 @@ abstract class SplitPage extends ListPage {
                             ? canPay(cost) ? cost < 0 ? BAND_HEART : BAND_GREEN : BAND_RED
                             : canPay(cost) ? cost < 0 ? INK_HEART : INK_GREEN : INK_RED,
                     false);
-            if (hover && font.width(label) > room) book.tooltip(List.of(r.label()));
+            if (hover && font.width(label) > room) book.tooltip(List.of(route.label()));
             int k = i;
             book.hits.add(new Hit(
                     rx + 3,
@@ -476,51 +476,57 @@ abstract class SplitPage extends ListPage {
     }
 
     /** A creature turning on a plinth, down to {@code base}; its icon if it has no model. */
-    final void drawMob(GuiGraphics g, String id, ItemStack icon, int base) {
+    final void drawMob(GuiGraphics graphics, String id, ItemStack icon, int base) {
         int cx = rx + RW / 2, room = base - top - 15; // a margin over its head
-        g.fill(cx - 26, base, cx + 26, base + 3, 0x66603C1E); // plinth
-        g.fill(cx - 22, base - 1, cx + 22, base, 0xAA603C1E);
-        var e = model(id);
-        if (e == null || SafeDraw.failed(e.getType())) {
-            drawIcon(g, icon, cx, base - 26);
+        graphics.fill(cx - 26, base, cx + 26, base + 3, 0x66603C1E); // plinth
+        graphics.fill(cx - 22, base - 1, cx + 22, base, 0xAA603C1E);
+        var entity = model(id);
+        if (entity == null || SafeDraw.failed(entity.getType())) {
+            drawIcon(graphics, icon, cx, base - 26);
             return;
         }
         float scale = Math.min(
-                40, Math.min(room / Math.max(0.4f, e.getBbHeight()), 84 / Math.max(0.4f, e.getBbWidth() * 1.3f)));
+                40,
+                Math.min(room / Math.max(0.4f, entity.getBbHeight()), 84 / Math.max(0.4f, entity.getBbWidth() * 1.3f)));
         float angle = (float) ((moves() ? System.currentTimeMillis() % 12000L / 12000.0 * Math.PI * 2 : 2.6) + turn);
         var rot = new Quaternionf().rotateZ((float) Math.PI).rotateX(-0.25f).rotateY(angle);
-        g.enableScissor(rx + 1, top + 1, rx + RW - 1, base + 4);
+        graphics.enableScissor(rx + 1, top + 1, rx + RW - 1, base + 4);
         SafeDraw.draw(
-                g.pose(),
-                e.getType(),
-                () -> InventoryScreen.renderEntityInInventory(g, cx, base, scale, new Vector3f(0, 0, 0), rot, null, e));
-        g.disableScissor();
+                graphics.pose(),
+                entity.getType(),
+                () -> InventoryScreen.renderEntityInInventory(
+                        graphics, cx, base, scale, new Vector3f(0, 0, 0), rot, null, entity));
+        graphics.disableScissor();
     }
 
     /** An item, twice its size. */
-    final void drawIcon(GuiGraphics g, ItemStack icon, int cx, int cy) {
-        g.pose().pushPose();
-        g.pose().translate(cx - 16, cy - 16, 0);
-        g.pose().scale(2, 2, 2);
-        g.renderItem(icon, 0, 0);
-        g.pose().popPose();
+    final void drawIcon(GuiGraphics graphics, ItemStack icon, int cx, int cy) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(cx - 16, cy - 16, 0);
+        graphics.pose().scale(2, 2, 2);
+        graphics.renderItem(icon, 0, 0);
+        graphics.pose().popPose();
     }
 
     /** Where a known place is from here: north at the top, a red needle toward it, a small one where the player looks. */
-    final void drawBearing(GuiGraphics g, BlockPos to) {
-        var p = minecraft.player;
-        if (p == null) return;
+    final void drawBearing(GuiGraphics graphics, BlockPos to) {
+        var player = minecraft.player;
+        if (player == null) return;
         int cx = rx + RW / 2, cy = top + 59;
-        double a = Math.atan2(to.getX() + 0.5 - p.getX(), p.getZ() - to.getZ() - 0.5),
-                look = Math.toRadians(p.getYRot() + 180);
+        double angle = Math.atan2(to.getX() + 0.5 - player.getX(), player.getZ() - to.getZ() - 0.5),
+                look = Math.toRadians(player.getYRot() + 180);
         for (int i = 8; i <= 42; i++)
             for (int w = -1; w <= 1; w++)
                 if (Math.abs(w) * 12 <= 42 - i) // the needle, thinner at its tip
-                dot(g, cx + Math.sin(a) * i + Math.cos(a) * w, cy - Math.cos(a) * i + Math.sin(a) * w, INK_RED);
-        for (int i = 46; i <= 53; i++) dot(g, cx + Math.sin(look) * i, cy - Math.cos(look) * i, INK);
-        g.fill(cx - 2, cy - 2, cx + 3, cy + 3, INK);
+                dot(
+                            graphics,
+                            cx + Math.sin(angle) * i + Math.cos(angle) * w,
+                            cy - Math.cos(angle) * i + Math.sin(angle) * w,
+                            INK_RED);
+        for (int i = 46; i <= 53; i++) dot(graphics, cx + Math.sin(look) * i, cy - Math.cos(look) * i, INK);
+        graphics.fill(cx - 2, cy - 2, cx + 3, cy + 3, INK);
         String n = Component.translatable("screen.guidingwind.north").getString();
-        g.drawString(font, n, cx - font.width(n) / 2, top + 5, INK_RED, false);
+        graphics.drawString(font, n, cx - font.width(n) / 2, top + 5, INK_RED, false);
     }
 
     private static void dot(GuiGraphics g, double x, double y, int color) {
@@ -535,12 +541,12 @@ abstract class SplitPage extends ListPage {
 
     /** "146 blocks, north-east". */
     final String wayTo(BlockPos to) {
-        var p = minecraft.player;
-        int d = p == null
+        var player = minecraft.player;
+        int d = player == null
                 ? 0
                 : Math.floorMod(
-                        (int) Math.round(
-                                Math.atan2(to.getX() + 0.5 - p.getX(), p.getZ() - to.getZ() - 0.5) / (Math.PI / 4)),
+                        (int) Math.round(Math.atan2(to.getX() + 0.5 - player.getX(), player.getZ() - to.getZ() - 0.5)
+                                / (Math.PI / 4)),
                         8);
         return Component.translatable(
                         "screen.guidingwind.way", blocksTo(to), Component.translatable("screen.guidingwind.way." + d))

@@ -37,11 +37,11 @@ public final class WindRules {
 
     /** A wind the server bans (by style or id). */
     public static boolean banned(String style) {
-        WindDef d = WindPacks.of(style);
+        WindDef wind = WindPacks.of(style);
         return blacklist.contains(style)
                 || WindPacks.custom(style) && blacklist.contains("custom")
                 || blacklist.contains("guidingwind:" + style)
-                || blacklist.contains(d.id().toString());
+                || blacklist.contains(wind.id().toString());
     }
 
     public static void remote(UUID player, String style, Vec3 target) {
@@ -49,7 +49,7 @@ public final class WindRules {
     }
 
     @SubscribeEvent
-    public static void onTick(ClientTickEvent.Post e) {
+    public static void onTick(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) {
             REMOTE.clear();
@@ -68,20 +68,20 @@ public final class WindRules {
         }
         for (var it = REMOTE.entrySet().iterator(); it.hasNext(); ) {
             var en = it.next();
-            Object[] r = en.getValue();
-            int left = (int) r[2] - 1;
+            Object[] rule = en.getValue();
+            int left = (int) rule[2] - 1;
             var other = mc.level.getPlayerByUUID(en.getKey());
             if (left <= 0 || other == null) {
                 it.remove();
                 continue;
             }
-            r[2] = left;
-            final String sent = (String) r[0];
+            rule[2] = left;
+            final String sent = (String) rule[0];
             String style = sent;
             boolean known =
                     WindPacks.all().values().stream().anyMatch(d -> d.style().equals(sent));
             if (!known || banned(style) || style.equals("footprint")) style = "own"; // the fallback wind
-            Vec3 from = other.getEyePosition(), dir = ((Vec3) r[1]).subtract(from);
+            Vec3 from = other.getEyePosition(), dir = ((Vec3) rule[1]).subtract(from);
             double len = dir.length();
             if (len < 2) continue;
             dir = dir.scale(1 / len);

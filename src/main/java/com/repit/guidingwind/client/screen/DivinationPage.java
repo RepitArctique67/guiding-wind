@@ -19,40 +19,40 @@ final class DivinationPage extends SplitPage {
     }
 
     @Override
-    void build(String q, List<String> modTokens) {
+    void build(String query, List<String> modTokens) {
         if (book.divination.soul() <= 0) return;
-        for (var t : book.divination.targets()) {
-            if (!q.isEmpty() && !t.name().toLowerCase(Locale.ROOT).contains(q)) continue;
+        for (var target : book.divination.targets()) {
+            if (!query.isEmpty() && !target.name().toLowerCase(Locale.ROOT).contains(query)) continue;
             shown.add(new Row(
                     Kind.ACTION,
                     null,
                     0,
-                    Component.literal(t.name()),
+                    Component.literal(target.name()),
                     Component.translatable("screen.guidingwind.divination.soul", book.divination.soul())
                             .getString(),
                     new ItemStack(Items.SOUL_LANTERN),
                     "",
                     null,
                     "",
-                    t.uuid().toString(),
+                    target.uuid().toString(),
                     -1));
         }
     }
 
     /** Their face inside the circle that the offering buys. */
     @Override
-    void drawView(GuiGraphics g, int mouseX, int mouseY) {
+    void drawView(GuiGraphics graphics, int mouseX, int mouseY) {
         int cx = rx + RW / 2, cy = top + 59;
         var info = minecraft.getConnection() == null
                 ? null
                 : minecraft.getConnection().getPlayerInfo(UUID.fromString(chosen.missionKey()));
-        if (info == null) drawIcon(g, chosen.icon(), cx, cy);
+        if (info == null) drawIcon(graphics, chosen.icon(), cx, cy);
         else {
-            g.fill(cx - 17, cy - 17, cx + 17, cy + 17, INK);
-            PlayerFaceRenderer.draw(g, info.getSkin(), cx - 16, cy - 16, 32);
+            graphics.fill(cx - 17, cy - 17, cx + 17, cy + 17, INK);
+            PlayerFaceRenderer.draw(graphics, info.getSkin(), cx - 16, cy - 16, 32);
         }
         Component circle = Component.translatable("screen.guidingwind.divination.circle", book.divination.radius());
-        g.drawString(
+        graphics.drawString(
                 font, fit(circle, RW - 10), cx - Math.min(RW - 10, font.width(circle)) / 2, bottom - 13, INK, false);
     }
 

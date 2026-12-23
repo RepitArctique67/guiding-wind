@@ -60,10 +60,10 @@ public final class Tiers {
     }
 
     /** Highest tier this player has opened in the chapter (1..3; 3 when tiers are off). */
-    public static int unlocked(ServerPlayer player, Chapter c) {
+    public static int unlocked(ServerPlayer player, Chapter chapter) {
         if (!enabled()) return MAX;
         CompoundTag t = player.getPersistentData().getCompound(TAG);
-        return Math.max(1, Math.min(MAX, t.contains(c.key()) ? t.getInt(c.key()) : 1));
+        return Math.max(1, Math.min(MAX, t.contains(chapter.key()) ? t.getInt(chapter.key()) : 1));
     }
 
     public static List<Integer> unlockedAll(ServerPlayer player) {
@@ -73,22 +73,22 @@ public final class Tiers {
     }
 
     /** Opens the chapter up to this tier (never lowers it). */
-    public static void grant(ServerPlayer player, Chapter c, int tier) {
+    public static void grant(ServerPlayer player, Chapter chapter, int tier) {
         CompoundTag t = player.getPersistentData().getCompound(TAG);
-        t.putInt(c.key(), Math.max(unlocked(player, c), Math.min(MAX, tier)));
+        t.putInt(chapter.key(), Math.max(unlocked(player, chapter), Math.min(MAX, tier)));
         player.getPersistentData().put(TAG, t);
     }
 
     /** The same, and the player is told (quests, commands). */
-    public static void unlock(ServerPlayer player, Chapter c, int tier) {
+    public static void unlock(ServerPlayer player, Chapter chapter, int tier) {
         if (!enabled()) return;
-        grant(player, c, tier);
+        grant(player, chapter, tier);
         player.displayClientMessage(
                 Component.translatable(
                         "message.guidingwind.tier_unlocked",
                         tier,
-                        Component.translatable(
-                                "screen.guidingwind.tab." + (c == Chapter.BESTIARY ? "bestiary" : c.key()))),
+                        Component.translatable("screen.guidingwind.tab."
+                                + (chapter == Chapter.BESTIARY ? "bestiary" : chapter.key()))),
                 true);
     }
 
@@ -97,8 +97,8 @@ public final class Tiers {
     }
 
     /** The player clicked "unlock the next tier" in the grimoire. True if something changed. */
-    public static boolean buyNext(ServerPlayer player, Chapter c) {
-        int next = unlocked(player, c) + 1;
+    public static boolean buyNext(ServerPlayer player, Chapter chapter) {
+        int next = unlocked(player, chapter) + 1;
         if (!enabled() || next > MAX) return false;
         if (MODE == ServerConfig.TierMode.QUESTS) {
             player.displayClientMessage(Component.translatable("message.guidingwind.tier_by_quests"), true);
@@ -114,20 +114,20 @@ public final class Tiers {
             }
             int left = cost;
             for (int i = 0; i < inv.getContainerSize() && left > 0; i++) {
-                ItemStack s = inv.getItem(i);
-                if (!s.is(Items.EMERALD)) continue;
-                int take = Math.min(left, s.getCount());
-                s.shrink(take);
+                ItemStack stack = inv.getItem(i);
+                if (!stack.is(Items.EMERALD)) continue;
+                int take = Math.min(left, stack.getCount());
+                stack.shrink(take);
                 left -= take;
             }
         }
-        grant(player, c, next);
+        grant(player, chapter, next);
         player.displayClientMessage(
                 Component.translatable(
                         "message.guidingwind.tier_unlocked",
                         next,
-                        Component.translatable(
-                                "screen.guidingwind.tab." + (c == Chapter.BESTIARY ? "bestiary" : c.key()))),
+                        Component.translatable("screen.guidingwind.tab."
+                                + (chapter == Chapter.BESTIARY ? "bestiary" : chapter.key()))),
                 true);
         return true;
     }
@@ -149,8 +149,8 @@ public final class Tiers {
 
     public static int targetTier(ServerLevel level, CompassTarget target) {
         List<CompassTarget> same = new ArrayList<>();
-        Chapter c = Chapter.of(target);
-        for (CompassTarget t : TargetCatalog.get(level).all()) if (Chapter.of(t) == c) same.add(t);
+        Chapter chapter = Chapter.of(target);
+        for (CompassTarget t : TargetCatalog.get(level).all()) if (Chapter.of(t) == chapter) same.add(t);
         if (!same.contains(target)) same.add(target);
         return rankTiers(same, t -> XpEconomy.cost(level, t)).getOrDefault(target, 1);
     }

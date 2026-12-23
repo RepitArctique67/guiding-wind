@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.*;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.util.Mth;
@@ -29,7 +30,7 @@ public class FootprintParticle extends TextureSheetParticle {
     private static final float HALF = 0.25f, LIFT = 0.015f, MAX_ALPHA = 1.0f;
     private static final float BEAM_HEIGHT = 0.22f, BEAM_ALPHA = 0.5f;
     private static final int LAYERS = 6, FRAMES = 8, FRAME_TICKS = 3;
-    private static final int FADE_IN = 5, FADE_OUT = 30, LIGHT = 0xF000F0;
+    private static final int FADE_IN = 5, FADE_OUT = 30, LIGHT = LightTexture.FULL_BRIGHT;
 
     private final SpriteSet sprites;
     /** Half-axes of the quad: A along the heading (toes forward), B across. */
@@ -52,8 +53,8 @@ public class FootprintParticle extends TextureSheetParticle {
         hx /= h;
         hz /= h;
         float jitter = (random.nextFloat() - 0.5f) * 0.12f; // prints are never perfectly aligned
-        double c = Math.cos(jitter), s = Math.sin(jitter);
-        double fx = hx * c - hz * s, fz = hx * s + hz * c;
+        double cos = Math.cos(jitter), sin = Math.sin(jitter);
+        double fx = hx * cos - hz * sin, fz = hx * sin + hz * cos;
         this.ax = (float) fx * HALF;
         this.az = (float) fz * HALF;
         this.bx = (float) -fz * HALF; // right-hand side of the walker
@@ -107,21 +108,29 @@ public class FootprintParticle extends TextureSheetParticle {
 
     /** One flat quad of the print's size at height py, both faces (left foot = mirrored sprite). */
     private void quad(
-            VertexConsumer buffer, float px, float py, float pz, float su0, float su1, float v0, float v1, float a) {
-        if (a <= 0.004f) return;
+            VertexConsumer buffer,
+            float px,
+            float py,
+            float pz,
+            float su0,
+            float su1,
+            float v0,
+            float v1,
+            float alpha) {
+        if (alpha <= 0.004f) return;
         float u0 = left ? su1 : su0, u1 = left ? su0 : su1;
         // Corners: back-left, back-right, front-right, front-left (v0 = toes = front).
         float blx = px - ax - bx, blz = pz - az - bz, brx = px - ax + bx, brz = pz - az + bz;
         float frx = px + ax + bx, frz = pz + az + bz, flx = px + ax - bx, flz = pz + az - bz;
-        vertex(buffer, blx, py, blz, u0, v1, a);
-        vertex(buffer, flx, py, flz, u0, v0, a);
-        vertex(buffer, frx, py, frz, u1, v0, a);
-        vertex(buffer, brx, py, brz, u1, v1, a);
+        vertex(buffer, blx, py, blz, u0, v1, alpha);
+        vertex(buffer, flx, py, flz, u0, v0, alpha);
+        vertex(buffer, frx, py, frz, u1, v0, alpha);
+        vertex(buffer, brx, py, brz, u1, v1, alpha);
         // Other face (reverse winding), in case the shader culls back faces.
-        vertex(buffer, brx, py, brz, u1, v1, a);
-        vertex(buffer, frx, py, frz, u1, v0, a);
-        vertex(buffer, flx, py, flz, u0, v0, a);
-        vertex(buffer, blx, py, blz, u0, v1, a);
+        vertex(buffer, brx, py, brz, u1, v1, alpha);
+        vertex(buffer, frx, py, frz, u1, v0, alpha);
+        vertex(buffer, flx, py, flz, u0, v0, alpha);
+        vertex(buffer, blx, py, blz, u0, v1, alpha);
     }
 
     private void vertex(VertexConsumer b, float x, float y, float z, float u, float v, float a) {

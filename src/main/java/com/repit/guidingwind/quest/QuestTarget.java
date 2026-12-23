@@ -62,16 +62,16 @@ public sealed interface QuestTarget {
     // ------------------------------------------------------------------ an objective's own data
 
     /** The most precise place the objective names, or null when it leads nowhere. */
-    static @Nullable QuestTarget read(JsonObject o) {
+    static @Nullable QuestTarget read(JsonObject json) {
         CompassTarget.Kind[] s = {CompassTarget.Kind.STRUCTURE, CompassTarget.Kind.STRUCTURE_TAG},
                 b = {CompassTarget.Kind.BIOME, CompassTarget.Kind.BIOME_TAG};
-        QuestTarget t = place(text(o, "structure"), s);
-        if (t == null) t = position(o);
-        if (t == null) t = place(text(o, "biome"), b);
-        if (t == null) t = creature(o);
-        if (t == null && id(text(o, "dimension")) instanceof ResourceLocation d) t = new World(d);
-        if (t == null && item(o.get("item")) instanceof String i) t = new Thing(i);
-        return t;
+        QuestTarget target = place(text(json, "structure"), s);
+        if (target == null) target = position(json);
+        if (target == null) target = place(text(json, "biome"), b);
+        if (target == null) target = creature(json);
+        if (target == null && id(text(json, "dimension")) instanceof ResourceLocation d) target = new World(d);
+        if (target == null && item(json.get("item")) instanceof String i) target = new Thing(i);
+        return target;
     }
 
     private static @Nullable QuestTarget place(String raw, CompassTarget.Kind[] kinds) {
@@ -80,18 +80,18 @@ public sealed interface QuestTarget {
         return id == null ? null : new Place(new CompassTarget(kinds[tag ? 1 : 0], id));
     }
 
-    private static @Nullable QuestTarget creature(JsonObject o) {
+    private static @Nullable QuestTarget creature(JsonObject json) {
         for (String k : List.of(
                 "entityTypeTag",
                 "entity_type_tag",
                 "entity_tag")) // a tag goes before the single creature some mods always write beside it
-        if (id(text(o, k).replace("#", "")) instanceof ResourceLocation tag) return new Creature("#" + tag);
+        if (id(text(json, k).replace("#", "")) instanceof ResourceLocation tag) return new Creature("#" + tag);
         String one = "";
-        if (o.get("entity") instanceof JsonObject e) one = text(e, e.has("id") ? "id" : "type");
-        else if (o.has("entity")) one = text(o, "entity");
-        else if (text(o, "observation_type").toUpperCase(Locale.ROOT).startsWith("ENTITY")) {
-            one = text(o, "to_observe");
-            if (text(o, "observation_type").toUpperCase(Locale.ROOT).endsWith("TAG") && !one.startsWith("#"))
+        if (json.get("entity") instanceof JsonObject entry) one = text(entry, entry.has("id") ? "id" : "type");
+        else if (json.has("entity")) one = text(json, "entity");
+        else if (text(json, "observation_type").toUpperCase(Locale.ROOT).startsWith("ENTITY")) {
+            one = text(json, "to_observe");
+            if (text(json, "observation_type").toUpperCase(Locale.ROOT).endsWith("TAG") && !one.startsWith("#"))
                 one = "#" + one;
         }
         boolean tag = one.startsWith("#");
@@ -102,30 +102,30 @@ public sealed interface QuestTarget {
     }
 
     /** "position" (with a "size"), or the "bounds" of a box: its middle. */
-    private static @Nullable QuestTarget position(JsonObject o) {
+    private static @Nullable QuestTarget position(JsonObject json) {
         int[] at = null;
-        if (o.has("position")) {
-            int[] p = numbers(o.get("position")), size = numbers(o.get("size"));
+        if (json.has("position")) {
+            int[] p = numbers(json.get("position")), size = numbers(json.get("size"));
             if (p != null && p.length >= 3)
                 at = size != null && size.length >= 3 ? new int[] {p[0] + size[0] / 2, p[1], p[2] + size[2] / 2} : p;
-        } else if (o.has("bounds")) {
-            int[] b = numbers(o.get("bounds"));
+        } else if (json.has("bounds")) {
+            int[] b = numbers(json.get("bounds"));
             if (b != null && b.length >= 6)
                 at = new int[] {Math.floorDiv(b[0] + b[3], 2), Math.min(b[1], b[4]), Math.floorDiv(b[2] + b[5], 2)};
             else if (b != null && b.length >= 3) at = b;
         }
         if (at == null) return null;
-        boolean any = o.get("ignore_dimension") instanceof JsonPrimitive p
+        boolean any = json.get("ignore_dimension") instanceof JsonPrimitive p
                 && (p.isBoolean() ? p.getAsBoolean() : p.getAsString().equals("1"));
-        return new Position(any ? null : id(text(o, "dimension")), new BlockPos(at[0], at[1], at[2]));
+        return new Position(any ? null : id(text(json, "dimension")), new BlockPos(at[0], at[1], at[2]));
     }
 
     /** [x, y, z...], "x y z...", {"x":, "y":, "z":} or a box with two corners named min/max, x1/x2; null if it is none of these. */
-    static int @Nullable [] numbers(@Nullable JsonElement e) {
+    static int @Nullable [] numbers(@Nullable JsonElement element) {
         try {
-            if (e instanceof JsonArray a) {
+            if (element instanceof JsonArray array) {
                 List<Integer> out = new ArrayList<>();
-                for (JsonElement x : a) {
+                for (JsonElement x : array) {
                     int[] in = x.isJsonPrimitive()
                             ? new int[] {(int) Math.floor(x.getAsDouble())}
                             : numbers(x); // two corners, each a list
@@ -134,23 +134,28 @@ public sealed interface QuestTarget {
                 }
                 return out.stream().mapToInt(i -> i).toArray();
             }
-            if (e instanceof JsonObject o) {
-                if (o.has("x") && o.has("y") && o.has("z") && !o.has("x2"))
+            if (element instanceof JsonObject json) {
+                if (json.has("x") && json.has("y") && json.has("z") && !json.has("x2"))
                     return new int[] {
-                        o.get("x").getAsInt(), o.get("y").getAsInt(), o.get("z").getAsInt()
+                        json.get("x").getAsInt(),
+                        json.get("y").getAsInt(),
+                        json.get("z").getAsInt()
                     };
                 for (String[] k : new String[][] {
                     {"x1", "y1", "z1", "x2", "y2", "z2"},
                     {"minX", "minY", "minZ", "maxX", "maxY", "maxZ"},
                     {"min_x", "min_y", "min_z", "max_x", "max_y", "max_z"}
                 }) {
-                    if (!Arrays.stream(k).allMatch(o::has)) continue;
-                    return Arrays.stream(k).mapToInt(n -> o.get(n).getAsInt()).toArray();
+                    if (!Arrays.stream(k).allMatch(json::has)) continue;
+                    return Arrays.stream(k)
+                            .mapToInt(n -> json.get(n).getAsInt())
+                            .toArray();
                 }
                 return null;
             }
-            if (e instanceof JsonPrimitive p && p.isString()) {
-                String s = p.getAsString().replaceAll("[^0-9,\\-\\s.]", "").trim();
+            if (element instanceof JsonPrimitive primitive && primitive.isString()) {
+                String s =
+                        primitive.getAsString().replaceAll("[^0-9,\\-\\s.]", "").trim();
                 if (s.isEmpty()) return null;
                 return Arrays.stream(s.split("[,\\s]+"))
                         .mapToInt(n -> (int) Math.floor(Double.parseDouble(n)))
@@ -161,9 +166,10 @@ public sealed interface QuestTarget {
         return null;
     }
 
-    private static @Nullable String item(@Nullable JsonElement e) {
-        String raw =
-                e instanceof JsonObject o ? text(o, "id") : e != null && e.isJsonPrimitive() ? e.getAsString() : "";
+    private static @Nullable String item(@Nullable JsonElement element) {
+        String raw = element instanceof JsonObject json
+                ? text(json, "id")
+                : element != null && element.isJsonPrimitive() ? element.getAsString() : "";
         boolean tag = raw.startsWith("#");
         ResourceLocation id = id(tag ? raw.substring(1) : raw);
         return id == null || id.toString().equals("minecraft:air") || !tag && !BuiltInRegistries.ITEM.containsKey(id)
@@ -176,20 +182,20 @@ public sealed interface QuestTarget {
     List<String> TYPES = List.of("structure", "biome", "position", "entity", "item", "dimension");
 
     /** "target" and "target_type" of a journey. Without a type, it is looked up: a structure first. Null: nothing written, or not valid. */
-    static @Nullable QuestTarget written(JsonObject j, @Nullable RegistryAccess registries) {
-        JsonElement e = j.get("target");
-        if (e == null || e.isJsonNull()) return null;
-        String type = text(j, "target_type"),
-                raw = e.isJsonPrimitive() ? e.getAsString().trim() : "";
-        if (raw.isEmpty() && e.isJsonPrimitive()) return null;
+    static @Nullable QuestTarget written(JsonObject json, @Nullable RegistryAccess registries) {
+        JsonElement element = json.get("target");
+        if (element == null || element.isJsonNull()) return null;
+        String type = text(json, "target_type"),
+                raw = element.isJsonPrimitive() ? element.getAsString().trim() : "";
+        if (raw.isEmpty() && element.isJsonPrimitive()) return null;
         if (type.equals("position")
                 || type.isEmpty()
-                        && (!e.isJsonPrimitive()
+                        && (!element.isJsonPrimitive()
                                 || raw.matches("-?\\d+(\\.\\d+)?[,\\s]+-?\\d+(\\.\\d+)?[,\\s]+-?\\d+(\\.\\d+)?"))) {
-            int[] n = numbers(e);
+            int[] n = numbers(element);
             return n == null || n.length < 3
                     ? null
-                    : new Position(id(text(j, "dimension")), new BlockPos(n[0], n[1], n[2]));
+                    : new Position(id(text(json, "dimension")), new BlockPos(n[0], n[1], n[2]));
         }
         boolean tag = raw.startsWith("#");
         ResourceLocation id = id(tag ? raw.substring(1) : raw);
@@ -211,10 +217,10 @@ public sealed interface QuestTarget {
         };
     }
 
-    private static String guess(ResourceLocation id, boolean tag, @Nullable RegistryAccess r) {
-        if (r == null) return "structure";
-        var structures = r.registryOrThrow(Registries.STRUCTURE);
-        var biomes = r.registryOrThrow(Registries.BIOME);
+    private static String guess(ResourceLocation id, boolean tag, @Nullable RegistryAccess registries) {
+        if (registries == null) return "structure";
+        var structures = registries.registryOrThrow(Registries.STRUCTURE);
+        var biomes = registries.registryOrThrow(Registries.BIOME);
         if (tag) {
             if (structures.getTagNames().anyMatch(t -> t.location().equals(id))) return "structure";
             if (biomes.getTagNames().anyMatch(t -> t.location().equals(id))) return "biome";

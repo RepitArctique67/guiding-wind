@@ -71,37 +71,40 @@ public final class AtlasMap {
                         water = raw.getClass().getMethod("waterDepths");
                     }
                     BitSet found = (BitSet) exists.invoke(raw);
-                    int[] d = (int[]) depths.invoke(raw), b = (int[]) blocks.invoke(raw), w = (int[]) water.invoke(raw);
+                    int[] d = (int[]) depths.invoke(raw),
+                            b = (int[]) blocks.invoke(raw),
+                            pixels = (int[]) water.invoke(raw);
                     @SuppressWarnings("unchecked")
                     IdMap<Block> pal = (IdMap<Block>) palette.invoke(terrain, cp);
                     for (int i = 0; i < 256; i++) {
                         if (!found.get(i)) continue;
-                        int px = ((cx - ccx + R) << 4) + (i >> 4),
-                                pz = ((cz - ccz + R) << 4) + (i & 15); // Surveyor: index = x * 16 + z
+                        // Surveyor: index = x * 16 + z
+                        int px = ((cx - ccx + R) << 4) + (i >> 4), pz = ((cz - ccz + R) << 4) + (i & 15);
                         int at = pz * SIZE + px;
                         Block block = pal == null ? null : pal.byId(b[i]);
                         int col = block == null ? 0x7F7F7F : block.defaultMapColor().col;
-                        if (w[i] > 0) col = shade(WATER, 1 - Math.min(0.45, w[i] * 0.04)); // deeper water, darker
+                        // deeper water, darker
+                        if (pixels[i] > 0) col = shade(WATER, 1 - Math.min(0.45, pixels[i] * 0.04));
                         rgb[at] = col;
-                        height[at] = w[i] > 0 ? Integer.MIN_VALUE : -d[i];
+                        height[at] = pixels[i] > 0 ? Integer.MIN_VALUE : -d[i];
                     }
                 }
             NativeImage img = new NativeImage(SIZE, SIZE, true);
             for (int z = 0; z < SIZE; z++)
                 for (int x = 0; x < SIZE; x++) {
                     int at = z * SIZE + x, col = rgb[at];
-                    if (col < 0) {
+                    if (col < 0) { // unexplored: the bare page
                         img.setPixelRGBA(x, z, 0);
                         continue;
-                    } // unexplored: the bare page
+                    }
                     if (z > 0
                             && height[at] != Integer.MIN_VALUE
                             && height[at - SIZE] != Integer.MIN_VALUE
                             && rgb[at - SIZE] >= 0) // relief, lit from the north
                     col = shade(col, height[at] > height[at - SIZE] ? 1.12 : height[at] < height[at - SIZE] ? 0.82 : 1);
                     col = mix(col, PARCHMENT, 0.3); // printed on the page
-                    img.setPixelRGBA(
-                            x, z, 0xFF000000 | (col & 0xFF) << 16 | (col & 0xFF00) | (col >> 16 & 0xFF)); // ABGR
+                    // ABGR
+                    img.setPixelRGBA(x, z, 0xFF000000 | (col & 0xFF) << 16 | (col & 0xFF00) | (col >> 16 & 0xFF));
                 }
             if (texture == null) {
                 texture = new DynamicTexture(img);
@@ -135,7 +138,7 @@ public final class AtlasMap {
      * shows world point (viewX, viewZ); zoom = pixels per block. False if AA4 is missing or changed.
      */
     public static boolean drawTiles(
-            GuiGraphics g, Level level, double viewX, double viewZ, double zoom, int cx, int cy, int w, int h) {
+            GuiGraphics graphics, Level level, double viewX, double viewZ, double zoom, int cx, int cy, int w, int h) {
         if (!tilesAvailable()) return false;
         try {
             if (dataClass == null) {
@@ -168,7 +171,7 @@ public final class AtlasMap {
             setStep.invoke(it, 1);
             double size = 8 * zoom; // a sub-tile is half a chunk
             RenderSystem.enableBlend();
-            g.setColor(1, 1, 1, 0.55f); // lighter ink, like the parchment of AA4's own book
+            graphics.setColor(1, 1, 1, 0.55f); // lighter ink, like the parchment of AA4's own book
             try {
                 for (Object quartet : (Iterable<?>) it)
                     for (Object sub : (Iterable<?>) quartet) {
@@ -182,7 +185,7 @@ public final class AtlasMap {
                         int x1 = (int) Math.floor(cx + (wx + 8 - viewX) * zoom),
                                 y1 = (int) Math.floor(cy + (wz + 8 - viewZ) * zoom);
                         if (x1 <= x0 || y1 <= y0) continue;
-                        g.blit(
+                        graphics.blit(
                                 id,
                                 x0,
                                 y0,
@@ -196,7 +199,7 @@ public final class AtlasMap {
                                 48);
                     }
             } finally {
-                g.setColor(1, 1, 1, 1);
+                graphics.setColor(1, 1, 1, 1);
             }
             return true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {

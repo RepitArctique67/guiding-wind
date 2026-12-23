@@ -93,9 +93,9 @@ public final class MissionRoutes {
                 .showing("mob:" + BuiltInRegistries.ENTITY_TYPE.getKey(alive.getType()));
     }
 
-    static boolean isHereRoute(Route r) {
-        return r.cost() == 0
-                && r.label().getContents() instanceof TranslatableContents t
+    static boolean isHereRoute(Route route) {
+        return route.cost() == 0
+                && route.label().getContents() instanceof TranslatableContents t
                 && t.getKey().equals("screen.guidingwind.route.here");
     }
 
@@ -104,14 +104,14 @@ public final class MissionRoutes {
         Map<EntityType<?>, Entity> best = new HashMap<>();
         Map<EntityType<?>, Double> bestD = new HashMap<>();
         var box = player.getBoundingBox().inflate(ALIVE_RADIUS, ALIVE_RADIUS / 2.0, ALIVE_RADIUS);
-        for (var e : player.serverLevel()
+        for (var entity : player.serverLevel()
                 .getEntitiesOfClass(
                         LivingEntity.class, box, e -> e != player && e.isAlive() && wanted.contains(e.getType()))) {
-            double d = player.distanceToSqr(e);
-            Double old = bestD.get(e.getType());
+            double d = player.distanceToSqr(entity);
+            Double old = bestD.get(entity.getType());
             if (old == null || d < old) {
-                bestD.put(e.getType(), d);
-                best.put(e.getType(), e);
+                bestD.put(entity.getType(), d);
+                best.put(entity.getType(), entity);
             }
         }
         return best;
@@ -134,23 +134,23 @@ public final class MissionRoutes {
         List<Route> out = new ArrayList<>();
         switch (target) {
             case QuestTarget.Place p -> placeRoute(player, catalog, p.target(), out);
-            case QuestTarget.Position p -> {
-                if (p.dimension() == null
-                        || p.dimension().equals(level.dimension().location()))
+            case QuestTarget.Position position -> {
+                if (position.dimension() == null
+                        || position.dimension().equals(level.dimension().location()))
                     out.add(new Route(
                             Component.translatable("screen.guidingwind.route.quest", target.describe()),
                             0,
                             refund -> GuidingWindApi.guideTo(
                                     player,
-                                    GlobalPos.of(level.dimension(), p.pos()),
+                                    GlobalPos.of(level.dimension(), position.pos()),
                                     GuidingWindApi.Source.QUEST,
                                     null)));
             }
-            case QuestTarget.World w -> { // what usually opens the way, from the Overworld
+            case QuestTarget.World world -> { // what usually opens the way, from the Overworld
                 if (level.dimension() != Level.OVERWORLD) break;
-                var way = w.id().equals(Level.NETHER.location())
+                var way = world.id().equals(Level.NETHER.location())
                         ? StructureTags.RUINED_PORTAL
-                        : w.id().equals(Level.END.location()) ? StructureTags.EYE_OF_ENDER_LOCATED : null;
+                        : world.id().equals(Level.END.location()) ? StructureTags.EYE_OF_ENDER_LOCATED : null;
                 if (way != null)
                     placeRoute(
                             player, catalog, new CompassTarget(CompassTarget.Kind.STRUCTURE_TAG, way.location()), out);
@@ -171,19 +171,19 @@ public final class MissionRoutes {
         }
         // "It lives right here" goes last: it leads nowhere.
         out.sort(Comparator.comparing(r -> !leads(r)));
-        out.replaceAll(r -> new Route(
-                r.label(),
+        out.replaceAll(route -> new Route(
+                route.label(),
                 0,
                 refund -> {
-                    if (leads(r)) GuideManager.NEXT.put(player.getUUID(), ask);
+                    if (leads(route)) GuideManager.NEXT.put(player.getUUID(), ask);
                     try {
-                        r.run().accept(refund);
+                        route.run().accept(refund);
                     } finally {
                         GuideManager.NEXT.remove(player.getUUID()); // not used after all
                     }
                 },
                 false,
-                r.view()));
+                route.view()));
         return out;
     }
 
@@ -238,8 +238,8 @@ public final class MissionRoutes {
         TargetCatalog catalog = TargetCatalog.get(level);
         List<Holder<Structure>> structures = new ArrayList<>();
         for (ResourceLocation id : ids) {
-            if (!catalog.contains(new CompassTarget(CompassTarget.Kind.STRUCTURE, id)))
-                continue; // not in this dimension
+            // not in this dimension
+            if (!catalog.contains(new CompassTarget(CompassTarget.Kind.STRUCTURE, id))) continue;
             reg.getHolder(ResourceKey.create(Registries.STRUCTURE, id)).ifPresent(structures::add);
         }
         if (!structures.isEmpty()) routes.add(structureRoute(player, level, structures, GuidingWindApi.Source.MISSION));
@@ -382,8 +382,8 @@ public final class MissionRoutes {
 
     static List<GlobalPos> boards(ServerPlayer player) {
         List<GlobalPos> out = new ArrayList<>();
-        for (Tag t : player.getPersistentData().getList(BOARDS_TAG, Tag.TAG_COMPOUND)) {
-            CompoundTag c = (CompoundTag) t;
+        for (Tag tag : player.getPersistentData().getList(BOARDS_TAG, Tag.TAG_COMPOUND)) {
+            CompoundTag c = (CompoundTag) tag;
             ResourceLocation dim = ResourceLocation.tryParse(c.getString("dim"));
             if (dim != null)
                 out.add(GlobalPos.of(ResourceKey.create(Registries.DIMENSION, dim), BlockPos.of(c.getLong("pos"))));

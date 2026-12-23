@@ -114,32 +114,31 @@ public final class ItemValues {
             case EPIC -> 150;
             default -> 150
                     * (1
-                            << Math.min(
-                                    4,
-                                    stack.getRarity().ordinal()
-                                            - 3)); // a modded rarity (NeoForge lets mods add some): above epic
+                            // a modded rarity (NeoForge lets mods add some): above epic
+                            << Math.min(4, stack.getRarity().ordinal() - 3));
         };
     }
 
     /** Computes every value. Call off the server thread. */
     static void compute(MinecraftServer server) {
-        Map<Item, Double> v = new HashMap<>();
+        Map<Item, Double> worth = new HashMap<>();
         // 1. Bases. Specific items override tag values; first tag listed wins among tags.
         for (var e : BASE.entrySet()) {
             String k = e.getKey();
             if (k.startsWith("#")) {
                 TagKey<Item> tag = TagKey.create(Registries.ITEM, ResourceLocation.parse(k.substring(1)));
-                for (Holder<Item> h : BuiltInRegistries.ITEM.getTagOrEmpty(tag)) v.putIfAbsent(h.value(), e.getValue());
+                for (Holder<Item> h : BuiltInRegistries.ITEM.getTagOrEmpty(tag))
+                    worth.putIfAbsent(h.value(), e.getValue());
             }
         }
         for (var e : BASE.entrySet()) {
             if (!e.getKey().startsWith("#")) {
                 BuiltInRegistries.ITEM
                         .getOptional(ResourceLocation.parse(e.getKey()))
-                        .ifPresent(i -> v.put(i, e.getValue()));
+                        .ifPresent(i -> worth.put(i, e.getValue()));
             }
         }
-        Map<Item, Double> base = new HashMap<>(v);
+        Map<Item, Double> base = new HashMap<>(worth);
         // 2. Recipes, fixed point (cheapest recipe wins, base values are never overwritten).
         var access = server.registryAccess();
         var recipes = server.getRecipeManager().getRecipes();
@@ -157,7 +156,7 @@ public final class ItemValues {
                         if (ing.isEmpty()) continue;
                         double best = Double.MAX_VALUE;
                         for (ItemStack s : ing.getItems()) {
-                            Double iv = v.get(s.getItem());
+                            Double iv = worth.get(s.getItem());
                             best = Math.min(best, iv != null ? iv : rarityValue(s));
                         }
                         if (best == Double.MAX_VALUE) {
@@ -168,18 +167,19 @@ public final class ItemValues {
                     }
                     if (!known || sum <= 0) continue;
                     double val = sum / Math.max(1, out.getCount());
-                    Double old = v.get(out.getItem());
+                    Double old = worth.get(out.getItem());
                     if (old == null || val < old - 1.0E-6) {
-                        v.put(out.getItem(), val);
+                        worth.put(out.getItem(), val);
                         changed = true;
                     }
                 } catch (RuntimeException | LinkageError e) {
+                    // listed in the log with the others, once all recipes are read
                     unreadable.add(rh.id());
                 }
             }
             if (!changed) break;
         }
-        values = v;
+        values = worth;
     }
 
     private ItemValues() {}

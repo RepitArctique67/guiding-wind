@@ -109,8 +109,10 @@ public record OpenCompassPayload(
         }
     }
 
-    /** One way to a mission: label, price in levels (0 = free), and what the book draws: a preview id, "mob:<entity id>", or nothing. */
-    /** {@code hearts}: the price is in health points (1 = half a heart) instead of XP levels (Bestiary). */
+    /**
+     * One way to a mission: label, price in levels (0 = free), and what the book draws: a preview id, "mob:<entity id>", or nothing.
+     * {@code hearts}: the price is in health points (1 = half a heart) instead of XP levels (Bestiary).
+     */
     public record RouteEntry(Component label, int cost, boolean hearts, String view) {
         public static final StreamCodec<RegistryFriendlyByteBuf, RouteEntry> STREAM_CODEC = StreamCodec.composite(
                 ComponentSerialization.STREAM_CODEC,
@@ -124,8 +126,7 @@ public record OpenCompassPayload(
                 RouteEntry::new);
     }
 
-    /** An active mission (key = how the server finds it again), its source mod and its routes. */
-    /** An active mission (or Bestiary mob): key, title, icon, source, routes, and its tier (0 = not tiered). */
+    /** An active mission or a Bestiary mob: key (how the server finds it again), title, icon, source mod, routes, tier (0 = not tiered). */
     public record MissionEntry(
             String key, Component title, ItemStack icon, Component source, List<RouteEntry> routes, int tier) {
         public static final StreamCodec<RegistryFriendlyByteBuf, MissionEntry> STREAM_CODEC = StreamCodec.composite(
@@ -211,16 +212,16 @@ public record OpenCompassPayload(
             b.writeVarInt(bottom).writeVarInt(top).writeResourceLocation(ground);
         }
 
-        private static Dim read(RegistryFriendlyByteBuf b) {
+        private static Dim read(RegistryFriendlyByteBuf buf) {
             return new Dim(
-                    b.readResourceLocation(),
-                    b.readVarInt(),
-                    b.readVarInt(),
-                    b.readVarInt(),
-                    b.readInt(),
-                    b.readVarInt(),
-                    b.readVarInt(),
-                    b.readResourceLocation());
+                    buf.readResourceLocation(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readInt(),
+                    buf.readVarInt(),
+                    buf.readVarInt(),
+                    buf.readResourceLocation());
         }
     }
 

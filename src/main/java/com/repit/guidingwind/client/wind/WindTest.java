@@ -1,6 +1,7 @@
 package com.repit.guidingwind.client.wind;
 
 import com.repit.guidingwind.GuidingWind;
+import com.repit.guidingwind.client.Palette;
 import com.repit.guidingwind.client.WindGuide;
 import com.repit.guidingwind.client.WindStreakParticle;
 import com.repit.guidingwind.registry.ModRegistry;
@@ -53,7 +54,7 @@ public final class WindTest {
     }
 
     @SubscribeEvent
-    public static void onTick(ClientTickEvent.Post e) {
+    public static void onTick(ClientTickEvent.Post event) {
         if (ticksLeft <= 0) return;
         var mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || WindGuide.active()) {
@@ -107,8 +108,8 @@ public final class WindTest {
     public static void onHud(RenderGuiEvent.Post e) {
         if (!debug) return;
         var mc = Minecraft.getInstance();
-        var g = e.getGuiGraphics();
-        int x = g.guiWidth() - 170, y = 6;
+        var graphics = e.getGuiGraphics();
+        int x = graphics.guiWidth() - 170, y = 6;
         int fps = Math.max(1, mc.getFps());
         String dist = target != null && mc.player != null && running()
                 ? String.format("%.1f", Math.sqrt(mc.player.distanceToSqr(target)))
@@ -123,8 +124,9 @@ public final class WindTest {
             Component.translatable("screen.guidingwind.workshop.debug.distance", dist)
                     .getString()
         };
-        g.fill(x - 4, y - 3, x + 166, y + lines.length * 10 + 1, 0x90000000);
-        for (int i = 0; i < lines.length; i++) g.drawString(mc.font, lines[i], x, y + i * 10, 0xFFE8DCC0, false);
+        graphics.fill(x - 4, y - 3, x + 166, y + lines.length * 10 + 1, 0x90000000);
+        for (int i = 0; i < lines.length; i++)
+            graphics.drawString(mc.font, lines[i], x, y + i * 10, Palette.TEXT, false);
     }
 
     private WindTest() {}

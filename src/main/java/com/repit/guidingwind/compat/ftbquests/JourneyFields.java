@@ -48,34 +48,34 @@ final class JourneyFields {
 
     /** What was filled in, written as everywhere else. */
     JsonObject json() {
-        JsonObject j = new JsonObject();
+        JsonObject json = new JsonObject();
         texts.forEach((k, v) -> {
-            if (!v.isBlank()) j.addProperty(k, v);
+            if (!v.isBlank()) json.addProperty(k, v);
         });
         yes.forEach((k, v) -> {
-            if (v) j.addProperty(k, true);
+            if (v) json.addProperty(k, true);
         });
-        if (arrival > 0) j.addProperty("arrival_radius", arrival);
-        return j;
+        if (arrival > 0) json.addProperty("arrival_radius", arrival);
+        return json;
     }
 
     void write(CompoundTag nbt) {
-        CompoundTag t = new CompoundTag();
+        CompoundTag tag = new CompoundTag();
         texts.forEach((k, v) -> {
-            if (!v.isBlank()) t.putString(k, v);
+            if (!v.isBlank()) tag.putString(k, v);
         });
         yes.forEach((k, v) -> {
-            if (v) t.putBoolean(k, true);
+            if (v) tag.putBoolean(k, true);
         });
-        if (arrival > 0) t.putInt("arrival_radius", arrival);
-        if (!t.isEmpty()) nbt.put(KEY, t);
+        if (arrival > 0) tag.putInt("arrival_radius", arrival);
+        if (!tag.isEmpty()) nbt.put(KEY, tag);
     }
 
     void read(CompoundTag nbt) {
-        CompoundTag t = nbt.getCompound(KEY);
-        for (String k : TEXTS) texts.put(k, t.getString(k));
-        for (String k : YES) yes.put(k, t.getBoolean(k));
-        arrival = t.getInt("arrival_radius");
+        CompoundTag tag = nbt.getCompound(KEY);
+        for (String k : TEXTS) texts.put(k, tag.getString(k));
+        for (String k : YES) yes.put(k, tag.getBoolean(k));
+        arrival = tag.getInt("arrival_radius");
     }
 
     void write(RegistryFriendlyByteBuf buffer) {
@@ -91,25 +91,25 @@ final class JourneyFields {
 
     // ------------------------------------------------------------------ the editor (client)
 
-    void edit(ConfigGroup c) {
+    void edit(ConfigGroup group) {
         order = 0;
-        line(c, "target");
-        pick(c, "target_type", TYPES);
-        pick(c, "mode", MODES);
-        line(c, "guide");
-        line(c, "wind");
-        pick(c, "trail", TRAILS);
+        line(group, "target");
+        pick(group, "target_type", TYPES);
+        pick(group, "mode", MODES);
+        line(group, "guide");
+        line(group, "wind");
+        pick(group, "trail", TRAILS);
         for (String k : YES)
-            c.addBool(k, yes.getOrDefault(k, false), v -> yes.put(k, v), false)
+            group.addBool(k, yes.getOrDefault(k, false), v -> yes.put(k, v), false)
                     .setNameKey(NAME + k)
                     .setOrder(++order);
-        c.addInt("arrival_radius", arrival, v -> arrival = v, 0, 0, 256)
+        group.addInt("arrival_radius", arrival, v -> arrival = v, 0, 0, 256)
                 .setNameKey(NAME + "arrival_radius")
                 .setOrder(++order);
-        line(c, "message");
-        line(c, "arrival_message");
-        line(c, "dimension");
-        line(c, "use");
+        line(group, "message");
+        line(group, "arrival_message");
+        line(group, "dimension");
+        line(group, "use");
     }
 
     /** FTB Quests sorts its settings by name, unless told otherwise. */
@@ -119,15 +119,15 @@ final class JourneyFields {
         c.addString(k, text(k), v -> set(k, v), "").setNameKey(NAME + k).setOrder(++order);
     }
 
-    private void pick(ConfigGroup c, String k, List<String> choices) {
+    private void pick(ConfigGroup c, String key, List<String> choices) {
         c.addEnum(
-                        k,
-                        choices.contains(text(k)) ? text(k) : "",
-                        v -> set(k, v),
+                        key,
+                        choices.contains(text(key)) ? text(key) : "",
+                        v -> set(key, v),
                         NameMap.of("", choices)
-                                .name(v -> Component.translatable(NAME + k + "." + (v.isEmpty() ? "default" : v)))
+                                .name(v -> Component.translatable(NAME + key + "." + (v.isEmpty() ? "default" : v)))
                                 .create())
-                .setNameKey(NAME + k)
+                .setNameKey(NAME + key)
                 .setOrder(++order);
     }
 }

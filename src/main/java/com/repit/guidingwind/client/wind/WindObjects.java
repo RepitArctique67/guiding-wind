@@ -14,6 +14,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -85,21 +86,21 @@ public final class WindObjects {
     }
 
     /** The first choice of a subject that can be drawn here, or null. */
-    public static String usable(WindDef d) {
-        for (String choice : d.subject().split("\\|")) {
-            String s = choice.trim();
-            if (SafeDraw.failed(s)) continue;
-            if (s.startsWith("gecko:")) {
-                if (GECKO && GeckoWinds.has(s.substring(6))) return s;
-            } else if (s.startsWith("model:")) {
-                if (frame(s, 0) != null) return s;
+    public static String usable(WindDef wind) {
+        for (String choice : wind.subject().split("\\|")) {
+            String subject = choice.trim();
+            if (SafeDraw.failed(subject)) continue;
+            if (subject.startsWith("gecko:")) {
+                if (GECKO && GeckoWinds.has(subject.substring(6))) return subject;
+            } else if (subject.startsWith("model:")) {
+                if (frame(subject, 0) != null) return subject;
             } else {
-                ResourceLocation id = ResourceLocation.tryParse(s);
+                ResourceLocation id = ResourceLocation.tryParse(subject);
                 if (id != null
-                        && !s.isEmpty()
-                        && (d.family().equals("ally") && BuiltInRegistries.ENTITY_TYPE.containsKey(id)
+                        && !subject.isEmpty()
+                        && (wind.family().equals("ally") && BuiltInRegistries.ENTITY_TYPE.containsKey(id)
                                 || BuiltInRegistries.BLOCK.containsKey(id)
-                                || BuiltInRegistries.ITEM.containsKey(id))) return s;
+                                || BuiltInRegistries.ITEM.containsKey(id))) return subject;
             }
         }
         return null;
@@ -107,13 +108,13 @@ public final class WindObjects {
 
     /** The floor near this height (in a cave as outdoors), or the water's surface. */
     private static double floor(ClientLevel level, double x, double y, double z) {
-        var m = new BlockPos.MutableBlockPos();
+        var cursor = new BlockPos.MutableBlockPos();
         for (int by = (int) Math.floor(y + 1.5); by > y - 24; by--) {
-            m.set((int) Math.floor(x), by, (int) Math.floor(z));
-            var s = level.getBlockState(m);
-            if (s.is(BlockTags.LEAVES)) continue;
-            if (!s.getFluidState().isEmpty()) return by + 0.9;
-            var shape = s.getCollisionShape(level, m);
+            cursor.set((int) Math.floor(x), by, (int) Math.floor(z));
+            var state = level.getBlockState(cursor);
+            if (state.is(BlockTags.LEAVES)) continue;
+            if (!state.getFluidState().isEmpty()) return by + 0.9;
+            var shape = state.getCollisionShape(level, cursor);
             if (!shape.isEmpty()) return by + shape.max(Direction.Axis.Y);
         }
         return y;
@@ -152,16 +153,16 @@ public final class WindObjects {
     /** One more object of this wind at {@code pos}, heading along {@code dir} (unit, horizontal). */
     public static void spawn(String style, Vec3 pos, Vec3 dir) {
         if (LIVE.size() >= MAX) return;
-        WindDef d = WindPacks.of(style);
-        String id = usable(d);
+        WindDef wind = WindPacks.of(style);
+        String id = usable(wind);
         if (id == null) return;
-        boolean ally = d.family().equals("ally");
-        double sp = (ally ? 0.12 : 0.16) * d.speed();
-        LIVE.add(new Obj(ally, id, d, pos, dir.scale(sp), (int) ((ally ? 160 : 120) * d.lifetime())));
+        boolean ally = wind.family().equals("ally");
+        double sp = (ally ? 0.12 : 0.16) * wind.speed();
+        LIVE.add(new Obj(ally, id, wind, pos, dir.scale(sp), (int) ((ally ? 160 : 120) * wind.lifetime())));
     }
 
     @SubscribeEvent
-    public static void onTick(ClientTickEvent.Post e) {
+    public static void onTick(ClientTickEvent.Post event) {
         var level = Minecraft.getInstance().level;
         if (level != world) { // another world: nothing of the last one is kept
             world = level;
@@ -170,53 +171,53 @@ public final class WindObjects {
         }
         if (level == null) return;
         for (Iterator<Obj> it = LIVE.iterator(); it.hasNext(); ) {
-            Obj o = it.next();
-            o.prev = o.pos;
-            o.spinO = o.spin;
-            if (++o.age > o.life) {
+            Obj object = it.next();
+            object.prev = object.pos;
+            object.spinO = object.spin;
+            if (++object.age > object.life) {
                 it.remove();
                 continue;
             }
-            Vec3 next = o.pos.add(o.vel);
-            if (o.ally) { // float ahead, about 1.5 blocks over the ground, bobbing
-                double ground = floor(level, next.x, o.pos.y, next.z);
-                double y = Math.max(ground + 1.5, next.y - 0.05) + Math.sin(o.age * 0.15) * 0.04;
-                o.pos = new Vec3(next.x, o.pos.y + (y - o.pos.y) * 0.2, next.z);
+            Vec3 next = object.pos.add(object.vel);
+            if (object.ally) { // float ahead, about 1.5 blocks over the ground, bobbing
+                double ground = floor(level, next.x, object.pos.y, next.z);
+                double y = Math.max(ground + 1.5, next.y - 0.05) + Math.sin(object.age * 0.15) * 0.04;
+                object.pos = new Vec3(next.x, object.pos.y + (y - object.pos.y) * 0.2, next.z);
             } else { // roll on the ground, hopping a little over bumps
-                double ground = floor(level, next.x, o.pos.y, next.z);
-                boolean walks = o.subject.startsWith("gecko:"); // its own animation moves it: no roll, no hop
-                double lift = walks ? 0 : 0.3 + Math.abs(Math.sin(o.age * 0.25)) * 0.35;
-                o.pos = new Vec3(next.x, o.pos.y + (ground + lift - o.pos.y) * 0.4, next.z);
-                o.spin += (float) (o.vel.length() * 60);
+                double ground = floor(level, next.x, object.pos.y, next.z);
+                boolean walks = object.subject.startsWith("gecko:"); // its own animation moves it: no roll, no hop
+                double lift = walks ? 0 : 0.3 + Math.abs(Math.sin(object.age * 0.25)) * 0.35;
+                object.pos = new Vec3(next.x, object.pos.y + (ground + lift - object.pos.y) * 0.4, next.z);
+                object.spin += (float) (object.vel.length() * 60);
             }
         }
     }
 
     @SubscribeEvent
-    public static void onRender(RenderLevelStageEvent e) {
-        if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || LIVE.isEmpty()) return;
+    public static void onRender(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || LIVE.isEmpty()) return;
         var mc = Minecraft.getInstance();
         if (mc.level == null) return;
-        float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false);
-        Vec3 cam = e.getCamera().getPosition();
-        PoseStack pose = e.getPoseStack();
+        float pt = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        Vec3 cam = event.getCamera().getPosition();
+        PoseStack pose = event.getPoseStack();
         var buffers = mc.renderBuffers().bufferSource();
-        for (Obj o : LIVE) {
-            Vec3 p = o.prev.lerp(o.pos, pt);
-            int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(p));
-            if (o.def.light() >= 15) light = 0xF000F0;
-            float fade = Math.min(1, Math.min(o.age / 10f, (o.life - o.age) / 10f));
-            float s = (float) (o.def.length() * fade);
+        for (Obj object : LIVE) {
+            Vec3 place = object.prev.lerp(object.pos, pt);
+            int light = LevelRenderer.getLightColor(mc.level, BlockPos.containing(place));
+            if (object.def.light() >= 15) light = LightTexture.FULL_BRIGHT;
+            float fade = Math.min(1, Math.min(object.age / 10f, (object.life - object.age) / 10f));
+            float s = (float) (object.def.length() * fade);
             pose.pushPose();
-            pose.translate(p.x - cam.x, p.y - cam.y, p.z - cam.z);
+            pose.translate(place.x - cam.x, place.y - cam.y, place.z - cam.z);
             draw(
-                    o.subject,
-                    o.ally,
-                    o.def,
-                    o.vel.x,
-                    o.vel.z,
-                    o.spinO + (o.spin - o.spinO) * pt,
-                    o.age,
+                    object.subject,
+                    object.ally,
+                    object.def,
+                    object.vel.x,
+                    object.vel.z,
+                    object.spinO + (object.spin - object.spinO) * pt,
+                    object.age,
                     pt,
                     s,
                     fade,
@@ -238,7 +239,7 @@ public final class WindObjects {
             float spin,
             int age,
             float pt,
-            float s,
+            float size,
             float fade,
             int light,
             PoseStack pose,
@@ -253,10 +254,10 @@ public final class WindObjects {
             ResourceLocation id0 = subject.startsWith("gecko:") || subject.startsWith("model:")
                     ? null
                     : ResourceLocation.tryParse(subject);
-            if (subject.startsWith(
-                    "gecko:")) { // animated GeckoLib model, facing its way (front = north, as in Blockbench)
+            // animated GeckoLib model, facing its way (front = north, as in Blockbench)
+            if (subject.startsWith("gecko:")) {
                 pose.mulPose(Axis.YP.rotationDegrees(180 - yaw));
-                pose.scale(s, s, s);
+                pose.scale(size, size, size);
                 GeckoWinds.render(subject.substring(6), pose, look, light, pt);
             } else if (ally && id0 != null && BuiltInRegistries.ENTITY_TYPE.containsKey(id0)) {
                 Entity ghost = GHOSTS.get(id0);
@@ -269,16 +270,16 @@ public final class WindObjects {
                         le.yBodyRot = le.yBodyRotO = le.yHeadRot = le.yHeadRotO = yaw;
                     }
                     ghost.tickCount = age;
-                    pose.scale(s, s, s);
+                    pose.scale(size, size, size);
                     mc.getEntityRenderDispatcher().render(ghost, 0, 0, 0, yaw, pt, pose, look, light);
                 }
             } else {
                 pose.mulPose(Axis.YP.rotationDegrees((float) Math.toDegrees(Math.atan2(dx, dz))));
                 pose.mulPose(Axis.XP.rotationDegrees(spin));
-                pose.scale(s * 0.8f, s * 0.8f, s * 0.8f);
+                pose.scale(size * 0.8f, size * 0.8f, size * 0.8f);
                 var block = BuiltInRegistries.BLOCK.getOptional(id0);
-                if (subject.startsWith(
-                        "model:")) { // an imported Blockbench model; several (comma-separated) play as frames
+                // an imported Blockbench model; several (comma-separated) play as frames
+                if (subject.startsWith("model:")) {
                     var model = frame(subject, age);
                     if (model != null) {
                         pose.translate(-0.5, -0.5, -0.5);

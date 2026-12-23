@@ -23,35 +23,37 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  */
 public final class Network {
     public static void register(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar r = event.registrar("1");
+        PayloadRegistrar registrar = event.registrar("1");
         // to the client
-        r.playToClient(WindRulesPayload.TYPE, WindRulesPayload.STREAM_CODEC, (p, ctx) -> ClientHooks.onWindRules(p));
-        r.playToClient(
+        registrar.playToClient(
+                WindRulesPayload.TYPE, WindRulesPayload.STREAM_CODEC, (p, ctx) -> ClientHooks.onWindRules(p));
+        registrar.playToClient(
                 OpenCompassPayload.TYPE, OpenCompassPayload.STREAM_CODEC, (p, ctx) -> ClientHooks.openCompass(p));
-        r.playToClient(GuidePayload.TYPE, GuidePayload.STREAM_CODEC, (p, ctx) -> ClientHooks.onGuide(p));
-        r.playToClient(
+        registrar.playToClient(GuidePayload.TYPE, GuidePayload.STREAM_CODEC, (p, ctx) -> ClientHooks.onGuide(p));
+        registrar.playToClient(
                 ExitRoutePayload.TYPE, ExitRoutePayload.STREAM_CODEC, (p, ctx) -> ClientHooks.onExitRoute(p.route()));
-        r.playToClient(SoulTrailsPayload.TYPE, SoulTrailsPayload.STREAM_CODEC, (p, ctx) -> ClientHooks.onSouls(p));
-        r.playToClient(
+        registrar.playToClient(
+                SoulTrailsPayload.TYPE, SoulTrailsPayload.STREAM_CODEC, (p, ctx) -> ClientHooks.onSouls(p));
+        registrar.playToClient(
                 GuideAccessPayload.TYPE, GuideAccessPayload.STREAM_CODEC, (p, ctx) -> ClientHooks.onGuideAccess(p));
-        r.playToClient(
+        registrar.playToClient(
                 DimensionPlacesPayload.TYPE, DimensionPlacesPayload.STREAM_CODEC, (p, ctx) -> ClientHooks.onPlaces(p));
 
         // both ways: asked by the client, answered by the server
         bothWays(
-                r,
+                registrar,
                 WindSharePayload.TYPE,
                 WindSharePayload.STREAM_CODEC,
                 ServerRequests::shareWind,
                 p -> ClientHooks.onSharedWind(p));
         bothWays(
-                r,
+                registrar,
                 StructurePreviewPayload.TYPE,
                 StructurePreviewPayload.STREAM_CODEC,
                 ServerRequests::preview,
                 p -> ClientHooks.onPreview(p));
         bothWays(
-                r,
+                registrar,
                 GroupMembersPayload.TYPE,
                 GroupMembersPayload.STREAM_CODEC,
                 ServerRequests::members,
@@ -59,46 +61,58 @@ public final class Network {
 
         // to the server
         toServer(
-                r,
+                registrar,
                 QuestChoicePayload.TYPE,
                 QuestChoicePayload.STREAM_CODEC,
                 (p, player) -> Quests.choose(player.getUUID(), new Quests.Choice(p.most(), p.takeover())));
-        toServer(r, BoardRequestPayload.TYPE, BoardRequestPayload.STREAM_CODEC, ServerRequests::board);
+        toServer(registrar, BoardRequestPayload.TYPE, BoardRequestPayload.STREAM_CODEC, ServerRequests::board);
         toServer(
-                r,
+                registrar,
                 GuideEditPayload.TYPE,
                 GuideEditPayload.STREAM_CODEC,
                 (p, player) -> Guides.act(player, p.action(), p.key(), p.data()));
         toServer(
-                r,
+                registrar,
                 DimensionRequestPayload.TYPE,
                 DimensionRequestPayload.STREAM_CODEC,
                 (p, player) -> Dimensions.send(player, p.dimension()));
-        toServer(r, RevealPreviewPayload.TYPE, RevealPreviewPayload.STREAM_CODEC, ServerRequests::reveal);
-        toServer(r, UnlockTierPayload.TYPE, UnlockTierPayload.STREAM_CODEC, ServerRequests::unlockTier);
-        toServer(r, ExitRequestPayload.TYPE, ExitRequestPayload.STREAM_CODEC, ServerRequests::exitRoute);
-        toServer(r, GustPayload.TYPE, GustPayload.STREAM_CODEC, (p, player) -> GustCost.request(player));
+        toServer(registrar, RevealPreviewPayload.TYPE, RevealPreviewPayload.STREAM_CODEC, ServerRequests::reveal);
+        toServer(registrar, UnlockTierPayload.TYPE, UnlockTierPayload.STREAM_CODEC, ServerRequests::unlockTier);
+        toServer(registrar, ExitRequestPayload.TYPE, ExitRequestPayload.STREAM_CODEC, ServerRequests::exitRoute);
+        toServer(registrar, GustPayload.TYPE, GustPayload.STREAM_CODEC, (p, player) -> GustCost.request(player));
         toServer(
-                r,
+                registrar,
                 ConstellationFoundPayload.TYPE,
                 ConstellationFoundPayload.STREAM_CODEC,
                 (p, player) -> Astronomy.constellation(player, p.name()));
         toServer(
-                r,
+                registrar,
                 EchoObservedPayload.TYPE,
                 EchoObservedPayload.STREAM_CODEC,
                 (p, player) -> Astronomy.observed(player));
-        toServer(r, InsertBookmarkPayload.TYPE, InsertBookmarkPayload.STREAM_CODEC, ServerRequests::insertBookmark);
-        toServer(r, StopGuidePayload.TYPE, StopGuidePayload.STREAM_CODEC, (p, player) -> GuidingWindApi.stop(player));
-        toServer(r, UseEchoPayload.TYPE, UseEchoPayload.STREAM_CODEC, (p, player) -> Astronomy.use(player, p.name()));
-        toServer(r, AtlasRoutePayload.TYPE, AtlasRoutePayload.STREAM_CODEC, ServerRequests::atlasRoute);
-        toServer(r, DivinePayload.TYPE, DivinePayload.STREAM_CODEC, ServerRequests::divine);
         toServer(
-                r,
+                registrar,
+                InsertBookmarkPayload.TYPE,
+                InsertBookmarkPayload.STREAM_CODEC,
+                ServerRequests::insertBookmark);
+        toServer(
+                registrar,
+                StopGuidePayload.TYPE,
+                StopGuidePayload.STREAM_CODEC,
+                (p, player) -> GuidingWindApi.stop(player));
+        toServer(
+                registrar,
+                UseEchoPayload.TYPE,
+                UseEchoPayload.STREAM_CODEC,
+                (p, player) -> Astronomy.use(player, p.name()));
+        toServer(registrar, AtlasRoutePayload.TYPE, AtlasRoutePayload.STREAM_CODEC, ServerRequests::atlasRoute);
+        toServer(registrar, DivinePayload.TYPE, DivinePayload.STREAM_CODEC, ServerRequests::divine);
+        toServer(
+                registrar,
                 SelectMissionRoutePayload.TYPE,
                 SelectMissionRoutePayload.STREAM_CODEC,
                 (p, player) -> Missions.select(player, p.mission(), p.route()));
-        toServer(r, SelectTargetPayload.TYPE, SelectTargetPayload.STREAM_CODEC, ServerRequests::selectTarget);
+        toServer(registrar, SelectTargetPayload.TYPE, SelectTargetPayload.STREAM_CODEC, ServerRequests::selectTarget);
     }
 
     private static <T extends CustomPacketPayload> void toServer(

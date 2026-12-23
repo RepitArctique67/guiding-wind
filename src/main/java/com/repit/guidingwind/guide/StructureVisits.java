@@ -76,10 +76,10 @@ public final class StructureVisits {
         if (!visited(player, here)) add(player, here);
         var manager = level.structureManager();
         var registry = level.registryAccess().registryOrThrow(Registries.STRUCTURE);
-        for (Structure s : manager.getAllStructuresAt(pos).keySet()) {
-            ResourceLocation id = registry.getKey(s);
+        for (Structure structure : manager.getAllStructuresAt(pos).keySet()) {
+            ResourceLocation id = registry.getKey(structure);
             if (id == null || visited(player, id.toString())) continue;
-            if (!manager.getStructureWithPieceAt(pos, s).isValid()) continue;
+            if (!manager.getStructureWithPieceAt(pos, structure).isValid()) continue;
             add(player, id.toString());
         }
         // The biome the player stands in: its floating-island preview opens (same lock as the structures).
@@ -124,10 +124,10 @@ public final class StructureVisits {
         }
         int left = revealCost();
         for (int i = 0; i < inv.getContainerSize() && left > 0; i++) {
-            ItemStack s = inv.getItem(i);
-            if (!s.is(Items.EMERALD)) continue;
-            int take = Math.min(left, s.getCount());
-            s.shrink(take);
+            ItemStack stack = inv.getItem(i);
+            if (!stack.is(Items.EMERALD)) continue;
+            int take = Math.min(left, stack.getCount());
+            stack.shrink(take);
             left -= take;
         }
         add(player, id);

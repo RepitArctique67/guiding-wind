@@ -16,8 +16,8 @@ public final class WindSpawner {
         style = WindSkin.draw(style); // the plain wind wears Windy's sprites when that mod is there
         switch (WindPacks.custom(style) ? "custom" : style) {
             case "tumbleweed", "ally" -> {
-                if (!WindObjects.drawable(style))
-                    return spawn(level, "own", x, y, z, vx, vy, vz); // nothing to draw here: the plain wind
+                // nothing to draw here: the plain wind
+                if (!WindObjects.drawable(style)) return spawn(level, "own", x, y, z, vx, vy, vz);
                 if (level.random.nextInt(12) != 0) return true; // a few at a time: they are big
                 double h = Math.sqrt(vx * vx + vz * vz);
                 if (h < 1e-6) return false;
@@ -27,9 +27,9 @@ public final class WindSpawner {
             case "custom" -> {
                 WindDef mix = WindPacks.of(style); // any particles, each one carried by the same wind
                 int n = mix.particles().size(), first = n == 0 ? 0 : level.random.nextInt(n);
-                Particle p = null;
-                for (int i = 0; i < n && p == null; i++)
-                    p = WindParticles.make(
+                Particle particle = null;
+                for (int i = 0; i < n && particle == null; i++)
+                    particle = WindParticles.make(
                             mix.particles().get((first + i) % n),
                             x,
                             y,
@@ -37,15 +37,15 @@ public final class WindSpawner {
                             vx,
                             vy,
                             vz); // one picked at random among those that work here
-                if (p == null)
-                    return spawn(level, "own", x, y, z, vx, vy, vz); // none left (their mod is gone): the plain wind
+                // none left (their mod is gone): the plain wind
+                if (particle == null) return spawn(level, "own", x, y, z, vx, vy, vz);
                 // One that draws nothing only spawns others where it stands: nothing to carry.
                 Minecraft.getInstance()
                         .particleEngine
                         .add(
-                                p.getRenderType() == ParticleRenderType.NO_RENDER
-                                        ? p
-                                        : new WindRider(level, x, y, z, vx, vy, vz, p, mix));
+                                particle.getRenderType() == ParticleRenderType.NO_RENDER
+                                        ? particle
+                                        : new WindRider(level, x, y, z, vx, vy, vz, particle, mix));
                 return true;
             }
             default -> {

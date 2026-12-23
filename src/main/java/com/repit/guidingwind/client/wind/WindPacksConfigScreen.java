@@ -1,6 +1,7 @@
 package com.repit.guidingwind.client.wind;
 
 import com.repit.guidingwind.client.GuideScreen;
+import com.repit.guidingwind.client.Palette;
 import com.repit.guidingwind.client.screen.Leather;
 import com.repit.guidingwind.compat.livingwind.LivingWindLink;
 import com.repit.guidingwind.compat.livingwind.LivingWindScreen;
@@ -61,22 +62,23 @@ public class WindPacksConfigScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
-        g.drawCenteredString(font, title, width / 2, 16, 0xFFFFFFFF);
-        g.drawString(
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        graphics.drawCenteredString(font, title, width / 2, 16, Palette.WHITE);
+        graphics.drawString(
                 font,
                 Component.translatable("screen.guidingwind.windpacks.loaded"),
                 width / 2 - 120,
                 76,
-                0xFFE8DCC0,
+                Palette.TEXT,
                 false);
         int y = 90;
-        for (WindDef d : WindPacks.all().values().stream()
+        for (WindDef wind : WindPacks.all().values().stream()
                 .sorted(Comparator.comparing(w -> w.id().toString()))
                 .toList()) {
             if (y > height - 88) break;
-            g.drawString(font, "• " + d.name() + "  (" + d.id() + ")", width / 2 - 114, y, 0xFFC8BCA0, false);
+            graphics.drawString(
+                    font, "• " + wind.name() + "  (" + wind.id() + ")", width / 2 - 114, y, Palette.NOTE, false);
             y += 11;
         }
     }

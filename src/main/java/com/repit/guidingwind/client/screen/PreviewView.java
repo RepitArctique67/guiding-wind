@@ -15,6 +15,7 @@ import com.repit.guidingwind.value.StructurePreview;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -83,13 +84,13 @@ public final class PreviewView extends BookPage {
         askAt = 0;
     }
 
-    void show(CompassTarget t) {
+    void show(CompassTarget target) {
         clear();
-        if (t == null) return;
-        if (t.kind().isTag()) {
-            group = t;
+        if (target == null) return;
+        if (target.kind().isTag()) {
+            group = target;
             askAt = System.currentTimeMillis() + PAUSE;
-        } else see((t.kind().isBiome() ? BiomePreview.PREFIX : "") + t.id());
+        } else see((target.kind().isBiome() ? BiomePreview.PREFIX : "") + target.id());
     }
 
     /** A single thing, by the name the server knows its preview by. */
@@ -162,7 +163,7 @@ public final class PreviewView extends BookPage {
     void draw(GuiGraphics g, int mouseX, int mouseY) {}
 
     /** In the frame of the page, between these two lines; a group keeps the last one for its arrows. */
-    void draw(GuiGraphics g, int top, int bottom, int mouseX, int mouseY) {
+    void draw(GuiGraphics graphics, int top, int bottom, int mouseX, int mouseY) {
         place(book.left(), 0);
         long now = System.currentTimeMillis();
         if (askAt != 0 && now >= askAt) {
@@ -179,24 +180,32 @@ public final class PreviewView extends BookPage {
                 && memberSince != 0
                 && now - memberSince > MEMBER_MS
                 && !over) turnTo(member + 1, true);
-        drawStructurePreview(g, top, members.size() > 1 ? bottom - 16 : bottom, mouseX, mouseY);
+        drawStructurePreview(graphics, top, members.size() > 1 ? bottom - 16 : bottom, mouseX, mouseY);
         if (members.size() > 1) { // which one of the group, and the two arrows
             int y = bottom - 16;
-            g.fill(listX, y, listX + listW, y + 1, RULE);
+            graphics.fill(listX, y, listX + listW, y + 1, RULE);
             String count = (member + 1) + "/" + members.size();
-            arrow(g, "\u2039", listX + 2, y, "screen.guidingwind.group.previous", member - 1, mouseX, mouseY);
-            arrow(g, "\u203A", listX + listW - 18, y, "screen.guidingwind.group.next", member + 1, mouseX, mouseY);
+            arrow(graphics, "\u2039", listX + 2, y, "screen.guidingwind.group.previous", member - 1, mouseX, mouseY);
+            arrow(
+                    graphics,
+                    "\u203A",
+                    listX + listW - 18,
+                    y,
+                    "screen.guidingwind.group.next",
+                    member + 1,
+                    mouseX,
+                    mouseY);
             int room = listW - 38 - font.width(count);
             String n = nameOf(members.get(member)).getString();
-            slide(g, n, listX + 17 + Math.max(0, room - font.width(n)) / 2, y + 3, room, INK, true);
-            g.drawString(font, count, listX + listW - 18 - font.width(count), y + 3, INK_SOFT, false);
+            slide(graphics, n, listX + 17 + Math.max(0, room - font.width(n)) / 2, y + 3, room, INK, true);
+            graphics.drawString(font, count, listX + listW - 18 - font.width(count), y + 3, INK_SOFT, false);
         }
     }
 
-    private void arrow(GuiGraphics g, String sign, int x, int y, String key, int to, int mouseX, int mouseY) {
+    private void arrow(GuiGraphics graphics, String sign, int x, int y, String key, int to, int mouseX, int mouseY) {
         boolean hover = !book.menuOpen() && mouseX >= x && mouseX < x + 16 && mouseY >= y && mouseY < y + 16;
-        raised(g, x + 1, y + 1, x + 15, y + 13, STRIP, hover);
-        g.drawString(font, sign, x + 6, y + 3, hover ? INK_RED : INK, false);
+        raised(graphics, x + 1, y + 1, x + 15, y + 13, STRIP, hover);
+        graphics.drawString(font, sign, x + 6, y + 3, hover ? INK_RED : INK, false);
         book.hits.add(new Hit(
                 x,
                 y,
@@ -219,26 +228,25 @@ public final class PreviewView extends BookPage {
     static double previewTurn, previewPitch = 0.55, previewZoom = 1;
 
     /** The structure's start piece as coloured ink dots turning slowly, or its silhouette when it was never visited. */
-    private void drawStructurePreview(GuiGraphics g, int top, int bottom, int mouseX, int mouseY) {
+    private void drawStructurePreview(GuiGraphics graphics, int top, int bottom, int mouseX, int mouseY) {
         boolean biome = previewFor != null && previewFor.startsWith(BiomePreview.PREFIX);
         int cx = listX + listW / 2, cy = (top + bottom) / 2;
-        var v = previewVoxels;
-        if (v == null || v.isEmpty()) {
+        var voxels = previewVoxels;
+        if (voxels == null || voxels.isEmpty()) {
             Component t = Component.translatable(
-                    v == null
+                    voxels == null
                             ? "screen.guidingwind.preview.loading"
                             : biome ? "screen.guidingwind.preview.none_biome" : "screen.guidingwind.preview.none");
             var lines = font.split(t, listW - 8);
             for (int i = 0; i < lines.size(); i++)
-                g.drawString(font, lines.get(i), listX + 4, cy - 10 + i * 10, INK_SOFT, false);
+                graphics.drawString(font, lines.get(i), listX + 4, cy - 10 + i * 10, INK_SOFT, false);
         } else {
             int minX = 255, minY = 255, minZ = 255, maxX = 0, maxY = 0, maxZ = 0;
-            int k = !v.isEmpty() && v.get(0) < 0 && v.get(0) > -100
-                    ? (int) -v.get(0)
-                    : 1; // cell size of a low-resolution model
-            for (long p : v) {
-                if (p < 0) continue;
-                int x = (int) (p & 255), y = (int) (p >> 8 & 255), z = (int) (p >> 16 & 255);
+            // cell size of a low-resolution model
+            int k = !voxels.isEmpty() && voxels.get(0) < 0 && voxels.get(0) > -100 ? (int) -voxels.get(0) : 1;
+            for (long packed : voxels) {
+                if (packed < 0) continue;
+                int x = (int) (packed & 255), y = (int) (packed >> 8 & 255), z = (int) (packed >> 16 & 255);
                 minX = Math.min(minX, x);
                 maxX = Math.max(maxX, x);
                 minY = Math.min(minY, y);
@@ -248,9 +256,9 @@ public final class PreviewView extends BookPage {
             }
             double ox = (minX + maxX) / 2.0, oy = (minY + maxY) / 2.0, oz = (minZ + maxZ) / 2.0;
             double size = k * Math.max(1, Math.max(maxX - minX, Math.max(maxY - minY, maxZ - minZ)));
-            long last = v.get(v.size() - 1);
-            boolean fixed =
-                    last == BiomePreview.FIXED_VIEW; // a cave: seen through its window, from the left, a little upward
+            long last = voxels.get(voxels.size() - 1);
+            // a cave: seen through its window, from the left, a little upward
+            boolean fixed = last == BiomePreview.FIXED_VIEW;
             boolean side = last == BiomePreview.SIDE_VIEW; // a slice of sea: flat, from the side, filling the frame
             // A sea slice shows its whole width (no zooming out past that), its sandy floor resting on the frame's
             // bottom.
@@ -269,9 +277,9 @@ public final class PreviewView extends BookPage {
                                                             * 2
                                                     + previewTurn,
                     pitch = side ? 0 : fixed ? previewPitch - 0.8 : previewPitch;
-            g.enableScissor(listX, top, listX + listW, bottom);
+            graphics.enableScissor(listX, top, listX + listW, bottom);
             if (side)
-                g.fillGradient(
+                graphics.fillGradient(
                         listX,
                         top,
                         listX + listW,
@@ -280,7 +288,7 @@ public final class PreviewView extends BookPage {
                         previewLocked ? 0xFF15110F : 0xFF0B2A55); // the sea behind
             // Real blocks with their textures, built once into a mesh (cheap to draw every frame), the whole turning
             // slowly.
-            var pose = g.pose();
+            var pose = graphics.pose();
             pose.pushPose();
             pose.translate(cx, side ? bottom - PORTHOLE : cy, 150); // a sea slice rests on the porthole window's bottom
             pose.scale((float) scale, (float) -scale, (float) scale);
@@ -288,45 +296,47 @@ public final class PreviewView extends BookPage {
             pose.mulPose(Axis.YP.rotation((float) yaw));
             pose.translate(-(ox + 0.5) * k, side ? -minY * k : -(oy + 0.5) * k, -(oz + 0.5) * k);
             pose.scale(k, k, k);
-            g.flush(); // the page's text first: the silhouette colour must touch only the blocks
+            graphics.flush(); // the page's text first: the silhouette colour must touch only the blocks
             boolean sketchy = last == StructurePreview.SILHOUETTE; // only the volumes could be drawn
             if (previewLocked || sketchy) RenderSystem.setShaderColor(0.08f, 0.06f, 0.05f, 1); // an ink silhouette
-            PreviewMesh.draw(v, pose);
+            PreviewMesh.draw(voxels, pose);
             // Liquids, blocks drawn by a block-entity renderer, and creatures: few, drawn each frame.
             Lighting.setupFor3DItems();
             var dispatcher = minecraft.getBlockRenderer();
             var buffers = minecraft.renderBuffers().bufferSource();
-            for (long p : v) {
-                if (p < 0) continue;
-                var state = Block.stateById((int) (p >>> 24));
+            for (long voxel : voxels) {
+                if (voxel < 0) continue;
+                var state = Block.stateById((int) (voxel >>> 24));
                 boolean liquid = state.getBlock() instanceof LiquidBlock;
                 if (!liquid && state.getRenderShape() != RenderShape.ENTITYBLOCK_ANIMATED) continue;
                 pose.pushPose();
-                pose.translate(p & 255, p >> 8 & 255, p >> 16 & 255);
+                pose.translate(voxel & 255, voxel >> 8 & 255, voxel >> 16 & 255);
                 if (liquid) waterTop(pose, buffers, state); // liquids have no block model
                 else if (!SafeDraw.failed(state.getBlock()))
                     SafeDraw.draw(
                             pose,
                             state.getBlock(),
                             () -> dispatcher.renderSingleBlock(
-                                    state, pose, buffers, 0xF000F0, OverlayTexture.NO_OVERLAY));
+                                    state, pose, buffers, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY));
                 pose.popPose();
             }
-            PreviewMesh.drawCreatures(v, pose, buffers, minX, maxX);
+            PreviewMesh.drawCreatures(voxels, pose, buffers, minX, maxX);
             buffers.endBatch();
             RenderSystem.setShaderColor(1, 1, 1, 1);
             pose.popPose();
             // Forget the preview's depth: what the page draws next (lock, reveal button) must stay in front of it.
             RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
-            g.disableScissor();
-            if (side) drawPorthole(g, listX, top, listX + listW, bottom); // the sea is seen through a ship's porthole
+            graphics.disableScissor();
+            // the sea is seen through a ship's porthole
+            if (side) drawPorthole(graphics, listX, top, listX + listW, bottom);
             if (sketchy) { // a silhouette only: say so, in soft ink at the bottom of the view
                 var lines = font.split(Component.translatable("screen.guidingwind.preview.silhouette"), listW - 8);
                 for (int i = 0; i < lines.size(); i++)
-                    g.drawString(font, lines.get(i), listX + 4, bottom - 4 - (lines.size() - i) * 10, INK_SOFT, false);
+                    graphics.drawString(
+                            font, lines.get(i), listX + 4, bottom - 4 - (lines.size() - i) * 10, INK_SOFT, false);
             }
             if (previewLocked) {
-                drawLock(g, cx, bottom - top < 90 ? top + 18 : cy);
+                drawLock(graphics, cx, bottom - top < 90 ? top + 18 : cy);
                 String reveal = Component.translatable("screen.guidingwind.preview.reveal", previewCost)
                         .getString();
                 int rw = font.width(reveal) + 28,
@@ -336,10 +346,10 @@ public final class PreviewView extends BookPage {
                 boolean rich = pl != null
                         && (pl.getAbilities().instabuild || pl.getInventory().countItem(Items.EMERALD) >= previewCost);
                 String sid = previewFor;
-                g.pose().pushPose();
-                g.pose().translate(0, 0, 300); // in front of the blocks
+                graphics.pose().pushPose();
+                graphics.pose().translate(0, 0, 300); // in front of the blocks
                 book.button(
-                        g,
+                        graphics,
                         rx,
                         ry,
                         rw,
@@ -354,9 +364,9 @@ public final class PreviewView extends BookPage {
                                     PacketDistributor.sendToServer(new RevealPreviewPayload(sid));
                                 }
                                 : null);
-                g.drawString(font, reveal, rx + 6, ry + 4, CREAM, false);
-                g.renderItem(new ItemStack(Items.EMERALD), rx + rw - 19, ry);
-                g.pose().popPose();
+                graphics.drawString(font, reveal, rx + 6, ry + 4, CREAM, false);
+                graphics.renderItem(new ItemStack(Items.EMERALD), rx + rw - 19, ry);
+                graphics.pose().popPose();
                 book.hits.add(new Hit(
                         rx,
                         ry,
@@ -387,22 +397,22 @@ public final class PreviewView extends BookPage {
                     .setColor(color)
                     .setUv(sprite.getU(c[0]), sprite.getV(c[1]))
                     .setOverlay(OverlayTexture.NO_OVERLAY)
-                    .setLight(0xF000F0)
+                    .setLight(LightTexture.FULL_BRIGHT)
                     .setNormal(last, 0, 1, 0);
     }
+
+    /** Width of the porthole's iron band around a sea view, in GUI pixels. */
+    static final int PORTHOLE = 7;
 
     /**
      * A square ship's porthole around the sea view, in pixel art: a riveted iron band (lit from the top left), a few rust
      * spots, rounded window corners, a dark rim and a faint glint on the glass. Drawn pixel by pixel in the GUI's own
      * pixels; about two thousand small quads, nothing to load.
      */
-    /** Width of the porthole's iron band around a sea view, in GUI pixels. */
-    static final int PORTHOLE = 7;
-
-    static void drawPorthole(GuiGraphics g, int x0, int y0, int x1, int y1) {
-        final int T = PORTHOLE, R = 6; // band width, window corner radius
-        int ix0 = x0 + T, iy0 = y0 + T, ix1 = x1 - T, iy1 = y1 - T;
-        var pose = g.pose();
+    static void drawPorthole(GuiGraphics graphics, int x0, int y0, int x1, int y1) {
+        final int thick = PORTHOLE, R = 6; // band width, window corner radius
+        int ix0 = x0 + thick, iy0 = y0 + thick, ix1 = x1 - thick, iy1 = y1 - thick;
+        var pose = graphics.pose();
         pose.pushPose();
         pose.translate(0, 0, 300);
         for (int y = y0; y < y1; y++)
@@ -422,7 +432,7 @@ public final class PreviewView extends BookPage {
                     if ((h >>> 8 & 63) == 0) col = 0xFF8A5530; // rust
                     else if ((h >>> 8 & 63) == 1) col = 0xFF6B3D22;
                 }
-                g.fill(x, y, x + 1, y + 1, col);
+                graphics.fill(x, y, x + 1, y + 1, col);
             }
         // Copper rivets in the middle of the band, evenly spaced, and one in each corner.
         int[][] rivet = {
@@ -430,26 +440,26 @@ public final class PreviewView extends BookPage {
             {0xFFE09858, 0xFFB46A34, 0xFF7A4020},
             {0xFFB46A34, 0xFF7A4020, 0xFF4E2812}
         };
-        int m = T / 2;
+        int middle = thick / 2;
         List<int[]> spots = new ArrayList<>();
         int nx = Math.max(2, (x1 - x0) / 26), ny = Math.max(2, (y1 - y0) / 26);
         for (int i = 0; i <= nx; i++) {
-            int x = x0 + m + (x1 - x0 - 2 * m - 1) * i / nx;
-            spots.add(new int[] {x, y0 + m});
-            spots.add(new int[] {x, y1 - 1 - m});
+            int x = x0 + middle + (x1 - x0 - 2 * middle - 1) * i / nx;
+            spots.add(new int[] {x, y0 + middle});
+            spots.add(new int[] {x, y1 - 1 - middle});
         }
         for (int i = 1; i < ny; i++) {
-            int y = y0 + m + (y1 - y0 - 2 * m - 1) * i / ny;
-            spots.add(new int[] {x0 + m, y});
-            spots.add(new int[] {x1 - 1 - m, y});
+            int y = y0 + middle + (y1 - y0 - 2 * middle - 1) * i / ny;
+            spots.add(new int[] {x0 + middle, y});
+            spots.add(new int[] {x1 - 1 - middle, y});
         }
         for (int[] s : spots)
             for (int r = 0; r < 3; r++)
-                for (int c = 0; c < 3; c++) g.fill(s[0] - 1 + c, s[1] - 1 + r, s[0] + c, s[1] + r, rivet[r][c]);
+                for (int c = 0; c < 3; c++) graphics.fill(s[0] - 1 + c, s[1] - 1 + r, s[0] + c, s[1] + r, rivet[r][c]);
         // A faint glint across the glass, top left.
         for (int i = 0; i < 10; i++) {
-            g.fill(ix0 + 4 + i, iy0 + 13 - i, ix0 + 6 + i, iy0 + 14 - i, 0x30FFFFFF);
-            g.fill(ix0 + 9 + i, iy0 + 13 - i, ix0 + 10 + i, iy0 + 14 - i, 0x20FFFFFF);
+            graphics.fill(ix0 + 4 + i, iy0 + 13 - i, ix0 + 6 + i, iy0 + 14 - i, 0x30FFFFFF);
+            graphics.fill(ix0 + 9 + i, iy0 + 13 - i, ix0 + 10 + i, iy0 + 14 - i, 0x20FFFFFF);
         }
         pose.popPose();
     }
@@ -488,14 +498,14 @@ public final class PreviewView extends BookPage {
     };
 
     /** The padlock over a structure not visited yet, like a locked character in a fighting game. */
-    void drawLock(GuiGraphics g, int cx, int cy) {
-        int u = 1, x0 = cx - LOCK[0].length() * u / 2, y0 = cy - LOCK.length * u / 2;
-        g.pose().pushPose();
-        g.pose().translate(0, 0, 400); // above the blocks
-        for (int r = 0; r < LOCK.length; r++)
-            for (int c = 0; c < LOCK[r].length(); c++) {
+    void drawLock(GuiGraphics graphics, int cx, int cy) {
+        int unit = 1, x0 = cx - LOCK[0].length() * unit / 2, y0 = cy - LOCK.length * unit / 2;
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 400); // above the blocks
+        for (int line = 0; line < LOCK.length; line++)
+            for (int column = 0; column < LOCK[line].length(); column++) {
                 int col =
-                        switch (LOCK[r].charAt(c)) {
+                        switch (LOCK[line].charAt(column)) {
                             case 'k' -> 0xFF2A2433;
                             case 'w' -> 0xFFF0F0F2;
                             case 'l' -> 0xFFB4B4BC;
@@ -505,8 +515,14 @@ public final class PreviewView extends BookPage {
                             case 'G' -> 0xFF9A7A32;
                             default -> 0;
                         };
-                if (col != 0) g.fill(x0 + c * u, y0 + r * u, x0 + (c + 1) * u, y0 + (r + 1) * u, col);
+                if (col != 0)
+                    graphics.fill(
+                            x0 + column * unit,
+                            y0 + line * unit,
+                            x0 + (column + 1) * unit,
+                            y0 + (line + 1) * unit,
+                            col);
             }
-        g.pose().popPose();
+        graphics.pose().popPose();
     }
 }

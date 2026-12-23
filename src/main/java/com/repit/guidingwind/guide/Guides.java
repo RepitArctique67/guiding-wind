@@ -29,11 +29,10 @@ public final class Guides {
     private static final int NAME = 32, LORE = 400, SETTINGS = 4000;
 
     private static ListTag list(ServerPlayer player) {
-        ListTag l = player.getPersistentData().getList(TAG, Tag.TAG_COMPOUND);
-        for (Tag t : l)
-            if (t instanceof CompoundTag c && !c.contains("key"))
-                c.putString("key", key()); // earned before posters had keys
-        return l;
+        ListTag list = player.getPersistentData().getList(TAG, Tag.TAG_COMPOUND);
+        // earned before posters had keys
+        for (Tag t : list) if (t instanceof CompoundTag c && !c.contains("key")) c.putString("key", key());
+        return list;
     }
 
     private static void save(ServerPlayer player, ListTag l) {
@@ -64,32 +63,32 @@ public final class Guides {
 
     /** A new poster for this creature; returns its key. */
     public static String give(ServerPlayer player, String id, String name, CompoundTag look) {
-        CompoundTag c = new CompoundTag();
-        c.putString("id", id);
-        if (!name.isEmpty()) c.putString("name", name);
-        if (!look.isEmpty()) c.put("look", look);
-        return add(player, c);
+        CompoundTag tag = new CompoundTag();
+        tag.putString("id", id);
+        if (!name.isEmpty()) tag.putString("name", name);
+        if (!look.isEmpty()) tag.put("look", look);
+        return add(player, tag);
     }
 
     /** A poster back on the board (from a package), under a new key. */
     public static String add(ServerPlayer player, CompoundTag poster) {
-        CompoundTag c = poster.copy();
-        c.putString("key", key());
+        CompoundTag tag = poster.copy();
+        tag.putString("key", key());
         ListTag l = list(player);
-        l.add(c);
+        l.add(tag);
         save(player, l);
-        return c.getString("key");
+        return tag.getString("key");
     }
 
     public static boolean take(ServerPlayer player, String id) {
-        ListTag l = list(player);
+        ListTag owned = list(player);
         List<CompoundTag> gone = new ArrayList<>();
-        for (Tag t : l)
-            if (t instanceof CompoundTag c
-                    && (c.getString("id").equals(id) || c.getString("key").equals(id))) gone.add(c);
+        for (Tag t : owned)
+            if (t instanceof CompoundTag tag
+                    && (tag.getString("id").equals(id) || tag.getString("key").equals(id))) gone.add(tag);
         if (gone.isEmpty()) return false;
-        l.removeAll(gone);
-        save(player, l);
+        owned.removeAll(gone);
+        save(player, owned);
         gone.forEach(c -> giveBack(player, held(player, c)));
         return true;
     }
@@ -97,72 +96,70 @@ public final class Guides {
     /** What the book asks for a poster: create (creative), edit, hold, pack, delete. */
     public static void act(ServerPlayer player, String action, String key, CompoundTag data) {
         boolean creative = player.getAbilities().instabuild;
-        ListTag l = list(player);
+        ListTag owned = list(player);
         if (action.equals("create")) {
             if (creative) give(player, "minecraft:fox", "", new CompoundTag());
             return;
         }
-        CompoundTag c = find(l, key);
-        if (c == null) return;
+        CompoundTag tag = find(owned, key);
+        if (tag == null) return;
         switch (action) {
             case "edit" -> {
-                if (data.contains("name")) c.putString("name", clip(data.getString("name"), NAME));
-                if (data.contains("lore")) c.putString("lore", clip(data.getString("lore"), LORE));
-                if (data.contains("price")) c.putInt("price", Math.max(0, data.getInt("price")));
-                if (data.contains("guide")) c.putString("guide", clip(data.getString("guide"), SETTINGS));
+                if (data.contains("name")) tag.putString("name", clip(data.getString("name"), NAME));
+                if (data.contains("lore")) tag.putString("lore", clip(data.getString("lore"), LORE));
+                if (data.contains("price")) tag.putInt("price", Math.max(0, data.getInt("price")));
+                if (data.contains("guide")) tag.putString("guide", clip(data.getString("guide"), SETTINGS));
                 if (data.contains("places")) { // where it may lead; none named: everywhere
                     List<String> ok = new ArrayList<>();
                     for (String p : data.getString("places").split(","))
                         if (PLACES.contains(p.trim()) && !ok.contains(p.trim())) ok.add(p.trim());
-                    if (ok.isEmpty() || ok.size() == PLACES.size()) c.remove("places");
-                    else c.putString("places", String.join(",", ok));
+                    if (ok.isEmpty() || ok.size() == PLACES.size()) tag.remove("places");
+                    else tag.putString("places", String.join(",", ok));
                 }
-                if (data.contains("id")
-                        && creative
-                        && ResourceLocation.tryParse(data.getString("id"))
-                                != null) { // another creature or a model: creative only
-                    c.putString("id", data.getString("id"));
-                    c.remove("look");
+                // another creature or a model: creative only
+                if (data.contains("id") && creative && ResourceLocation.tryParse(data.getString("id")) != null) {
+                    tag.putString("id", data.getString("id"));
+                    tag.remove("look");
                 }
             }
-            case "hold" -> hold(player, c, data, creative);
+            case "hold" -> hold(player, tag, data, creative);
             case "pack" -> {
-                l.remove(c);
+                owned.remove(tag);
                 ItemStack out = new ItemStack(ModRegistry.CAPTURED_GUIDE.get());
                 out.set(
                         ModRegistry.CAPTURED.get(),
-                        new Captured(c.getString("id"), c.getString("name"), c.getCompound("look"), c));
+                        new Captured(tag.getString("id"), tag.getString("name"), tag.getCompound("look"), tag));
                 if (!player.getInventory().add(out)) player.drop(out, false);
             }
             case "delete" -> {
-                if (unknownHeld(player, c)) return;
-                l.remove(c);
-                giveBack(player, held(player, c));
+                if (unknownHeld(player, tag)) return;
+                owned.remove(tag);
+                giveBack(player, held(player, tag));
             }
             default -> {
                 return;
             }
         }
-        save(player, l);
+        save(player, owned);
     }
 
     /** It holds an item of a mod that is not installed now: kept as it is, so that it comes back with the mod. */
-    private static boolean unknownHeld(ServerPlayer player, CompoundTag c) {
-        if (!c.contains("held")
-                || c.getCompound("held").isEmpty()
-                || !held(player, c).isEmpty()
+    private static boolean unknownHeld(ServerPlayer player, CompoundTag tag) {
+        if (!tag.contains("held")
+                || tag.getCompound("held").isEmpty()
+                || !held(player, tag).isEmpty()
                 || player.getAbilities().instabuild) return false;
         player.displayClientMessage(
                 Component.translatable(
                         "message.guidingwind.guide_holds_missing",
-                        c.getCompound("held").getString("id")),
+                        tag.getCompound("held").getString("id")),
                 true);
         return true;
     }
 
-    private static ItemStack held(ServerPlayer player, CompoundTag c) {
-        return c.contains("held")
-                ? ItemStack.parseOptional(player.registryAccess(), c.getCompound("held"))
+    private static ItemStack held(ServerPlayer player, CompoundTag tag) {
+        return tag.contains("held")
+                ? ItemStack.parseOptional(player.registryAccess(), tag.getCompound("held"))
                 : ItemStack.EMPTY;
     }
 
@@ -174,10 +171,10 @@ public final class Guides {
     }
 
     /** An item to hold: in survival given from the inventory (the one held before comes back), in creative any item. */
-    private static void hold(ServerPlayer player, CompoundTag c, CompoundTag data, boolean creative) {
+    private static void hold(ServerPlayer player, CompoundTag tag, CompoundTag data, boolean creative) {
         var reg = player.registryAccess();
-        if (unknownHeld(player, c)) return;
-        ItemStack before = held(player, c);
+        if (unknownHeld(player, tag)) return;
+        ItemStack before = held(player, tag);
         ItemStack now = ItemStack.EMPTY;
         if (data.contains("slot")) {
             int slot = data.getInt("slot");
@@ -190,8 +187,8 @@ public final class Guides {
             if (id != null) now = new ItemStack(BuiltInRegistries.ITEM.get(id));
         }
         giveBack(player, before);
-        if (now.isEmpty()) c.remove("held");
-        else c.put("held", now.save(reg));
+        if (now.isEmpty()) tag.remove("held");
+        else tag.put("held", now.save(reg));
     }
 
     /** The four kinds of place a guide may be kept to. */
@@ -234,19 +231,18 @@ public final class Guides {
     }
 
     private static void starter(ServerPlayer player, String id, String place, String key, String settings) {
-        CompoundTag c = new CompoundTag();
-        c.putString("id", id);
-        c.putString(
-                "name",
-                Component.translatable("guidingwind." + key + ".name")
-                        .getString()); // named on the server: in its language
-        c.putString(
+        CompoundTag tag = new CompoundTag();
+        tag.putString("id", id);
+        // named on the server: in its language
+        tag.putString(
+                "name", Component.translatable("guidingwind." + key + ".name").getString());
+        tag.putString(
                 "lore", Component.translatable("guidingwind." + key + ".lore").getString());
-        c.putString("places", place);
-        c.putString("guide", settings);
-        c.putString("key", key());
+        tag.putString("places", place);
+        tag.putString("guide", settings);
+        tag.putString("key", key());
         ListTag l = list(player);
-        l.add(c);
+        l.add(tag);
         player.getPersistentData().put(TAG, l);
     }
 
@@ -257,7 +253,7 @@ public final class Guides {
     /** The player's side learns its posters, and what it may show. */
     public static void sync(ServerPlayer player) {
         List<CompoundTag> posters = new ArrayList<>();
-        for (Tag t : list(player)) if (t instanceof CompoundTag c) posters.add(c);
+        for (Tag t : list(player)) if (t instanceof CompoundTag tag) posters.add(tag);
         PacketDistributor.sendToPlayer(
                 player,
                 new GuideAccessPayload(

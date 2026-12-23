@@ -25,20 +25,21 @@ public final class GhostBuffers implements MultiBufferSource {
 
     /** The texture of a render layer (read once by reflection on its state). */
     private static Optional<ResourceLocation> texture(RenderType type) {
-        return TEXTURES.computeIfAbsent(type, t -> {
+        return TEXTURES.computeIfAbsent(type, original -> {
             try {
-                var stateField = t.getClass().getDeclaredField("state");
+                var stateField = original.getClass().getDeclaredField("state");
                 stateField.setAccessible(true);
-                Object state = stateField.get(t);
+                Object state = stateField.get(original);
                 var texField = state.getClass().getDeclaredField("textureState");
                 texField.setAccessible(true);
                 Object shard = texField.get(state);
-                var m = RenderStateShard.EmptyTextureStateShard.class.getDeclaredMethod("cutoutTexture");
-                m.setAccessible(true);
+                var method = RenderStateShard.EmptyTextureStateShard.class.getDeclaredMethod("cutoutTexture");
+                method.setAccessible(true);
                 @SuppressWarnings("unchecked")
-                Optional<ResourceLocation> tex = (Optional<ResourceLocation>) m.invoke(shard);
+                Optional<ResourceLocation> tex = (Optional<ResourceLocation>) method.invoke(shard);
                 return tex;
             } catch (ReflectiveOperationException | RuntimeException e) {
+                // no readable texture: the caller draws this part as it is
                 return Optional.empty();
             }
         });

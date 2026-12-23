@@ -119,8 +119,8 @@ public final class SearchScheduler {
     }
 
     public static void shutdown() {
-        List.copyOf(RUNNING.keySet())
-                .forEach(SearchScheduler::cancel); // the players are saved after this: their price is given back
+        // the players are saved after this: their price is given back
+        List.copyOf(RUNNING.keySet()).forEach(SearchScheduler::cancel);
         if (executor != null) {
             executor.shutdownNow();
             executor = null;
@@ -130,10 +130,10 @@ public final class SearchScheduler {
     public static synchronized ExecutorService executor() {
         if (executor == null) {
             executor = Executors.newFixedThreadPool(2, r -> {
-                Thread t = new Thread(r, "GuidingWind-Search");
-                t.setDaemon(true);
-                t.setPriority(Thread.MIN_PRIORITY);
-                return t;
+                Thread thread = new Thread(r, "GuidingWind-Search");
+                thread.setDaemon(true);
+                thread.setPriority(Thread.MIN_PRIORITY);
+                return thread;
             });
         }
         return executor;

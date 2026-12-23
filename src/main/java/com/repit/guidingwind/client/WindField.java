@@ -161,8 +161,8 @@ public final class WindField {
     }
 
     /** Furthest route waypoint within about 8-16 blocks of p, or -1. */
-    private static int routeProgress(BlockPos p) {
-        int best = -1, bx = p.getX() >> 3, by = p.getY() >> 3, bz = p.getZ() >> 3;
+    private static int routeProgress(BlockPos pos) {
+        int best = -1, bx = pos.getX() >> 3, by = pos.getY() >> 3, bz = pos.getZ() >> 3;
         for (int dx = -1; dx <= 1; dx++)
             for (int dy = -1; dy <= 1; dy++)
                 for (int dz = -1; dz <= 1; dz++) {
@@ -286,19 +286,19 @@ public final class WindField {
                 && (done < MIN_NODES || (done & 63) != 0 || System.nanoTime() < deadline)) {
             done++;
             long cell = QUEUE.dequeueLong();
-            BlockPos p = CUR.set(cell);
-            double s = score(level, p, target);
-            if (s < bestScore) {
-                bestScore = s;
+            BlockPos pos = CUR.set(cell);
+            double score = score(level, pos, target);
+            if (score < bestScore) {
+                bestScore = score;
                 bestCell = cell;
             }
-            if (exit && cell != originKey && level.canSeeSky(p)) { // BFS order: first opening = nearest exit on foot
+            if (exit && cell != originKey && level.canSeeSky(pos)) { // BFS order: first opening = nearest exit on foot
                 bestCell = cell;
                 QUEUE.clear();
                 break;
             }
-            for (Direction d : DIRS) {
-                M.setWithOffset(p, d);
+            for (Direction direction : DIRS) {
+                M.setWithOffset(pos, direction);
                 if (Math.abs(M.getX() - origin.getX()) > RADIUS
                         || Math.abs(M.getY() - origin.getY()) > RADIUS
                         || Math.abs(M.getZ() - origin.getZ()) > RADIUS) continue;
@@ -323,11 +323,11 @@ public final class WindField {
             return;
         }
         LongArrayList rev = new LongArrayList();
-        long c = bestCell;
-        while (c != origin.asLong() && rev.size() < 4 * RADIUS) {
-            rev.add(c);
-            c = PARENT.get(c);
-            if (c == Long.MIN_VALUE) break;
+        long current = bestCell;
+        while (current != origin.asLong() && rev.size() < 4 * RADIUS) {
+            rev.add(current);
+            current = PARENT.get(current);
+            if (current == Long.MIN_VALUE) break;
         }
         rev.add(origin.asLong());
         PATH.clear();
@@ -335,45 +335,45 @@ public final class WindField {
         for (int i = rev.size() - 1; i >= 0; i--) PATH.add(rev.getLong(i));
         for (int i = 0; i + 1 < PATH.size(); i++) FLOW.put(PATH.getLong(i), PATH.getLong(i + 1));
         // Smoothed polyline for the firefly beam: cell centres, averaged with their neighbours.
-        Vec3[] t = new Vec3[PATH.size()];
-        double[] floorY = new double[t.length];
+        Vec3[] points = new Vec3[PATH.size()];
+        double[] floorY = new double[points.length];
         Arrays.fill(floorY, Double.NaN);
-        for (int i = 0; i < t.length; i++) {
+        for (int i = 0; i < points.length; i++) {
             BlockPos pa = BlockPos.of(PATH.getLong(Math.max(0, i - 1))),
                     pb = BlockPos.of(PATH.getLong(i)),
-                    pc = BlockPos.of(PATH.getLong(Math.min(t.length - 1, i + 1)));
-            t[i] = new Vec3(
+                    pc = BlockPos.of(PATH.getLong(Math.min(points.length - 1, i + 1)));
+            points[i] = new Vec3(
                     (pa.getX() + 2 * pb.getX() + pc.getX()) / 4.0 + 0.5,
                     (pa.getY() + 2 * pb.getY() + pc.getY()) / 4.0 + 0.5,
                     (pa.getZ() + 2 * pb.getZ() + pc.getZ()) / 4.0 + 0.5);
             if (!water) { // fireflies hover just above the floor (not along the ceiling); shafts keep their height
-                M.set(t[i].x, t[i].y, t[i].z);
+                M.set(points[i].x, points[i].y, points[i].z);
                 for (int d = 0; d < 4 && passable(level, M.below()); d++) M.move(0, -1, 0);
                 if (!passable(level, M.below())) {
                     floorY[i] = M.getY();
-                    t[i] = new Vec3(t[i].x, M.getY() + 1.3, t[i].z);
+                    points[i] = new Vec3(points[i].x, M.getY() + 1.3, points[i].z);
                 }
             }
         }
         // Float, never drop: smooth the heights (a sudden step becomes a gentle curve), then keep every
         // point at least 0.7 above its own floor.
         for (int pass = 0; pass < 3; pass++) {
-            double[] ys = new double[t.length];
-            for (int i = 0; i < t.length; i++) {
+            double[] ys = new double[points.length];
+            for (int i = 0; i < points.length; i++) {
                 double s = 0;
                 int n = 0;
-                for (int j = Math.max(0, i - 2); j <= Math.min(t.length - 1, i + 2); j++) {
-                    s += t[j].y;
+                for (int j = Math.max(0, i - 2); j <= Math.min(points.length - 1, i + 2); j++) {
+                    s += points[j].y;
                     n++;
                 }
                 ys[i] = s / n;
             }
-            for (int i = 0; i < t.length; i++) {
+            for (int i = 0; i < points.length; i++) {
                 double y = Double.isNaN(floorY[i]) ? ys[i] : Math.max(ys[i], floorY[i] + 0.7);
-                t[i] = new Vec3(t[i].x, y, t[i].z);
+                points[i] = new Vec3(points[i].x, y, points[i].z);
             }
         }
-        trail = throughAir(level, t);
+        trail = throughAir(level, points);
         PARENT.clear();
     }
 
@@ -389,26 +389,27 @@ public final class WindField {
      * The smoothed line cuts corners, and dips at ledges: wherever its curve would enter a block, it goes back to the middle of
      * the cells the search went through, which touch each other by a face. So the line itself never crosses a wall.
      */
-    private static Vec3[] throughAir(ClientLevel level, Vec3[] t) {
-        boolean[] strict = new boolean[t.length];
-        double[] p = new double[3];
+    private static Vec3[] throughAir(ClientLevel level, Vec3[] trail) {
+        boolean[] strict = new boolean[trail.length];
+        double[] point = new double[3];
         for (int pass = 0; pass < 6; pass++) {
             boolean clean = true;
-            for (int i = 0; i + 1 < t.length; i++)
-                for (int f = 0; f <= 8; f++) {
-                    WindStreakParticle.point(t, i + f / 8.0, p);
-                    if (open(level, p[0], p[1], p[2])) continue;
-                    for (int j = Math.max(0, i - 1); j <= Math.min(t.length - 1, i + 2); j++)
-                        if (!strict[j]) { // the four points that shape this piece
+            for (int i = 0; i + 1 < trail.length; i++)
+                for (int eighth = 0; eighth <= 8; eighth++) {
+                    WindStreakParticle.point(trail, i + eighth / 8.0, point);
+                    if (open(level, point[0], point[1], point[2])) continue;
+                    // the four points that shape this piece
+                    for (int j = Math.max(0, i - 1); j <= Math.min(trail.length - 1, i + 2); j++)
+                        if (!strict[j]) {
                             strict[j] = true;
-                            t[j] = Vec3.atCenterOf(BlockPos.of(PATH.getLong(j)));
+                            trail[j] = Vec3.atCenterOf(BlockPos.of(PATH.getLong(j)));
                             clean = false;
                         }
                     break;
                 }
             if (clean) break;
         }
-        return t;
+        return trail;
     }
 
     /** Smaller than this (cells), a fully explored air pocket with no sky counts as "stuck". */
@@ -432,11 +433,11 @@ public final class WindField {
         int n = (int) Math.max(4, Math.min(DIG_REACH, len));
         PATH.clear();
         FLOW.clear();
-        Vec3[] t = new Vec3[n + 1];
+        Vec3[] points = new Vec3[n + 1];
         for (int i = 0; i <= n; i++) {
             double f = len < 1e-3 ? 0 : i / len;
             double x = origin.getX() + 0.5 + dx * f, y = origin.getY() + 0.5 + dy * f, z = origin.getZ() + 0.5 + dz * f;
-            t[i] = new Vec3(x, y, z);
+            points[i] = new Vec3(x, y, z);
             long cell = BlockPos.asLong((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
             if (PATH.isEmpty() || PATH.getLong(PATH.size() - 1) != cell) PATH.add(cell);
         }
@@ -451,9 +452,9 @@ public final class WindField {
                                 origin.getZ() + 0.5 + dz / len * (wall + 0.1)))) wall += 0.1;
         wall = Math.max(0, wall - 0.2);
         Vec3 a = Vec3.atCenterOf(origin), step = len < 1e-3 ? Vec3.ZERO : new Vec3(dx / len, dy / len, dz / len);
-        t = new Vec3[10];
-        for (int i = 0; i < t.length; i++) t[i] = a.add(step.scale(wall * i / (t.length - 1)));
-        trail = t;
+        points = new Vec3[10];
+        for (int i = 0; i < points.length; i++) points[i] = a.add(step.scale(wall * i / (points.length - 1)));
+        trail = points;
     }
 
     /** A few waypoints ahead on the seed route (from the nearest route point), or 16 blocks straight up. */
@@ -472,26 +473,25 @@ public final class WindField {
     }
 
     /** Lower is better: closer to the target, and a strong bonus for reaching open sky. */
-    private static double score(ClientLevel level, BlockPos p, GlobalPos target) {
+    private static double score(ClientLevel level, BlockPos pos, GlobalPos target) {
         if (exit) {
             // Mix: follow the seed route as far as real blocks allow (player tunnels that cut into it
             // are taken naturally); without a route, simply climb. A real opening to the sky always wins (see step).
-            int prog = ROUTE.isEmpty() ? -1 : routeProgress(p);
-            return prog >= 0
-                    ? -100.0 * (prog + 1) - p.getY() * 0.5
-                    : -p.getY() * 0.5; // same progress: the higher, the better
+            int prog = ROUTE.isEmpty() ? -1 : routeProgress(pos);
+            // same progress: the higher, the better
+            return prog >= 0 ? -100.0 * (prog + 1) - pos.getY() * 0.5 : -pos.getY() * 0.5;
         }
         if (!ROUTE.isEmpty()) { // entry route to a buried structure: progress along it, then closeness
-            int prog = routeProgress(p);
+            int prog = routeProgress(pos);
             BlockPos t = target.pos();
-            double d = Math.sqrt(p.distSqr(t));
+            double d = Math.sqrt(pos.distSqr(t));
             return prog >= 0 ? -100.0 * (prog + 1) + d * 0.1 : d;
         }
         BlockPos t = target.pos();
-        double dx = t.getX() - p.getX(), dz = t.getZ() - p.getZ();
+        double dx = t.getX() - pos.getX(), dz = t.getZ() - pos.getZ();
         double d = Math.sqrt(dx * dx + dz * dz);
-        if (t.getY() != 0) d += Math.abs(t.getY() - p.getY()) * 1.5; // biomes have a known height
-        if (level.canSeeSky(p)) d -= 60;
+        if (t.getY() != 0) d += Math.abs(t.getY() - pos.getY()) * 1.5; // biomes have a known height
+        if (level.canSeeSky(pos)) d -= 60;
         return d;
     }
 

@@ -100,15 +100,10 @@ abstract class BookPage {
     static final int FRAME_W = 128, FRAME_H = 117;
 
     /** The chapter's own drawing (tools/GrimoireArt.java), 128 x 128: pale ink on the paper, behind everything. */
-    final void figure(GuiGraphics g, String key, int x, int y, float ink) {
+    final void figure(GuiGraphics graphics, String key, int x, int y, float ink) {
         int i = DRAWN.indexOf(key);
-        picture(
-                g,
-                x,
-                y,
-                key.equals("nether") ? NETHER : i < 0 ? DRAWN.size() : i,
-                128,
-                ink); // a chapter added by another mod: the wind
+        // a chapter added by another mod: the wind
+        picture(graphics, x, y, key.equals("nether") ? NETHER : i < 0 ? DRAWN.size() : i, 128, ink);
     }
 
     /** The frame around the view, drawn by hand. */
@@ -116,11 +111,11 @@ abstract class BookPage {
         picture(g, x, y, 11, FRAME_H, 1);
     }
 
-    private static void picture(GuiGraphics g, int x, int y, int cell, int h, float ink) {
+    private static void picture(GuiGraphics graphics, int x, int y, int cell, int h, float ink) {
         RenderSystem.enableBlend();
-        g.setColor(1, 1, 1, ink);
-        g.blit(FIGURES, x, y, cell % 4 * 128, cell / 4 * 128, 128, h, 512, 512);
-        g.setColor(1, 1, 1, 1);
+        graphics.setColor(1, 1, 1, ink);
+        graphics.blit(FIGURES, x, y, cell % 4 * 128, cell / 4 * 128, 128, h, 512, 512);
+        graphics.setColor(1, 1, 1, 1);
     }
 
     static boolean moves() {
@@ -128,21 +123,22 @@ abstract class BookPage {
     }
 
     /** A text too long for its place: cut, or (the line one is on) sliding gently to its end and back. */
-    final void slide(GuiGraphics g, String text, int x, int y, int room, int color, boolean on) {
+    final void slide(GuiGraphics graphics, String text, int x, int y, int room, int color, boolean on) {
         int over = font.width(text) - room;
         if (over <= 0 || !on || !moves()) {
-            g.drawString(font, fit(text, room), x, y, color, false);
+            graphics.drawString(font, fit(text, room), x, y, color, false);
             return;
         }
-        double go = over / 22.0,
-                t = System.currentTimeMillis() / 1000.0 % (2 * go + 2.4); // 22 pixels a second, a rest at each end
-        double at = t < 1.2 ? 0 : t < 1.2 + go ? (t - 1.2) / go : t < 2.4 + go ? 1 : 1 - (t - 2.4 - go) / go;
-        g.enableScissor(x, y - 1, x + room, y + 10);
-        g.pose().pushPose();
-        g.pose().translate(-over * at, 0, 0);
-        g.drawString(font, text, x, y, color, false);
-        g.pose().popPose();
-        g.disableScissor();
+        // 22 pixels a second, a rest at each end
+        double go = over / 22.0, time = System.currentTimeMillis() / 1000.0 % (2 * go + 2.4);
+        double at =
+                time < 1.2 ? 0 : time < 1.2 + go ? (time - 1.2) / go : time < 2.4 + go ? 1 : 1 - (time - 2.4 - go) / go;
+        graphics.enableScissor(x, y - 1, x + room, y + 10);
+        graphics.pose().pushPose();
+        graphics.pose().translate(-over * at, 0, 0);
+        graphics.drawString(font, text, x, y, color, false);
+        graphics.pose().popPose();
+        graphics.disableScissor();
     }
 
     final boolean inList(double mx, double my) {
@@ -178,14 +174,14 @@ abstract class BookPage {
     }
 
     /** Top of a right-hand sub-page: optional back link, the title, a rule; returns where the body starts. */
-    int pageHeader(GuiGraphics g, String back, Runnable onBack, Component title, int mouseX, int mouseY) {
+    int pageHeader(GuiGraphics graphics, String back, Runnable onBack, Component title, int mouseX, int mouseY) {
         int y = listY;
         if (back != null) {
-            button(g, listX, y + 1, back, Style.LINK, mouseX, mouseY, onBack);
+            button(graphics, listX, y + 1, back, Style.LINK, mouseX, mouseY, onBack);
             y += 12;
         }
-        g.drawString(font, fit(title, listW), listX, y + 1, INK, false);
-        rule(g, listX, y + 11, listW);
+        graphics.drawString(font, fit(title, listW), listX, y + 1, INK, false);
+        rule(graphics, listX, y + 11, listW);
         return y + HEADER_H;
     }
 
@@ -194,20 +190,29 @@ abstract class BookPage {
         return listY + listH - FOOTER_H;
     }
 
-    void pageFooter(GuiGraphics g, String hint, String label, Style st, Runnable action, int mouseX, int mouseY) {
+    void pageFooter(
+            GuiGraphics graphics, String hint, String label, Style st, Runnable action, int mouseX, int mouseY) {
         int y = footerTop() + (FOOTER_H - BTN_H) / 2, bw = 0;
         if (label != null) {
             String l = fit(label, listW - 2 * BTN_PAD);
             bw = buttonW(l, st);
-            button(g, hint == null ? listX + (listW - bw) / 2 : listX + listW - bw, y, l, st, mouseX, mouseY, action);
+            button(
+                    graphics,
+                    hint == null ? listX + (listW - bw) / 2 : listX + listW - bw,
+                    y,
+                    l,
+                    st,
+                    mouseX,
+                    mouseY,
+                    action);
         }
         if (hint == null) return;
         if (bw > 0) {
-            g.drawString(font, fit(hint, listW - bw - 2 * GAP), listX, y + 4, INK_SOFT, false);
+            graphics.drawString(font, fit(hint, listW - bw - 2 * GAP), listX, y + 4, INK_SOFT, false);
             return;
         }
         var lines = font.split(Component.literal(hint), listW);
         for (int i = 0; i < Math.min(2, lines.size()); i++)
-            g.drawString(font, lines.get(i), listX, footerTop() + 2 + i * 10, INK_SOFT, false);
+            graphics.drawString(font, lines.get(i), listX, footerTop() + 2 + i * 10, INK_SOFT, false);
     }
 }

@@ -67,14 +67,14 @@ public final class XpEconomy {
     }
 
     /** Levels to pay for this target in this level (0 = free). */
-    public static int cost(ServerLevel level, CompassTarget t) {
+    public static int cost(ServerLevel level, CompassTarget target) {
         if (!ServerConfig.ECONOMY_ENABLED.get()) return 0;
-        if (t.kind().isBiome()) return biomeCost(level, t);
-        if (t.kind().isTag()) { // a group costs as much as its most valuable member: no cheap bypass
+        if (target.kind().isBiome()) return biomeCost(level, target);
+        if (target.kind().isTag()) { // a group costs as much as its most valuable member: no cheap bypass
             int max = 0;
             var tag = level.registryAccess()
                     .registryOrThrow(Registries.STRUCTURE)
-                    .getTag(TagKey.create(Registries.STRUCTURE, t.id()));
+                    .getTag(TagKey.create(Registries.STRUCTURE, target.id()));
             if (tag.isPresent()) {
                 for (var h : tag.get()) {
                     if (h.unwrapKey().isPresent())
@@ -83,7 +83,7 @@ public final class XpEconomy {
             }
             return max;
         }
-        return structureCost(t.id());
+        return structureCost(target.id());
     }
 
     public static int structureCost(ResourceLocation id) {
@@ -129,16 +129,16 @@ public final class XpEconomy {
     }
 
     /** Biomes: auto price from their measured rarity (tags: the cheapest member, as the search finds the nearest). */
-    private static int biomeCost(ServerLevel level, CompassTarget t) {
+    private static int biomeCost(ServerLevel level, CompassTarget target) {
         if (!ServerConfig.AUTO_PRICE_BIOMES.get()) return ServerConfig.BIOME_COST.get();
-        if (!t.kind().isTag()) {
-            int p = AutoPricing.biome(level.dimension(), t.id());
+        if (!target.kind().isTag()) {
+            int p = AutoPricing.biome(level.dimension(), target.id());
             return p >= 0 ? p : ServerConfig.BIOME_COST.get();
         }
         int min = Integer.MAX_VALUE;
         var tag = level.registryAccess()
                 .registryOrThrow(Registries.BIOME)
-                .getTag(TagKey.create(Registries.BIOME, t.id()));
+                .getTag(TagKey.create(Registries.BIOME, target.id()));
         if (tag.isPresent())
             for (var h : tag.get()) {
                 if (h.unwrapKey().isEmpty()) continue;
@@ -154,15 +154,15 @@ public final class XpEconomy {
     public static void tick(MinecraftServer server) {
         int interval = ServerConfig.HOLD_DRAIN_INTERVAL.get(), points = ServerConfig.HOLD_DRAIN_POINTS.get();
         if (points <= 0 || ++ticks % interval != 0) return;
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            if (!GuideManager.isGuiding(p) || p.getAbilities().instabuild) continue;
-            if (!(p.getMainHandItem().getItem() instanceof GuidingCompassItem)
-                    && !(p.getOffhandItem().getItem() instanceof GuidingCompassItem)) continue;
-            if (GustCost.totalPoints(p) >= points) {
-                p.giveExperiencePoints(-points);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (!GuideManager.isGuiding(player) || player.getAbilities().instabuild) continue;
+            if (!(player.getMainHandItem().getItem() instanceof GuidingCompassItem)
+                    && !(player.getOffhandItem().getItem() instanceof GuidingCompassItem)) continue;
+            if (GustCost.totalPoints(player) >= points) {
+                player.giveExperiencePoints(-points);
             } else {
-                GuideManager.stop(p);
-                p.displayClientMessage(Component.translatable("message.guidingwind.drained"), true);
+                GuideManager.stop(player);
+                player.displayClientMessage(Component.translatable("message.guidingwind.drained"), true);
             }
         }
     }

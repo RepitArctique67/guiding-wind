@@ -28,17 +28,17 @@ final class AircraftPage extends SplitPage {
                 .filter(m -> m.id().startsWith(prefix)
                         && m.name().toLowerCase(Locale.ROOT).contains(q))
                 .sorted(Comparator.comparingInt(m -> blocksTo(m.pos())))
-                .forEach(m -> shown.add(new Row(
+                .forEach(mark -> shown.add(new Row(
                         Kind.ACTION,
                         null,
                         0,
-                        Component.literal(m.name()),
-                        wayTo(m.pos()),
+                        Component.literal(mark.name()),
+                        wayTo(mark.pos()),
                         new ItemStack(Items.ELYTRA),
                         "",
                         null,
                         "",
-                        m.id(),
+                        mark.id(),
                         -1)));
     }
 
@@ -53,22 +53,18 @@ final class AircraftPage extends SplitPage {
     }
 
     @Override
-    void drawView(GuiGraphics g, int mouseX, int mouseY) {
-        var m = mark(chosen);
-        if (!PreviewView.nothing() || m == null) {
-            view.draw(g, top, bottom, mouseX, mouseY);
+    void drawView(GuiGraphics graphics, int mouseX, int mouseY) {
+        var mark = mark(chosen);
+        if (!PreviewView.nothing() || mark == null) {
+            view.draw(graphics, top, bottom, mouseX, mouseY);
             return;
         }
-        drawBearing(g, m.pos());
+        drawBearing(graphics, mark.pos());
         Component far = Component.translatable("screen.guidingwind.aircraft.far");
         int half = Math.min(RW - 10, font.width(far)) / 2 + 2;
-        g.fill(
-                rx + RW / 2 - half,
-                bottom - 15,
-                rx + RW / 2 + half,
-                bottom - 4,
-                tone(0xFFD9C49A, PAPER)); // over the needle of the south
-        g.drawString(
+        // over the needle of the south
+        graphics.fill(rx + RW / 2 - half, bottom - 15, rx + RW / 2 + half, bottom - 4, tone(0xFFD9C49A, PAPER));
+        graphics.drawString(
                 font,
                 fit(far, RW - 10),
                 rx + (RW - Math.min(RW - 10, font.width(far))) / 2,

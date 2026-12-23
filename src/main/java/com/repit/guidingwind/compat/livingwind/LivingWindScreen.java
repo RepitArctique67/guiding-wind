@@ -1,6 +1,7 @@
 package com.repit.guidingwind.compat.livingwind;
 
 import com.repit.guidingwind.client.ClientConfig;
+import com.repit.guidingwind.client.Palette;
 import com.repit.guidingwind.client.WindySteer;
 import com.repit.guidingwind.client.screen.Leather;
 import java.util.ArrayList;
@@ -53,10 +54,8 @@ public class LivingWindScreen extends Screen {
         double floor = preset == LivingWindProfile.Preset.NORMAL || preset == LivingWindProfile.Preset.STORM
                 ? LivingWindLink.streakFloor()
                 : 0;
-        double far = Math.min(
-                Math.max(preset.far, floor),
-                LivingWindLink
-                        .cap()); // what the preset really uses (see LivingWindLink.tick), under Living Wind's ceiling
+        // what the preset really uses (see LivingWindLink.tick), under Living Wind's ceiling
+        double far = Math.min(Math.max(preset.far, floor), LivingWindLink.cap());
         // A preset shows its values (greyed); Custom shows the player's own, kept apart and never overwritten by a
         // preset.
         custom.add(tip(slider(x1, y, w, "far", ClientConfig.LW_FAR, 0, 3, own ? null : far), "far"));
@@ -132,11 +131,11 @@ public class LivingWindScreen extends Screen {
                         K + "trails." + ClientConfig.LW_TRAILS.get().name().toLowerCase(Locale.ROOT)));
     }
 
-    private Button toggle(int x, int y, int w, String key, ModConfigSpec.BooleanValue v) {
-        Supplier<Component> text =
-                () -> Component.translatable(K + key, Component.translatable(v.get() ? "options.on" : "options.off"));
+    private Button toggle(int x, int y, int w, String key, ModConfigSpec.BooleanValue setting) {
+        Supplier<Component> text = () ->
+                Component.translatable(K + key, Component.translatable(setting.get() ? "options.on" : "options.off"));
         return addRenderableWidget(Button.builder(text.get(), b -> {
-                    v.set(!v.get());
+                    setting.set(!setting.get());
                     b.setMessage(text.get());
                 })
                 .bounds(x, y, w, 18)
@@ -145,7 +144,7 @@ public class LivingWindScreen extends Screen {
 
     /** {@code shown}: a preset's value to show instead of the setting (the slider is then greyed), or null. */
     private AbstractWidget slider(
-            int x, int y, int w, String key, ModConfigSpec.DoubleValue v, double min, double max, Double shown) {
+            int x, int y, int w, String key, ModConfigSpec.DoubleValue setting, double min, double max, Double shown) {
         return addRenderableWidget(
                 new Leather.Groove(
                         x,
@@ -153,7 +152,7 @@ public class LivingWindScreen extends Screen {
                         w,
                         18,
                         Component.empty(),
-                        Math.clamp(((shown != null ? shown : v.get()) - min) / (max - min), 0, 1)) {
+                        Math.clamp(((shown != null ? shown : setting.get()) - min) / (max - min), 0, 1)) {
                     {
                         updateMessage();
                     }
@@ -171,15 +170,21 @@ public class LivingWindScreen extends Screen {
 
                     @Override
                     protected void applyValue() {
-                        v.set(Math.round((min + value * (max - min)) * 100) / 100.0);
+                        setting.set(Math.round((min + value * (max - min)) * 100) / 100.0);
                     }
                 });
     }
 
-    private AbstractWidget intSlider(int x, int y, int w, String key, ModConfigSpec.IntValue v, int min, int max) {
+    private AbstractWidget intSlider(
+            int x, int y, int w, String key, ModConfigSpec.IntValue setting, int min, int max) {
         return addRenderableWidget(
                 new Leather.Groove(
-                        x, y, w, 18, Component.empty(), Math.clamp((v.get() - min) / (double) (max - min), 0, 1)) {
+                        x,
+                        y,
+                        w,
+                        18,
+                        Component.empty(),
+                        Math.clamp((setting.get() - min) / (double) (max - min), 0, 1)) {
                     {
                         updateMessage();
                     }
@@ -191,42 +196,42 @@ public class LivingWindScreen extends Screen {
 
                     @Override
                     protected void applyValue() {
-                        v.set((int) Math.round(min + value * (max - min)));
+                        setting.set((int) Math.round(min + value * (max - min)));
                     }
                 });
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
-        g.drawCenteredString(font, title, width / 2, 14, 0xFFFFFFFF);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        graphics.drawCenteredString(font, title, width / 2, 14, Palette.WHITE);
         Component state =
                 switch (LivingWindLink.edition()) {
                     case NONE -> Component.translatable(K + "absent");
                     case SERVER -> Component.translatable(K + "edition.server", LivingWindLink.installed());
                     case CLIENT -> Component.translatable(K + "edition.client", LivingWindLink.installed());
                 };
-        g.drawCenteredString(font, state, width / 2, 32, 0xFFE8DCC0);
+        graphics.drawCenteredString(font, state, width / 2, 32, Palette.TEXT);
         Component status = !LivingWindLink.present()
                 ? Component.translatable(K + "absent.hint")
                 : !LivingWindLink.working()
                         ? Component.translatable(K + "broken", LivingWindLink.TESTED)
                         : Component.translatable(
                                 LivingWindLink.steering() ? K + "steering" : K + "ready", LivingWindLink.TESTED);
-        g.drawCenteredString(
+        graphics.drawCenteredString(
                 font,
                 status,
                 width / 2,
                 46,
-                LivingWindLink.present() && !LivingWindLink.working() ? 0xFFE07050 : 0xFFC8BCA0);
+                LivingWindLink.present() && !LivingWindLink.working() ? 0xFFE07050 : Palette.NOTE);
         if (ModList.get().isLoaded("windy")) // one pilot for Windy's wind: Living Wind when linked, else our option
-        g.drawCenteredString(
+        graphics.drawCenteredString(
                     font,
                     Component.translatable(
                             K + "windy." + WindySteer.pilot().name().toLowerCase(Locale.ROOT)),
                     width / 2,
                     60,
-                    0xFFC8BCA0);
+                    Palette.NOTE);
     }
 
     @Override

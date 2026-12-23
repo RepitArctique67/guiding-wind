@@ -44,8 +44,8 @@ final class FootprintTrail {
         }
         if (step >= 0) gone = progress(player);
         if (step < 0 || strayed(player, dx, dz)) start(player, aim, dx, dz);
-        if (FIRST + step * STRIDE < gone + FIRST - STRIDE)
-            step = (int) Math.ceil(gone / STRIDE); // a fast hunter: still in front
+        // a fast hunter: still in front
+        if (FIRST + step * STRIDE < gone + FIRST - STRIDE) step = (int) Math.ceil(gone / STRIDE);
         double dist = FIRST + step * STRIDE;
         if (dist > gone + AHEAD) { // far enough: it waits for the hunter
             if (++waiting > AGAIN) reset();
@@ -123,21 +123,21 @@ final class FootprintTrail {
     private static boolean grounded;
 
     /** Point at arc length {@code s} along the path (from its first point): fills AT and AT_Y; false past its end. */
-    private static boolean along(Vec3[] p, double s) {
-        for (int i = 0; i < p.length - 1; i++) {
-            Vec3 a = p[i], b = p[i + 1];
-            double sx = b.x - a.x, sz = b.z - a.z, l = Math.sqrt(sx * sx + sz * sz);
-            if (l < 1.0E-4) continue;
-            if (s <= l) {
-                double f = s / l;
-                AT[0] = a.x + sx * f;
-                AT[1] = a.z + sz * f;
-                AT[2] = sx / l;
-                AT[3] = sz / l;
-                AT_Y = a.y + (b.y - a.y) * f - 0.8; // path points hover 0.8 above the floor (WindField)
+    private static boolean along(Vec3[] points, double place) {
+        for (int i = 0; i < points.length - 1; i++) {
+            Vec3 from = points[i], to = points[i + 1];
+            double sx = to.x - from.x, sz = to.z - from.z, length = Math.sqrt(sx * sx + sz * sz);
+            if (length < 1.0E-4) continue;
+            if (place <= length) {
+                double f = place / length;
+                AT[0] = from.x + sx * f;
+                AT[1] = from.z + sz * f;
+                AT[2] = sx / length;
+                AT[3] = sz / length;
+                AT_Y = from.y + (to.y - from.y) * f - 0.8; // path points hover 0.8 above the floor (WindField)
                 return true;
             }
-            s -= l;
+            place -= length;
         }
         return false;
     }

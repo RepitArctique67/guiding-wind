@@ -68,15 +68,16 @@ public final class WindParticles {
             ParticleSettings.clear();
         }
         if (CACHE.size() > 500) CACHE.clear(); // a slider makes many
-        return CACHE.computeIfAbsent(entry, e -> {
-            ResourceLocation id = id(e);
+        return CACHE.computeIfAbsent(entry, text -> {
+            ResourceLocation id = id(text);
             if (id == null || !BuiltInRegistries.PARTICLE_TYPE.containsKey(id)) return Fail.MISSING;
             if (BuiltInRegistries.PARTICLE_TYPE.get(id) instanceof SimpleParticleType t) return t;
             try {
                 return level == null
                         ? Fail.DATA
-                        : ParticleArgument.readParticle(new StringReader(e), level.registryAccess());
+                        : ParticleArgument.readParticle(new StringReader(text), level.registryAccess());
             } catch (Exception x) {
+                // not a particle, or wrong settings: the workshop says so
                 return Fail.DATA;
             }
         });
@@ -112,31 +113,33 @@ public final class WindParticles {
     }
 
     /** Lets a particle play its next moment. False: it is over, or cannot go further out of its own setting; it stays as it is. */
-    static boolean play(Particle p, double vx, double vy, double vz) {
-        if (!p.isAlive()) return false;
-        p.setParticleSpeed(vx, vy, vz);
+    static boolean play(Particle particle, double vx, double vy, double vz) {
+        if (!particle.isAlive()) return false;
+        particle.setParticleSpeed(vx, vy, vz);
         try {
-            p.tick();
+            particle.tick();
             return true;
         } catch (RuntimeException e) {
+            // a particle of another mod that breaks when it moves: the caller drops it
             return false;
         }
     }
 
     /** The particle of this entry, not added to the world; null if it cannot be built. */
     static Particle make(String entry, double x, double y, double z, double vx, double vy, double vz) {
-        ParticleOptions o = options(entry);
-        if (o == null || BROKEN.contains(entry)) return null;
+        ParticleOptions options = options(entry);
+        if (options == null || BROKEN.contains(entry)) return null;
         try {
-            if (!AIMED.computeIfAbsent(o.getType(), t -> aimed(o))) return build(o, x, y, z, vx, vy, vz);
-            Particle p = build(o, 0, 0, 0, vx, vy, vz);
-            if (p == null) return null;
-            p.setPos(x, y, z);
-            var a = (ParticleAccess) p;
+            if (!AIMED.computeIfAbsent(options.getType(), t -> aimed(options)))
+                return build(options, x, y, z, vx, vy, vz);
+            Particle particle = build(options, 0, 0, 0, vx, vy, vz);
+            if (particle == null) return null;
+            particle.setPos(x, y, z);
+            var a = (ParticleAccess) particle;
             a.guidingwind$xo(x);
             a.guidingwind$yo(y);
             a.guidingwind$zo(z);
-            return p;
+            return particle;
         } catch (RuntimeException
                 | OutOfMemoryError
                 | StackOverflowError e) { // settings far too big, or a type made for its own use only
@@ -158,15 +161,15 @@ public final class WindParticles {
      * memory is full. Found by measuring what one costs near the centre, then a little further: they are then always
      * built at the centre and moved.
      */
-    private static boolean aimed(ParticleOptions o) {
+    private static boolean aimed(ParticleOptions options) {
         if (!(ManagementFactory.getThreadMXBean() instanceof ThreadMXBean memory)) return false;
         long near = 0;
-        for (double far : new double[] {0.5, 0.5, 1, 2, 3, 4, 6, 8, 12, 16
-        }) { // the first one only loads its classes; small steps: it may double at each
+        // the first one only loads its classes; small steps: it may double at each
+        for (double far : new double[] {0.5, 0.5, 1, 2, 3, 4, 6, 8, 12, 16}) {
             long before = memory.getCurrentThreadAllocatedBytes();
-            Particle p = build(o, far, 0, 0, 0.1, 0, 0);
+            Particle particle = build(options, far, 0, 0, 0.1, 0, 0);
             long cost = memory.getCurrentThreadAllocatedBytes() - before;
-            if (p != null) p.remove();
+            if (particle != null) particle.remove();
             if (far == 0.5) near = cost;
             else if (cost > 20_000 && cost > 4 * near) return true;
         }
@@ -190,6 +193,7 @@ public final class WindParticles {
             try {
                 return TagParser.parseTag(entry.substring(data));
             } catch (Exception ignored) {
+                // settings that cannot be read: those of the particle itself are used below
             }
         ParticleType<?> type = BuiltInRegistries.PARTICLE_TYPE.get(id(entry));
         ParticleOptions o = SEEN.get(type);

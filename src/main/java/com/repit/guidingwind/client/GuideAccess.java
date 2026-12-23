@@ -51,28 +51,29 @@ public final class GuideAccess {
         GuideAccess.tweaks = tweaks;
         var level = Minecraft.getInstance().level;
         List<Poster> out = new ArrayList<>();
-        for (CompoundTag c : tags) {
+        for (CompoundTag tag : tags) {
             JsonObject settings = new JsonObject();
             try {
-                if (!c.getString("guide").isEmpty())
-                    settings = JsonParser.parseString(c.getString("guide")).getAsJsonObject();
+                if (!tag.getString("guide").isEmpty())
+                    settings = JsonParser.parseString(tag.getString("guide")).getAsJsonObject();
             } catch (RuntimeException ignored) {
+                // settings written by hand and broken: the guide keeps its usual ones
             }
-            ItemStack held = level != null && c.contains("held")
-                    ? ItemStack.parseOptional(level.registryAccess(), c.getCompound("held"))
+            ItemStack held = level != null && tag.contains("held")
+                    ? ItemStack.parseOptional(level.registryAccess(), tag.getCompound("held"))
                     : ItemStack.EMPTY;
             out.add(new Poster(
-                    c.getString("key"),
-                    c.getString("id"),
-                    c.getString("name"),
-                    c.getString("lore"),
-                    c.getInt("price"),
-                    c.getCompound("look"),
+                    tag.getString("key"),
+                    tag.getString("id"),
+                    tag.getString("name"),
+                    tag.getString("lore"),
+                    tag.getInt("price"),
+                    tag.getCompound("look"),
                     held,
                     settings,
-                    c.getString("places").isEmpty()
+                    tag.getString("places").isEmpty()
                             ? List.of()
-                            : List.of(c.getString("places").split(","))));
+                            : List.of(tag.getString("places").split(","))));
         }
         posters = List.copyOf(out);
         subjects = Set.copyOf(out.stream().map(Poster::subject).toList());

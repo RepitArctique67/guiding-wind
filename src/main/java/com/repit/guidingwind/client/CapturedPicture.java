@@ -46,26 +46,26 @@ final class CapturedPicture implements ClientTooltipComponent {
                 .orElse(null);
     }
 
-    private static LivingEntity make(CapturedGuideItem.Picture p) {
-        LivingEntity e = null;
+    private static LivingEntity make(CapturedGuideItem.Picture picture) {
+        LivingEntity entity = null;
         var level = Minecraft.getInstance().level;
-        ResourceLocation id = ResourceLocation.tryParse(p.captured().entity());
+        ResourceLocation id = ResourceLocation.tryParse(picture.captured().entity());
         try {
             var type = id == null
                     ? null
                     : BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
             if (level != null && type != null && type.create(level) instanceof LivingEntity le) {
-                MobGuide.look(le, p.captured().look());
-                var poster = p.captured().poster();
+                MobGuide.look(le, picture.captured().look());
+                var poster = picture.captured().poster();
                 if (poster.contains("held"))
                     le.setItemSlot(
                             EquipmentSlot.MAINHAND,
                             ItemStack.parseOptional(level.registryAccess(), poster.getCompound("held")));
-                e = le;
+                entity = le;
             }
         } catch (RuntimeException ignored) { // nothing drawn, the text stays
         }
-        return e;
+        return entity;
     }
 
     @Override
@@ -79,16 +79,16 @@ final class CapturedPicture implements ClientTooltipComponent {
     }
 
     @Override
-    public void renderImage(Font font, int x, int y, GuiGraphics g) {
+    public void renderImage(Font font, int x, int y, GuiGraphics graphics) {
         if (body == null || SafeDraw.failed(body.getType())) return;
         float scale = Math.min(
                 (SIZE - 4) / Math.max(0.4f, body.getBbHeight()), (SIZE - 2) / Math.max(0.4f, body.getBbWidth() * 1.9f));
         var rot = new Quaternionf().rotateZ((float) Math.PI).rotateX(-0.2f).rotateY(2.5f);
-        g.flush(); // the tooltip's text first, then the creature over it
+        graphics.flush(); // the tooltip's text first, then the creature over it
         SafeDraw.draw(
-                g.pose(),
+                graphics.pose(),
                 body.getType(),
                 () -> InventoryScreen.renderEntityInInventory(
-                        g, x + SIZE / 2f, y + SIZE, scale, new Vector3f(), rot, null, body));
+                        graphics, x + SIZE / 2f, y + SIZE, scale, new Vector3f(), rot, null, body));
     }
 }

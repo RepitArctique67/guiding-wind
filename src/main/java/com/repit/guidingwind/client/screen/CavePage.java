@@ -43,13 +43,13 @@ final class CavePage extends SplitPage {
      */
     void surveyCave() {
         var level = minecraft.level;
-        var p = minecraft.player;
+        var player = minecraft.player;
         caveDots = new float[CAVE_MAX * 3];
         caveDotCount = 0;
-        if (level == null || p == null) return;
-        var eye = BlockPos.containing(p.getEyePosition());
-        var m = new BlockPos.MutableBlockPos();
-        var n = new BlockPos.MutableBlockPos();
+        if (level == null || player == null) return;
+        var eye = BlockPos.containing(player.getEyePosition());
+        var cursor = new BlockPos.MutableBlockPos();
+        var near = new BlockPos.MutableBlockPos();
         int step = 1, count = 0;
         for (int pass = 0; pass < 2; pass++) { // second pass with a coarser step if the first one overflowed
             count = 0;
@@ -57,12 +57,13 @@ final class CavePage extends SplitPage {
                 for (int dz = -CAVE_R; dz <= CAVE_R; dz += step) {
                     int surface = level.getHeight(Heightmap.Types.WORLD_SURFACE, eye.getX() + dx, eye.getZ() + dz) - 2;
                     for (int dy = -10; dy <= 8; dy += step) {
-                        m.set(eye.getX() + dx, eye.getY() + dy, eye.getZ() + dz);
-                        if (m.getY() >= surface || level.getBlockState(m).isAir()) continue;
+                        cursor.set(eye.getX() + dx, eye.getY() + dy, eye.getZ() + dz);
+                        if (cursor.getY() >= surface
+                                || level.getBlockState(cursor).isAir()) continue;
                         boolean wall = false;
-                        for (var d : Direction.values()) {
-                            n.setWithOffset(m, d);
-                            if (level.getBlockState(n).isAir()) {
+                        for (var direction : Direction.values()) {
+                            near.setWithOffset(cursor, direction);
+                            if (level.getBlockState(near).isAir()) {
                                 wall = true;
                                 break;
                             }
@@ -97,14 +98,14 @@ final class CavePage extends SplitPage {
     void layout() {}
 
     @Override
-    void draw(GuiGraphics g, int mouseX, int mouseY) {
+    void draw(GuiGraphics graphics, int mouseX, int mouseY) {
         if (caveDots == null) surveyCave();
         if (cut == null) cut = cut();
-        drawWhere(g, mouseX, mouseY);
+        drawWhere(graphics, mouseX, mouseY);
         // The right page: the cave, and the way out.
-        band(g, rx - 1, ry - 1, rx + RW + 1, ry + 22);
+        band(graphics, rx - 1, ry - 1, rx + RW + 1, ry + 22);
         text(
-                g,
+                graphics,
                 Component.translatable(
                         caveDotCount == 0 ? "screen.guidingwind.cave_map.empty" : "screen.guidingwind.cave_map.hint"),
                 rx + 2,
@@ -112,15 +113,15 @@ final class CavePage extends SplitPage {
                 RW - 4,
                 2,
                 CREAM);
-        sheet(g, rx, top, rx + RW, bottom);
-        g.enableScissor(rx + 1, top + 1, rx + RW - 1, bottom - 1);
-        figure(g, figureOf(), rx, top - 5, caveDotCount == 0 ? 0.95f : 0.35f);
-        drawCave(g, rx + RW / 2, (top + bottom) / 2);
-        g.disableScissor();
-        frame(g, rx, top);
+        sheet(graphics, rx, top, rx + RW, bottom);
+        graphics.enableScissor(rx + 1, top + 1, rx + RW - 1, bottom - 1);
+        figure(graphics, figureOf(), rx, top - 5, caveDotCount == 0 ? 0.95f : 0.35f);
+        drawCave(graphics, rx + RW / 2, (top + bottom) / 2);
+        graphics.disableScissor();
+        frame(graphics, rx, top);
         String out =
                 Component.translatable("screen.guidingwind.special.exit_cave").getString();
-        book.button(g, rx, foot, RW - 20, fit(out, RW - 24), Style.WAX, mouseX, mouseY, this::leaveCave);
+        book.button(graphics, rx, foot, RW - 20, fit(out, RW - 24), Style.WAX, mouseX, mouseY, this::leaveCave);
     }
 
     private void leaveCave() {
@@ -162,7 +163,7 @@ final class CavePage extends SplitPage {
         Ink.together(g, () -> dots(g, cx, cy));
     }
 
-    private void dots(GuiGraphics g, int cx, int cy) {
+    private void dots(GuiGraphics graphics, int cx, int cy) {
         double cyaw = Math.cos(caveYaw), syaw = Math.sin(caveYaw), cp = Math.cos(cavePitch), sp = Math.sin(cavePitch);
         for (int i = 0; i < caveDotCount; i++) {
             double x = caveDots[i * 3], y = caveDots[i * 3 + 1], z = caveDots[i * 3 + 2];
@@ -172,7 +173,7 @@ final class CavePage extends SplitPage {
             float k = (float) Mth.clamp(0.5 + depth / (CAVE_R * 2.5), 0, 1); // 1 = near
             int a = (int) (40 + 150 * k);
             int s = caveZoom > 5 && k > 0.6 ? 2 : 1;
-            g.fill(px, py, px + s, py + s, (a << 24) | 0x3B2414);
+            graphics.fill(px, py, px + s, py + s, (a << 24) | 0x3B2414);
         }
         var trail = WindField.trail();
         var pl = minecraft.player;
@@ -186,11 +187,11 @@ final class CavePage extends SplitPage {
                             z = trail[i].z + (trail[i + 1].z - trail[i].z) * f - ez;
                     double rx = x * cyaw - z * syaw, rz = x * syaw + z * cyaw, sy = y * cp - rz * sp;
                     int px = cx + (int) Math.round(rx * caveZoom), py = cy - (int) Math.round(sy * caveZoom);
-                    g.fill(px, py, px + 2, py + 2, INK_RED);
+                    graphics.fill(px, py, px + 2, py + 2, INK_RED);
                 }
         }
-        g.fill(cx - 3, cy, cx + 4, cy + 1, INK_RED); // you are here
-        g.fill(cx, cy - 3, cx + 1, cy + 4, INK_RED);
+        graphics.fill(cx - 3, cy, cx + 4, cy + 1, INK_RED); // you are here
+        graphics.fill(cx, cy - 3, cx + 1, cy + 4, INK_RED);
     }
 
     // ------------------------------------------------------------------ the cut, like a geologist's engraving
@@ -209,20 +210,20 @@ final class CavePage extends SplitPage {
      */
     private Cut cut() {
         var level = minecraft.level;
-        var p = minecraft.player;
+        var player = minecraft.player;
         var img = new NativeImage(CUT_W, CUT_H, true);
-        if (level == null || p == null) return new Cut(0, 1, 0, 0, "");
-        BlockPos at = BlockPos.containing(p.getEyePosition());
-        var look = p.getDirection();
+        if (level == null || player == null) return new Cut(0, 1, 0, 0, "");
+        BlockPos at = BlockPos.containing(player.getEyePosition());
+        var look = player.getDirection();
         int here = level.getHeight(Heightmap.Types.WORLD_SURFACE, at.getX(), at.getZ());
         int px = 2, w = CUT_W / px, h = CUT_H / px;
         int high = Math.min(at.getY() + h * 2 / 3, Math.max(here + 8, at.getY() + h / 3));
         if (here + 8 - at.getY() > h * 2 / 3) high = at.getY() + h * 2 / 3;
         boolean[][] open = new boolean[w][h];
         int[][] what = new int[w][h]; // 0 air, 1 rock, 2 deep rock, 3 water, 4 lava, 5 unknown
-        var m = new BlockPos.MutableBlockPos();
+        var cursor = new BlockPos.MutableBlockPos();
         for (int i = 0; i < w; i++) {
-            int d = i - w / 2, x = at.getX() + look.getStepX() * d, z = at.getZ() + look.getStepZ() * d;
+            int column = i - w / 2, x = at.getX() + look.getStepX() * column, z = at.getZ() + look.getStepZ() * column;
             boolean known = level.getChunkSource().hasChunk(x >> 4, z >> 4);
             int ground = known ? level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) : 0;
             for (int j = 0; j < h; j++) {
@@ -231,13 +232,13 @@ final class CavePage extends SplitPage {
                     what[i][j] = 5;
                     continue;
                 }
-                var s = level.getBlockState(m.set(x, y, z));
-                var f = s.getFluidState();
+                var state = level.getBlockState(cursor.set(x, y, z));
+                var f = state.getFluidState();
                 what[i][j] = f.is(FluidTags.WATER)
                         ? 3
                         : f.is(FluidTags.LAVA)
                                 ? 4
-                                : s.getCollisionShape(level, m).isEmpty() ? 0 : y < 0 ? 2 : 1;
+                                : state.getCollisionShape(level, cursor).isEmpty() ? 0 : y < 0 ? 2 : 1;
                 if (y >= ground && what[i][j] == 0) open[i][j] = true; // the sky
             }
         }
@@ -248,9 +249,9 @@ final class CavePage extends SplitPage {
             open[w / 2][mj] = true;
         }
         while (!next.isEmpty()) {
-            int[] c = next.poll();
-            for (int[] o : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                int i = c[0] + o[0], j = c[1] + o[1];
+            int[] cell = next.poll();
+            for (int[] side : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                int i = cell[0] + side[0], j = cell[1] + side[1];
                 if (i < 0
                         || j < 0
                         || i >= w
@@ -265,10 +266,10 @@ final class CavePage extends SplitPage {
         }
         for (int i = 0; i < CUT_W; i++)
             for (int j = 0; j < CUT_H; j++) {
-                int a = i / px, b = j / px;
-                if (a >= w || b >= h) continue;
-                int k = what[a][b], y = high - b;
-                boolean seen = open[a][b];
+                int cellX = i / px, line = j / px;
+                if (cellX >= w || line >= h) continue;
+                int k = what[cellX][line], y = high - line;
+                boolean seen = open[cellX][line];
                 if (!seen && (k == 0 || k == 3 || k == 4)) k = y < 0 ? 2 : 1; // a hollow nobody reached looks like rock
                 boolean edge = k == 1 || k == 2;
                 if (edge) { // the outline of the rock, where it meets the open
@@ -300,10 +301,10 @@ final class CavePage extends SplitPage {
     }
 
     /** The left page: depth, light, the way out, and the cut with its heights every 16 blocks. */
-    private void drawWhere(GuiGraphics g, int mouseX, int mouseY) {
-        var p = minecraft.player;
-        if (p == null) return;
-        int x = listX, y = listY - 13, feet = p.getBlockY();
+    private void drawWhere(GuiGraphics graphics, int mouseX, int mouseY) {
+        var player = minecraft.player;
+        if (player == null) return;
+        int x = listX, y = listY - 13, feet = player.getBlockY();
         var trail = WindField.trail();
         double out = 0;
         if (trail != null) for (int i = 1; i < trail.length; i++) out += trail[i].distanceTo(trail[i - 1]);
@@ -320,34 +321,34 @@ final class CavePage extends SplitPage {
                     ? Component.translatable("screen.guidingwind.cave.out", (int) out)
                     : Component.translatable("screen.guidingwind.cave.no_out")
         };
-        sheet(g, x - 3, y - 2, x + 132, y + 30);
+        sheet(graphics, x - 3, y - 2, x + 132, y + 30);
         for (int i = 0; i < lines.length; i++)
-            slide(g, lines[i].getString(), x, y + i * 10, 128, i == 0 ? INK : INK_SOFT, true);
+            slide(graphics, lines[i].getString(), x, y + i * 10, 128, i == 0 ? INK : INK_SOFT, true);
         int cx = x + 18, cy = y + 33, px = cut.px();
-        sheet(g, cx, cy, cx + CUT_W, cy + CUT_H);
+        sheet(graphics, cx, cy, cx + CUT_W, cy + CUT_H);
         RenderSystem.enableBlend();
-        g.blit(CUT, cx, cy, 0, 0, CUT_W, CUT_H, CUT_W, CUT_H);
-        outline(g, cx - 1, cy - 1, cx + CUT_W + 1, cy + CUT_H + 1, INK_SOFT);
+        graphics.blit(CUT, cx, cy, 0, 0, CUT_W, CUT_H, CUT_W, CUT_H);
+        outline(graphics, cx - 1, cy - 1, cx + CUT_W + 1, cy + CUT_H + 1, INK_SOFT);
         for (int at = Math.floorDiv(cut.high(), 16) * 16;
                 at > cut.high() - CUT_H / px;
                 at -= 16) { // the scale of heights
             int ly = cy + (cut.high() - at) * px + px - 1;
             if (ly > cy + CUT_H - 4) continue;
-            g.fill(cx - 4, ly, cx - 1, ly + 1, INK);
+            graphics.fill(cx - 4, ly, cx - 1, ly + 1, INK);
             String n = String.valueOf(at);
-            g.pose().pushPose();
-            g.pose().translate(cx - 5 - font.width(n) * 0.75f, ly - 3, 0);
-            g.pose().scale(0.75f, 0.75f, 1);
-            g.drawString(font, n, 0, 0, at == 0 ? INK_RED : INK, false);
-            g.pose().popPose();
+            graphics.pose().pushPose();
+            graphics.pose().translate(cx - 5 - font.width(n) * 0.75f, ly - 3, 0);
+            graphics.pose().scale(0.75f, 0.75f, 1);
+            graphics.drawString(font, n, 0, 0, at == 0 ? INK_RED : INK, false);
+            graphics.pose().popPose();
         }
         int mx = cx + CUT_W / px / 2 * px, my = cy + (cut.high() - feet + 1) * px; // the player, in red, on their feet
         if (my > cy + 6 && my <= cy + CUT_H) {
-            g.fill(mx - 1, my - 7, mx + 2, my - 4, INK_RED);
-            g.fill(mx - 2, my - 4, mx + 3, my - 3, INK_RED);
-            g.fill(mx, my - 4, mx + 1, my - 2, INK_RED);
-            g.fill(mx - 1, my - 2, mx, my, INK_RED);
-            g.fill(mx + 1, my - 2, mx + 2, my, INK_RED);
+            graphics.fill(mx - 1, my - 7, mx + 2, my - 4, INK_RED);
+            graphics.fill(mx - 2, my - 4, mx + 3, my - 3, INK_RED);
+            graphics.fill(mx, my - 4, mx + 1, my - 2, INK_RED);
+            graphics.fill(mx - 1, my - 2, mx, my, INK_RED);
+            graphics.fill(mx + 1, my - 2, mx + 2, my, INK_RED);
         }
         if (over(mouseX, mouseY, cx, cy, CUT_W, CUT_H))
             book.tooltip(List.of(

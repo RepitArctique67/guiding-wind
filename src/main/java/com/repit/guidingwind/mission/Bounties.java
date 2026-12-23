@@ -44,12 +44,12 @@ final class Bounties {
             int idx = 0;
             for (JsonElement el : json.getAsJsonArray()) {
                 if (!el.isJsonObject()) continue;
-                JsonObject o = el.getAsJsonObject();
-                String content = str(o, "content", "");
-                String logic = str(o, "logicName", "item");
+                JsonObject objective = el.getAsJsonObject();
+                String content = str(objective, "content", "");
+                String logic = str(objective, "logicName", "item");
                 logic = logic.substring(logic.indexOf(':') + 1);
-                int amount = o.has("amount") && o.get("amount").isJsonPrimitive()
-                        ? o.get("amount").getAsInt()
+                int amount = objective.has("amount") && objective.get("amount").isJsonPrimitive()
+                        ? objective.get("amount").getAsInt()
                         : 0;
                 String key = "bountiful:" + slot + ":" + idx++ + ":" + content;
                 Missions.Mission m = bountyObjective(player, key, logic, content, amount, source);
@@ -61,7 +61,7 @@ final class Bounties {
     private static @Nullable Missions.Mission bountyObjective(
             ServerPlayer player, String key, String logic, String content, int amount, Component source) {
         ServerLevel level = player.serverLevel();
-        String n = amount > 0 ? amount + " × " : "";
+        String count = amount > 0 ? amount + " × " : "";
         List<MissionRoutes.Route> routes = new ArrayList<>();
         Component title;
         ItemStack icon;
@@ -71,7 +71,7 @@ final class Bounties {
                     ? null
                     : BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
             if (type == null) return null;
-            title = Component.translatable("screen.guidingwind.mission.kill", n, type.getDescription());
+            title = Component.translatable("screen.guidingwind.mission.kill", count, type.getDescription());
             SpawnEggItem egg = SpawnEggItem.byId(type);
             icon = egg != null ? new ItemStack(egg) : new ItemStack(Items.IRON_SWORD);
             MissionRoutes.mobRoutes(player, level, type, type.getDescription(), routes, GuidingWindApi.Source.MISSION);
@@ -90,7 +90,7 @@ final class Bounties {
             if (items.isEmpty()) return null;
             Item main = items.get(0);
             Component itemName = content.startsWith("#") ? Component.literal(content) : main.getDescription();
-            title = Component.translatable("screen.guidingwind.mission.fetch", n, itemName);
+            title = Component.translatable("screen.guidingwind.mission.fetch", count, itemName);
             icon = new ItemStack(main);
             MissionRoutes.itemRoutes(player, level, items, routes);
         } else {

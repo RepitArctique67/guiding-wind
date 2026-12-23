@@ -23,9 +23,8 @@ public final class SafeDraw {
             return true;
         } catch (RuntimeException | LinkageError e) {
             fail(what, e);
-            Minecraft.getInstance()
-                    .getEntityRenderDispatcher()
-                    .setRenderShadow(true); // screens turn it off while they draw
+            // screens turn it off while they draw
+            Minecraft.getInstance().getEntityRenderDispatcher().setRenderShadow(true);
             return false;
         } finally {
             unwind(pose, before);

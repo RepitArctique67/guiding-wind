@@ -60,25 +60,25 @@ public final class GuideRoute {
     }
 
     private GuidePath next() {
-        GuidePath p = make();
+        GuidePath path = make();
         // Under the sky, and not going to a buried place right here: it stays above ground.
         boolean sky = !level.dimensionType().hasCeiling() && !cave(from.getX(), from.getY(), from.getZ());
-        return sky && !(last && turn == 0 && exact && !above) ? p.inTheOpen(this::cave) : p;
+        return sky && !(last && turn == 0 && exact && !above) ? path.inTheOpen(this::cave) : path;
     }
 
     /** The open ground (or water) of a column, under the trees. Only the heights that a player's game receives are used: the one "without leaves" is not sent to it. */
     public static int top(Level level, int x, int z) {
-        BlockPos.MutableBlockPos m =
+        BlockPos.MutableBlockPos cursor =
                 new BlockPos.MutableBlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1, z);
         for (int i = 0; i < 48; i++) {
-            var s = level.getBlockState(m);
-            if (!s.is(BlockTags.LEAVES)
-                    && !s.is(BlockTags.LOGS)
-                    && (!s.getCollisionShape(level, m).isEmpty()
-                            || !s.getFluidState().isEmpty())) break;
-            m.move(0, -1, 0);
+            var state = level.getBlockState(cursor);
+            if (!state.is(BlockTags.LEAVES)
+                    && !state.is(BlockTags.LOGS)
+                    && (!state.getCollisionShape(level, cursor).isEmpty()
+                            || !state.getFluidState().isEmpty())) break;
+            cursor.move(0, -1, 0);
         }
-        return m.getY() + 1;
+        return cursor.getY() + 1;
     }
 
     /** Far below the surface, and no daylight comes there. */
@@ -94,13 +94,13 @@ public final class GuideRoute {
                     level, loaded, from, aim, above || !exact, wide ? NODES * 4 : NODES, can, above || !exact ? 2 : 1);
         double dx = aim.getX() - from.getX(),
                 dz = aim.getZ() - from.getZ(),
-                d = Math.max(1, Math.sqrt(dx * dx + dz * dz)),
-                a = Math.toRadians(AROUND[turn]);
-        double gx = dx / d * reach, gz = dz / d * reach;
+                distance = Math.max(1, Math.sqrt(dx * dx + dz * dz)),
+                angle = Math.toRadians(AROUND[turn]);
+        double gx = dx / distance * reach, gz = dz / distance * reach;
         BlockPos goal = BlockPos.containing(
-                from.getX() + 0.5 + gx * Math.cos(a) - gz * Math.sin(a),
+                from.getX() + 0.5 + gx * Math.cos(angle) - gz * Math.sin(angle),
                 from.getY(),
-                from.getZ() + 0.5 + gx * Math.sin(a) + gz * Math.cos(a));
+                from.getZ() + 0.5 + gx * Math.sin(angle) + gz * Math.cos(angle));
         return new GuidePath(
                 level,
                 loaded,
@@ -122,17 +122,16 @@ public final class GuideRoute {
                     arrived = true;
                     return true;
                 }
-                if (exact && !above) {
+                if (exact && !above) { // buried or inside walls: as near as one can stand, above it
                     above = true;
                     path = next();
                     continue;
-                } // buried or inside walls: as near as one can stand, above it
+                }
             }
-            List<GuidePath.Step> s = path.steps();
-            BlockPos end = s.isEmpty() ? from : s.getLast().pos();
-            if (last
-                    && turn == 0
-                    && flat(end, aim) <= (wide ? 25 : 12)) { // the very spot cannot be stood on: as near as it gets
+            List<GuidePath.Step> steps = path.steps();
+            BlockPos end = steps.isEmpty() ? from : steps.getLast().pos();
+            // the very spot cannot be stood on: as near as it gets
+            if (last && turn == 0 && flat(end, aim) <= (wide ? 25 : 12)) {
                 best = path;
                 arrived = true;
                 return true;
@@ -153,17 +152,16 @@ public final class GuideRoute {
             // A way around counts by its length and by what is left after it; one that stops short must bring it
             // nearer.
             double left = flat(end, aim), gain = flat(from, aim) - left;
-            if (s.size() > 4 && !known(end) && (path.reached() || gain > 6)) {
-                double value = s.size() * 0.6 + left + (path.reached() ? 0 : 10);
+            if (steps.size() > 4 && !known(end) && (path.reached() || gain > 6)) {
+                double value = steps.size() * 0.6 + left + (path.reached() ? 0 : 10);
                 if (value < bestValue) {
                     bestValue = value;
                     best2 = path;
                 }
             }
             turn++;
-            if (turn == 3 && best2 != null
-                    || turn == 5 && best2 != null
-                    || turn >= AROUND.length) { // both sides compared
+            // both sides compared
+            if (turn == 3 && best2 != null || turn == 5 && best2 != null || turn >= AROUND.length) {
                 best = best2;
                 if (best == null) {
                     stuck = true;
@@ -208,18 +206,18 @@ public final class GuideRoute {
                 ux = (aim.getX() - at.getX()) / Math.max(1, left),
                 uz = (aim.getZ() - at.getZ()) / Math.max(1, left);
         boolean second = i >= PLACES / 2; // nothing around: from the surface, and less demanding
-        if (second && level.getBrightness(LightLayer.SKY, at.above()) < 3)
-            return null; // never up there while the player is below
+        // never up there while the player is below
+        if (second && level.getBrightness(LightLayer.SKY, at.above()) < 3) return null;
         i %= PLACES / 2;
-        int side = i % 5,
-                r = 8 + i / 5 * 5,
-                off = (side + 1) / 2 * (side % 2 == 0 ? 10 : -10); // ahead first, then to the sides
-        if (r > left + 5) return null;
-        int x = (int) Math.floor(at.getX() + ux * r - uz * off), z = (int) Math.floor(at.getZ() + uz * r + ux * off);
+        // ahead first, then to the sides
+        int side = i % 5, reach = 8 + i / 5 * 5, off = (side + 1) / 2 * (side % 2 == 0 ? 10 : -10);
+        if (reach > left + 5) return null;
+        int x = (int) Math.floor(at.getX() + ux * reach - uz * off),
+                z = (int) Math.floor(at.getZ() + uz * reach + ux * off);
         if (!loaded.at(x, z)) return null;
         boolean sky = !level.dimensionType().hasCeiling() && (second || level.canSeeSky(at.above(2)));
         int y = sky ? top(level, x, z) : at.getY() + 4;
-        var p = new GuidePath(
+        var path = new GuidePath(
                 level,
                 loaded,
                 new BlockPos(x, y, z),
@@ -228,12 +226,12 @@ public final class GuideRoute {
                 500,
                 can,
                 3);
-        p.work(500, Long.MAX_VALUE);
-        var s = p.steps();
-        if (s.size() < 2 && r + 8 < left
+        path.work(500, Long.MAX_VALUE);
+        var s = path.steps();
+        if (s.size() < 2 && reach + 8 < left
                 || s.isEmpty()
                 || s.getFirst().swim()
                 || flat(s.getFirst().pos(), aim) > left - 2) return null;
-        return p.reached() || r + 10 > left || second && s.size() > 6 ? s.getFirst() : null;
+        return path.reached() || reach + 10 > left || second && s.size() > 6 ? s.getFirst() : null;
     }
 }

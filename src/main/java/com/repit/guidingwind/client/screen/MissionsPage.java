@@ -22,26 +22,27 @@ final class MissionsPage extends SplitPage {
     }
 
     @Override
-    void build(String q, List<String> modTokens) {
-        for (var m : book.missions) {
-            if (!q.isEmpty() && !m.title().getString().toLowerCase(Locale.ROOT).contains(q)) continue;
+    void build(String query, List<String> modTokens) {
+        for (var mission : book.missions) {
+            if (!query.isEmpty()
+                    && !mission.title().getString().toLowerCase(Locale.ROOT).contains(query)) continue;
             String ways = Component.translatable(
-                            m.routes().isEmpty()
+                            mission.routes().isEmpty()
                                     ? "screen.guidingwind.missions.noroute"
                                     : "screen.guidingwind.missions.routes",
-                            m.routes().size())
+                            mission.routes().size())
                     .getString();
             shown.add(new Row(
                     Kind.MISSION,
                     null,
                     0,
-                    m.title(),
-                    m.source().getString() + ", " + ways,
-                    m.icon(),
+                    mission.title(),
+                    mission.source().getString() + ", " + ways,
+                    mission.icon(),
                     "",
                     null,
                     "",
-                    m.key(),
+                    mission.key(),
                     0));
         }
     }
@@ -92,20 +93,20 @@ final class MissionsPage extends SplitPage {
     }
 
     @Override
-    void drawView(GuiGraphics g, int mouseX, int mouseY) {
-        var m = mission();
-        if (m == null) return;
-        var r = route();
-        int end = r == null ? bottom : waysTop(m.routes().size()) - 2;
-        if (r == null || r.view().isEmpty()) drawIcon(g, m.icon(), rx + RW / 2, (top + end) / 2);
-        else if (r.view().startsWith("mob:")) drawMob(g, r.view().substring(4), m.icon(), end - 6);
-        else if (r.view().startsWith("item:")) { // the block one goes back to
+    void drawView(GuiGraphics graphics, int mouseX, int mouseY) {
+        var mission = mission();
+        if (mission == null) return;
+        var route = route();
+        int end = route == null ? bottom : waysTop(mission.routes().size()) - 2;
+        if (route == null || route.view().isEmpty()) drawIcon(graphics, mission.icon(), rx + RW / 2, (top + end) / 2);
+        else if (route.view().startsWith("mob:")) drawMob(graphics, route.view().substring(4), mission.icon(), end - 6);
+        else if (route.view().startsWith("item:")) { // the block one goes back to
             var item = BuiltInRegistries.ITEM
-                    .getOptional(ResourceLocation.tryParse(r.view().substring(5)))
+                    .getOptional(ResourceLocation.tryParse(route.view().substring(5)))
                     .orElse(Items.AIR);
-            drawIcon(g, item == Items.AIR ? m.icon() : new ItemStack(item), rx + RW / 2, (top + end) / 2);
-        } else view.draw(g, top, end, mouseX, mouseY);
-        if (r != null) drawWays(g, m.routes(), mouseX, mouseY);
+            drawIcon(graphics, item == Items.AIR ? mission.icon() : new ItemStack(item), rx + RW / 2, (top + end) / 2);
+        } else view.draw(graphics, top, end, mouseX, mouseY);
+        if (route != null) drawWays(graphics, mission.routes(), mouseX, mouseY);
     }
 
     @Override

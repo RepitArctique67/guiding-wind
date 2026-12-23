@@ -32,15 +32,15 @@ final class WayShape {
     }
 
     /** Opens the corners after this point: each place moves toward the middle of those around it, as long as there is room. */
-    static void bend(List<Vec3> p, int from, GuidePath path) {
-        int n = p.size();
+    static void bend(List<Vec3> points, int from, GuidePath path) {
+        int n = points.size();
         for (int pass = 0; pass < 24; pass++) {
             for (int i = Math.max(1, from + 1); i < n - 1; i++) {
                 int k = Math.min(5 - pass / 6, Math.min(i - from, n - 1 - i)); // wide first, then finer
-                Vec3 a = p.get(i - k), b = p.get(i + k), c = p.get(i);
+                Vec3 a = points.get(i - k), b = points.get(i + k), c = points.get(i);
                 double x = c.x + ((a.x + b.x) / 2 - c.x) * 0.5, z = c.z + ((a.z + b.z) / 2 - c.z) * 0.5;
                 if (Math.abs(x - c.x) + Math.abs(z - c.z) > 0.002 && path.open(x, c.y, z))
-                    p.set(i, new Vec3(x, c.y, z));
+                    points.set(i, new Vec3(x, c.y, z));
             }
         }
     }

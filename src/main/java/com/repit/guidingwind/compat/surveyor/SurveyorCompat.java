@@ -44,15 +44,15 @@ public final class SurveyorCompat {
                     colorType = types.getField("COLOR").get(null);
             Method add = method(
                     Class.forName("folk.sisby.surveyor.landmark.component.LandmarkComponentMap$Builder"), "add", 2);
-            UnaryOperator<Object> components = b -> {
+            UnaryOperator<Object> components = map -> {
                 try {
-                    add.invoke(b, posType, pos);
-                    add.invoke(b, nameType, name);
-                    add.invoke(b, colorType, WIND_COLOR);
+                    add.invoke(map, posType, pos);
+                    add.invoke(map, nameType, name);
+                    add.invoke(map, colorType, WIND_COLOR);
                 } catch (ReflectiveOperationException e) {
                     throw new IllegalStateException(e);
                 }
-                return b;
+                return map;
             };
             String path = "found/" + pos.getX() + "_" + pos.getY() + "_" + pos.getZ();
             Object landmark =

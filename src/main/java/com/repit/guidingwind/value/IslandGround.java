@@ -50,34 +50,34 @@ final class IslandGround {
             long seed = is.biome.hashCode();
             WorldGenLevel fake = PreviewLevel.fakeLevel(
                     is.server, is.level, new HashMap<>(), is.biome, p -> BiomePreview.AIR, (x, z) -> is.top + 1);
-            StructureManager structures = new StructureManager(
-                    fake, new WorldOptions(seed, false, false), null); // never touches a real chunk
+            // never touches a real chunk
+            StructureManager structures = new StructureManager(fake, new WorldOptions(seed, false, false), null);
             Set<Long> chunks = new HashSet<>();
             for (BlockPos p : is.blocks.keySet()) chunks.add(ChunkPos.asLong(p.getX() >> 4, p.getZ() >> 4));
             for (long ck : chunks) {
                 int cx = ChunkPos.getX(ck), cz = ChunkPos.getZ(ck);
-                ProtoChunk c = new ProtoChunk(
+                ProtoChunk chunk = new ProtoChunk(
                         new ChunkPos((is.ox >> 4) + cx, (is.oz >> 4) + cz), UpgradeData.EMPTY, is.level, reg, null);
-                c.fillBiomesFromNoise((x, y, z, s) -> is.biome, is.noise.sampler());
+                chunk.fillBiomesFromNoise((x, y, z, s) -> is.biome, is.noise.sampler());
                 List<BlockPos> mine = new ArrayList<>();
                 for (var e : is.blocks.entrySet()) {
-                    BlockPos p = e.getKey();
-                    if (p.getX() >> 4 == cx && p.getZ() >> 4 == cz) {
-                        mine.add(p);
-                        c.setBlockState(p.offset(is.ox, 0, is.oz), e.getValue(), false);
+                    BlockPos pos = e.getKey();
+                    if (pos.getX() >> 4 == cx && pos.getZ() >> 4 == cz) {
+                        mine.add(pos);
+                        chunk.setBlockState(pos.offset(is.ox, 0, is.oz), e.getValue(), false);
                     }
                 }
                 Heightmap.primeHeightmaps(
-                        c, EnumSet.of(Heightmap.Types.WORLD_SURFACE_WG, Heightmap.Types.OCEAN_FLOOR_WG));
+                        chunk, EnumSet.of(Heightmap.Types.WORLD_SURFACE_WG, Heightmap.Types.OCEAN_FLOOR_WG));
                 is.gen.buildSurface(
-                        c,
+                        chunk,
                         new WorldGenerationContext(is.gen, is.level),
                         is.noise,
                         structures,
                         new BiomeManager((x, y, z) -> is.biome, seed),
                         reg,
                         Blender.empty());
-                for (BlockPos p : mine) is.blocks.put(p, c.getBlockState(p.offset(is.ox, 0, is.oz)));
+                for (BlockPos p : mine) is.blocks.put(p, chunk.getBlockState(p.offset(is.ox, 0, is.oz)));
             }
             return true;
         } catch (RuntimeException | LinkageError e) {
@@ -88,8 +88,8 @@ final class IslandGround {
 
     /** Fallback ground: sand when hot and dry, grass on dirt otherwise (cold biomes get their snow from their top layer). */
     static void guessGround(Holder<Biome> biome, BiomePreview.Island is, Map<Long, Integer> topAt, BlockState stone) {
-        Biome b = biome.value();
-        boolean dry = !b.hasPrecipitation() && b.getBaseTemperature() > 1.0f;
+        Biome value = biome.value();
+        boolean dry = !value.hasPrecipitation() && value.getBaseTemperature() > 1.0f;
         BlockState top = dry ? Blocks.SAND.defaultBlockState() : Blocks.GRASS_BLOCK.defaultBlockState();
         BlockState under = dry ? Blocks.SANDSTONE.defaultBlockState() : Blocks.DIRT.defaultBlockState();
         if (!stone.is(Blocks.STONE)) return; // Nether, End, modded dimension: their own default block is their ground
@@ -107,26 +107,27 @@ final class IslandGround {
      * Cave biomes: a bubble of rock (a little flattened), hollow inside with a flat floor, and a wide window cut in its
      * +Z side so the inside shows. Its floor and roof are kept for the cave's plants and rocks.
      */
-    static void bubble(BiomePreview.Island is, SimplexNoise n, BlockState stone) {
+    static void bubble(BiomePreview.Island is, SimplexNoise noise, BlockState stone) {
         Set<BlockPos> hollow = is.hollow;
         for (int x = -13; x <= 13; x++)
             for (int y = -12; y <= 12; y++)
                 for (int z = -13; z <= 13; z++) {
-                    double d = Math.sqrt(x * x + y * y * 1.25 + z * z);
-                    double outer = 10.5 + 1.3 * n.getValue(x * 0.2 + y * 0.1, z * 0.2 - y * 0.1);
-                    if (d > outer) continue;
-                    double inner = 7.6 + 0.9 * n.getValue(x * 0.25 + 30, z * 0.25 + y * 0.2);
-                    BlockPos p = new BlockPos(x, is.top + y, z);
+                    double distance = Math.sqrt(x * x + y * y * 1.25 + z * z);
+                    double outer = 10.5 + 1.3 * noise.getValue(x * 0.2 + y * 0.1, z * 0.2 - y * 0.1);
+                    if (distance > outer) continue;
+                    double inner = 7.6 + 0.9 * noise.getValue(x * 0.25 + 30, z * 0.25 + y * 0.2);
+                    BlockPos pos = new BlockPos(x, is.top + y, z);
                     boolean window = z > 1
                             && y > -4
-                            && (x * x) / 56.0 + (y - 1) * (y - 1) / 30.0 + 0.2 * n.getValue(x * 0.3 + 90, y * 0.3) < 1;
-                    is.inside.add(p);
-                    if (d < inner && y > -4) {
-                        hollow.add(p);
+                            && (x * x) / 56.0 + (y - 1) * (y - 1) / 30.0 + 0.2 * noise.getValue(x * 0.3 + 90, y * 0.3)
+                                    < 1;
+                    is.inside.add(pos);
+                    if (distance < inner && y > -4) {
+                        hollow.add(pos);
                         continue;
                     }
                     if (window) continue;
-                    is.blocks.put(p, stone);
+                    is.blocks.put(pos, stone);
                 }
         for (BlockPos p : hollow) {
             if (!is.at(p.below()).isAir()) is.caveFloor.add(p);
@@ -145,9 +146,9 @@ final class IslandGround {
         if (steps.size() <= step) return;
         WorldGenLevel lvl = PreviewLevel.fakeLevel(is.server, is.level, new HashMap<>(), is.biome, is::at, is::height);
         int blobs = 0;
-        for (Holder<PlacedFeature> h : steps.get(step)) {
-            if (!(h.value().feature().value().config() instanceof OreConfiguration ore)) continue;
-            var ctx = new PlacementContext(lvl, gen, Optional.of(h.value()));
+        for (Holder<PlacedFeature> feature : steps.get(step)) {
+            if (!(feature.value().feature().value().config() instanceof OreConfiguration ore)) continue;
+            var ctx = new PlacementContext(lvl, gen, Optional.of(feature.value()));
             for (int round = 0;
                     round < 3;
                     round++) // three draws: the island's few visible faces still show the rock patches
@@ -156,13 +157,14 @@ final class IslandGround {
                         if (StructurePreview.late() || blobs > 150) return;
                         try {
                             Stream<BlockPos> spots = Stream.of(new BlockPos(cx * 16, 0, cz * 16));
-                            for (var m : h.value().placement()) {
+                            for (var m : feature.value().placement()) {
                                 var mm = m;
                                 spots = spots.flatMap(p -> mm.getPositions(ctx, rnd, p));
                             }
                             for (BlockPos p : spots.toList())
                                 if (is.blocks.containsKey(p) && blob(is, ore, p, rnd)) blobs++;
                         } catch (RuntimeException | LinkageError ignored) {
+                            // an ore that needs a real world: left out of the preview
                         }
                     }
         }
@@ -170,20 +172,20 @@ final class IslandGround {
 
     /** One blob of an ore feature around {@code at}, about its size, on the blocks its targets accept. */
     private static boolean blob(BiomePreview.Island is, OreConfiguration ore, BlockPos at, RandomSource rnd) {
-        double r = Mth.clamp(Math.cbrt(ore.size) * 0.62, 0.7, 3.2);
-        int k = (int) Math.ceil(r);
+        double radius = Mth.clamp(Math.cbrt(ore.size) * 0.62, 0.7, 3.2);
+        int k = (int) Math.ceil(radius);
         boolean any = false;
         for (int x = -k; x <= k; x++)
             for (int y = -k; y <= k; y++)
                 for (int z = -k; z <= k; z++) {
-                    if (x * x + y * y + z * z > r * r * (0.75 + 0.5 * rnd.nextFloat())) continue;
-                    BlockPos p = at.offset(x, y, z);
-                    BlockState st = is.blocks.get(p);
+                    if (x * x + y * y + z * z > radius * radius * (0.75 + 0.5 * rnd.nextFloat())) continue;
+                    BlockPos pos = at.offset(x, y, z);
+                    BlockState st = is.blocks.get(pos);
                     if (st == null || st.isAir()) continue;
                     if (ore.discardChanceOnAirExposure > 0 && rnd.nextFloat() < ore.discardChanceOnAirExposure) {
                         boolean open = false;
-                        for (var d : Direction.values())
-                            if (is.at(p.relative(d)).isAir()) {
+                        for (var direction : Direction.values())
+                            if (is.at(pos.relative(direction)).isAir()) {
                                 open = true;
                                 break;
                             }
@@ -191,7 +193,7 @@ final class IslandGround {
                     }
                     for (var target : ore.targetStates)
                         if (target.target.test(st, rnd)) {
-                            is.blocks.put(p, target.state);
+                            is.blocks.put(pos, target.state);
                             any = true;
                             break;
                         }

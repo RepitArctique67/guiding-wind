@@ -24,52 +24,52 @@ public final class CommonConfig {
     public static final ModConfigSpec.IntValue PREVIEW_CACHE_KB;
 
     static {
-        ModConfigSpec.Builder b = new ModConfigSpec.Builder();
-        b.push("features");
-        NETHER = b.comment(
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        builder.push("features");
+        NETHER = builder.comment(
                         "Dimensions chapter of the book, and guidance in the Nether and other roofed or hot dimensions.")
                 .define("netherGuide", true);
-        BESTIARY = b.comment(
+        BESTIARY = builder.comment(
                         "Bestiary chapter: tracks the creatures scanned with Field Guide, with footprints on the ground.")
                 .define("animalHunter", true);
-        GROUPS = b.comment("Groups chapter: the nearest place of a whole family (villages, temples, forests...).")
+        GROUPS = builder.comment("Groups chapter: the nearest place of a whole family (villages, temples, forests...).")
                 .define("groups", true);
-        CAVES = b.comment(
+        CAVES = builder.comment(
                         "Guidance underground and under water (fireflies, bubbles), and the Caves chapter that finds the way out.")
                 .define("caveGuide", true);
-        MISSIONS = b.comment(
+        MISSIONS = builder.comment(
                         "Missions chapter: Bountiful bounties, QuestLog and FTB Quests quests, with the places they send you to.")
                 .define("missions", true);
-        GUSTS = b.comment("Gusts of wind on left-click (attack) or G while a guide is active.")
+        GUSTS = builder.comment("Gusts of wind on left-click (attack) or G while a guide is active.")
                 .define("gusts", true);
-        SOUL_LANTERN = b.comment("Soul lantern post: soul spiral, ghostly replay of passages, slow life drain.")
+        SOUL_LANTERN = builder.comment("Soul lantern post: soul spiral, ghostly replay of passages, slow life drain.")
                 .define("soulLantern", true);
-        DIVINATION = b.comment("Divination: ritual knife, soul flasks, and the black wind that senses players.")
+        DIVINATION = builder.comment("Divination: ritual knife, soul flasks, and the black wind that senses players.")
                 .define("divination", true);
-        ASTRONOMY = b.comment(
+        ASTRONOMY = builder.comment(
                         "Astronomy: a guiding constellation at night, echo fragments that lead to valuable places.")
                 .define("astronomy", true);
-        ATLAS = b.comment(
+        ATLAS = builder.comment(
                         "Antique Atlas / Surveyor bridge: found places written on the map, map landmarks listed in the book.")
                 .define("atlas", true);
-        AERONAUTICS = b.comment(
+        AERONAUTICS = builder.comment(
                         "Create Aeronautics bridge: the compass in a Navigation Table, remembered aircraft in the book.")
                 .define("aeronautics", true);
-        REQUIRE_UPGRADES = b.comment(
+        REQUIRE_UPGRADES = builder.comment(
                         "If true, a new compass opens Structures, Biomes and Missions, and every other chapter is added with its bookmark (crafted, or found in",
                         "the chests of structures: recipes and loot are data). If false, every compass has every enabled chapter.")
                 .define("requireUpgrades", true);
-        b.pop();
-        b.translation("guidingwind.configuration.previews.cache").push("previews");
-        PREVIEW_CACHE = b.comment(
+        builder.pop();
+        builder.translation("guidingwind.configuration.previews.cache").push("previews");
+        PREVIEW_CACHE = builder.comment(
                         "Keep the 3D previews of the book on disk (guidingwind/previews in the game folder), shared by all worlds:",
                         "each is built once, ever. Rebuilt when a mod changes.")
                 .define("diskCache", true);
-        PREVIEW_CACHE_KB = b.comment(
+        PREVIEW_CACHE_KB = builder.comment(
                         "Largest size of that cache, in KB (the oldest previews are dropped beyond it). A preview takes about 2 to 6 KB.")
                 .defineInRange("diskCacheMaxKB", 2048, 64, 65536);
-        b.pop();
-        SPEC = b.build();
+        builder.pop();
+        SPEC = builder.build();
     }
 
     private CommonConfig() {}

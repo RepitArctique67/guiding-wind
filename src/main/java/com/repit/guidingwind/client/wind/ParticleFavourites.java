@@ -39,11 +39,11 @@ final class ParticleFavourites {
 
     static void toggle(String id) {
         if (!load().remove(id)) favs.add(id);
-        var j = new JsonObject();
-        var a = new JsonArray();
-        favs.forEach(a::add);
-        j.add("favourites", a);
-        SafeFile.write(file(), j.toString());
+        var json = new JsonObject();
+        var array = new JsonArray();
+        favs.forEach(array::add);
+        json.add("favourites", array);
+        SafeFile.write(file(), json.toString());
     }
 
     private ParticleFavourites() {}

@@ -26,41 +26,41 @@ public final class GuideScene implements BlockGetter {
     }
 
     public static GuideScene of(String name) {
-        GuideScene s = new GuideScene();
+        GuideScene scene = new GuideScene();
         switch (name) {
             case "shore" -> { // a river with sandy banks
-                s.fill(6, 1, 0, 15, 1, Z - 1, Blocks.WATER);
-                s.fill(6, 0, 0, 15, 0, Z - 1, Blocks.SAND);
-                s.fill(4, 1, 0, 5, 1, Z - 1, Blocks.SAND);
-                s.fill(16, 1, 0, 17, 1, Z - 1, Blocks.SAND);
+                scene.fill(6, 1, 0, 15, 1, Z - 1, Blocks.WATER);
+                scene.fill(6, 0, 0, 15, 0, Z - 1, Blocks.SAND);
+                scene.fill(4, 1, 0, 5, 1, Z - 1, Blocks.SAND);
+                scene.fill(16, 1, 0, 17, 1, Z - 1, Blocks.SAND);
             }
             case "cave" -> { // a bent tunnel, open on the viewer's side
-                s.fill(0, 1, 0, X - 1, 1, Z - 1, Blocks.STONE);
-                s.fill(7, 2, 0, 8, 4, 5, Blocks.STONE);
-                s.fill(13, 2, 3, 14, 4, Z - 1, Blocks.STONE);
-                s.fill(3, 2, 0, 4, 2, 2, Blocks.COBBLESTONE);
-                s.fill(10, 2, 7, 11, 3, 8, Blocks.MOSSY_COBBLESTONE);
-                s.fill(17, 2, 6, 18, 2, 8, Blocks.COBBLESTONE);
-                s.fill(0, 2, 0, X - 1, 5, 0, Blocks.STONE);
+                scene.fill(0, 1, 0, X - 1, 1, Z - 1, Blocks.STONE);
+                scene.fill(7, 2, 0, 8, 4, 5, Blocks.STONE);
+                scene.fill(13, 2, 3, 14, 4, Z - 1, Blocks.STONE);
+                scene.fill(3, 2, 0, 4, 2, 2, Blocks.COBBLESTONE);
+                scene.fill(10, 2, 7, 11, 3, 8, Blocks.MOSSY_COBBLESTONE);
+                scene.fill(17, 2, 6, 18, 2, 8, Blocks.COBBLESTONE);
+                scene.fill(0, 2, 0, X - 1, 5, 0, Blocks.STONE);
             }
             case "lava" -> { // a lake of lava, and a hole before it
-                s.fill(0, 1, 0, X - 1, 1, Z - 1, Blocks.BLACKSTONE);
-                s.fill(0, 0, 0, X - 1, 0, Z - 1, Blocks.BLACKSTONE);
-                s.fill(5, 0, 0, 5, 1, Z - 1, Blocks.AIR);
-                s.fill(10, 1, 0, 15, 1, Z - 1, Blocks.LAVA);
+                scene.fill(0, 1, 0, X - 1, 1, Z - 1, Blocks.BLACKSTONE);
+                scene.fill(0, 0, 0, X - 1, 0, Z - 1, Blocks.BLACKSTONE);
+                scene.fill(5, 0, 0, 5, 1, Z - 1, Blocks.AIR);
+                scene.fill(10, 1, 0, 15, 1, Z - 1, Blocks.LAVA);
             }
             default -> { // up and down, with a tree to go around
-                s.fill(5, 2, 0, 12, 2, Z - 1, Blocks.GRASS_BLOCK);
-                s.fill(7, 3, 0, 11, 3, Z - 1, Blocks.GRASS_BLOCK);
-                s.fill(5, 1, 0, 12, 1, Z - 1, Blocks.DIRT);
-                s.fill(7, 2, 0, 11, 2, Z - 1, Blocks.DIRT);
-                s.fill(9, 4, 4, 9, 6, 4, Blocks.OAK_LOG);
-                s.fill(8, 7, 3, 10, 7, 5, Blocks.OAK_LEAVES);
-                s.fill(9, 8, 4, 9, 8, 4, Blocks.OAK_LEAVES);
-                s.fill(15, 2, 2, 16, 3, 6, Blocks.STONE);
+                scene.fill(5, 2, 0, 12, 2, Z - 1, Blocks.GRASS_BLOCK);
+                scene.fill(7, 3, 0, 11, 3, Z - 1, Blocks.GRASS_BLOCK);
+                scene.fill(5, 1, 0, 12, 1, Z - 1, Blocks.DIRT);
+                scene.fill(7, 2, 0, 11, 2, Z - 1, Blocks.DIRT);
+                scene.fill(9, 4, 4, 9, 6, 4, Blocks.OAK_LOG);
+                scene.fill(8, 7, 3, 10, 7, 5, Blocks.OAK_LEAVES);
+                scene.fill(9, 8, 4, 9, 8, 4, Blocks.OAK_LEAVES);
+                scene.fill(15, 2, 2, 16, 3, 6, Blocks.STONE);
             }
         }
-        return s;
+        return scene;
     }
 
     private void fill(int x0, int y0, int z0, int x1, int y1, int z1, Block b) {
@@ -70,10 +70,10 @@ public final class GuideScene implements BlockGetter {
     }
 
     public GuidePath path(GuidePath.Can can) {
-        var p = new GuidePath(this, (x, z) -> x >= 0 && x < X && z >= 0 && z < Z, start, goal, true, 3000, can);
-        for (int i = 0; i < 60 && !p.work(100, Long.MAX_VALUE); i++)
+        var path = new GuidePath(this, (x, z) -> x >= 0 && x < X && z >= 0 && z < Z, start, goal, true, 3000, can);
+        for (int i = 0; i < 60 && !path.work(100, Long.MAX_VALUE); i++)
             ;
-        return p;
+        return path;
     }
 
     /** Each block as the previews pack them: x, y, z, then the state. */
@@ -89,8 +89,8 @@ public final class GuideScene implements BlockGetter {
     }
 
     @Override
-    public BlockState getBlockState(BlockPos p) {
-        int x = p.getX(), y = p.getY(), z = p.getZ();
+    public BlockState getBlockState(BlockPos pos) {
+        int x = pos.getX(), y = pos.getY(), z = pos.getZ();
         return x < 0 || y < 0 || z < 0 || x >= X || y >= Y || z >= Z
                 ? Blocks.AIR.defaultBlockState()
                 : blocks[x + X * (y + Y * z)];

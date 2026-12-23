@@ -53,8 +53,8 @@ public final class FireRecolorPack extends AbstractPackResources {
         return ready;
     }
 
-    static void addPack(AddPackFindersEvent e) {
-        if (e.getPackType() != PackType.CLIENT_RESOURCES || !build()) return;
+    static void addPack(AddPackFindersEvent event) {
+        if (event.getPackType() != PackType.CLIENT_RESOURCES || !build()) return;
         PackLocationInfo info = new PackLocationInfo(
                 GuidingWind.MODID + "_windy_fire",
                 Component.literal("Guiding Wind: Windy ablaze"),
@@ -77,7 +77,7 @@ public final class FireRecolorPack extends AbstractPackResources {
             ready = false;
             return;
         }
-        e.addRepositorySource(consumer -> consumer.accept(pack));
+        event.addRepositorySource(consumer -> consumer.accept(pack));
     }
 
     /** Reads and recolours Windy's frames once. True if every frame is there. */
@@ -123,27 +123,27 @@ public final class FireRecolorPack extends AbstractPackResources {
         if (x1 < 0) return; // empty frame
         double span = Math.max(1, x1 - x0);
         for (int x = x0; x <= x1; x++) {
-            double p = (x - x0) / span;
-            int fire = fire(p);
+            double progress = (x - x0) / span;
+            int fire = fire(progress);
             for (int y = 0; y < h; y++) {
-                int c = img.getPixelRGBA(x, y); // ABGR
-                int a = c >>> 24;
+                int color = img.getPixelRGBA(x, y); // ABGR
+                int a = color >>> 24;
                 if (a == 0) continue;
-                double lum = Math.max(c & 0xFF, Math.max((c >> 8) & 0xFF, (c >> 16) & 0xFF)) / 255.0;
+                double lum = Math.max(color & 0xFF, Math.max((color >> 8) & 0xFF, (color >> 16) & 0xFF)) / 255.0;
                 int r = (int) (((fire >> 16) & 0xFF) * lum),
                         g = (int) (((fire >> 8) & 0xFF) * lum),
                         b = (int) ((fire & 0xFF) * lum);
-                a = (int) (a * (0.55 + 0.45 * Math.min(1, p * 1.5))); // the ember tail is fainter
+                a = (int) (a * (0.55 + 0.45 * Math.min(1, progress * 1.5))); // the ember tail is fainter
                 img.setPixelRGBA(x, y, (a << 24) | (b << 16) | (g << 8) | r);
             }
         }
     }
 
-    private static int fire(double p) {
-        p = Math.max(0, Math.min(1, p));
+    private static int fire(double progress) {
+        progress = Math.max(0, Math.min(1, progress));
         int i = 1;
-        while (i < STOPS.length - 1 && p > STOPS[i]) i++;
-        double t = (p - STOPS[i - 1]) / (STOPS[i] - STOPS[i - 1]);
+        while (i < STOPS.length - 1 && progress > STOPS[i]) i++;
+        double t = (progress - STOPS[i - 1]) / (STOPS[i] - STOPS[i - 1]);
         int a = COLORS[i - 1], b = COLORS[i], rgb = 0;
         for (int sh = 0; sh <= 16; sh += 8) {
             int ca = (a >> sh) & 0xFF, cb = (b >> sh) & 0xFF;

@@ -105,34 +105,33 @@ public final class WindSteer {
         }
         // Obstacle right ahead: try up, then 45/90 degrees left and right (no array garbage).
         if (!free(level, x, y, z, tx, ty, tz)) {
-            double a = tx, b = ty, c = tz;
-            if (!grounded && free(level, x, y, z, a, b + speed, c)) {
-                ty = b + speed;
-            } else if (free(level, x, y, z, a - c, b, c + a)) {
-                tx = a - c;
-                tz = c + a;
-            } else if (free(level, x, y, z, a + c, b, c - a)) {
-                tx = a + c;
-                tz = c - a;
-            } else if (!grounded && skyOpen && free(level, x, y, z, 0, speed, 0)) {
+            double towardX = tx, dirY = ty, towardZ = tz;
+            if (!grounded && free(level, x, y, z, towardX, dirY + speed, towardZ)) {
+                ty = dirY + speed;
+            } else if (free(level, x, y, z, towardX - towardZ, dirY, towardZ + towardX)) {
+                tx = towardX - towardZ;
+                tz = towardZ + towardX;
+            } else if (free(level, x, y, z, towardX + towardZ, dirY, towardZ - towardX)) {
+                tx = towardX + towardZ;
+                tz = towardZ - towardX;
+            } else if (!grounded && skyOpen && free(level, x, y, z, 0, speed, 0)) { // outdoors: straight up and over
                 tx = 0;
                 ty = speed;
                 tz = 0;
-            } // outdoors: straight up and over
-            else if (free(level, x, y, z, -c, b, a)) {
-                tx = -c;
-                tz = a;
-            } else if (free(level, x, y, z, c, b, -a)) {
-                tx = c;
-                tz = -a;
+            } else if (free(level, x, y, z, -towardZ, dirY, towardX)) {
+                tx = -towardZ;
+                tz = towardX;
+            } else if (free(level, x, y, z, towardZ, dirY, -towardX)) {
+                tx = towardZ;
+                tz = -towardX;
             } else if (!grounded && free(level, x, y, z, 0, speed, 0)) {
                 tx = 0;
                 ty = speed;
                 tz = 0;
             } else {
-                tx = a * 0.2;
+                tx = towardX * 0.2;
                 ty = 0.02;
-                tz = c * 0.2;
+                tz = towardZ * 0.2;
                 ok = false;
             }
         }

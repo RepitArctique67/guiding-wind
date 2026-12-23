@@ -19,8 +19,8 @@ final class StarGuide {
     private static int watched;
 
     static void tick(ClientLevel level, LocalPlayer player, BlockPos aim, boolean visible) {
-        long t = level.getDayTime() % 24000;
-        boolean night = t > 12500 && t < 23500; // from dusk to dawn
+        long time = level.getDayTime() % 24000;
+        boolean night = time > 12500 && time < 23500; // from dusk to dawn
         double dx = aim.getX() + 0.5 - player.getX(),
                 dz = aim.getZ() + 0.5 - player.getZ(),
                 h = Math.sqrt(dx * dx + dz * dz);

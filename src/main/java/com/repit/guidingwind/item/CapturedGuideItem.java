@@ -28,16 +28,16 @@ public class CapturedGuideItem extends Item {
 
     /** The creature's own name, else the name of its kind. */
     public static Component creature(ItemStack stack) {
-        Captured c = stack.get(ModRegistry.CAPTURED.get());
-        if (c == null) return Component.translatable("item.guidingwind.captured_guide.nobody");
-        if (!c.name().isEmpty()) return Component.literal(c.name());
-        ResourceLocation id = ResourceLocation.tryParse(c.entity());
+        Captured captured = stack.get(ModRegistry.CAPTURED.get());
+        if (captured == null) return Component.translatable("item.guidingwind.captured_guide.nobody");
+        if (!captured.name().isEmpty()) return Component.literal(captured.name());
+        ResourceLocation id = ResourceLocation.tryParse(captured.entity());
         return id == null
-                ? Component.literal(c.entity())
+                ? Component.literal(captured.entity())
                 : BuiltInRegistries.ENTITY_TYPE
                         .getOptional(id)
                         .map(t -> t.getDescription())
-                        .orElse(Component.literal(c.entity()));
+                        .orElse(Component.literal(captured.entity()));
     }
 
     /** The tooltip shows the creature itself, small, as it looked. */
@@ -57,11 +57,11 @@ public class CapturedGuideItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        Captured c = stack.get(ModRegistry.CAPTURED.get());
-        if (c == null) return InteractionResultHolder.fail(stack);
+        Captured captured = stack.get(ModRegistry.CAPTURED.get());
+        if (captured == null) return InteractionResultHolder.fail(stack);
         if (player instanceof ServerPlayer sp) {
-            if (c.poster().isEmpty()) Guides.give(sp, c.entity(), c.name(), c.look());
-            else Guides.add(sp, c.poster()); // packaged from a book: as it was, name, story and settings
+            if (captured.poster().isEmpty()) Guides.give(sp, captured.entity(), captured.name(), captured.look());
+            else Guides.add(sp, captured.poster()); // packaged from a book: as it was, name, story and settings
             sp.displayClientMessage(Component.translatable("message.guidingwind.capture.added", creature(stack)), true);
             level.playSound(null, sp.blockPosition(), SoundEvents.BOOK_PAGE_TURN, SoundSource.PLAYERS, 1f, 1f);
             stack.shrink(1);

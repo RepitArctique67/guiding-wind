@@ -51,11 +51,11 @@ def dyes():
 
 
 def there(file, *values):
-    t = java(file).upper()
+    t = (java(file) + ink).upper()  # shared colours have a name in Ink
     for v in values:
         assert (
             f"0X{v:08X}" in t
-        ), f"{file}.java no longer uses 0x{v:08X}: correct its part in tools/artist_pages/drawn_by_code.py"
+        ), f"{file}.java and Ink.java no longer use 0x{v:08X}: correct its part in tools/artist_pages/drawn_by_code.py"
 
 
 def css(c):

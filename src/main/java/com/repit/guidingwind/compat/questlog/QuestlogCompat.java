@@ -97,6 +97,7 @@ public final class QuestlogCompat implements QuestSource {
             try {
                 title = quest.getDisplay().getTitle();
             } catch (RuntimeException e) {
+                // a quest without a readable title: its id
                 title = Component.literal(quest.getId().getPath());
             }
             JsonObject own = block(json);
@@ -119,8 +120,8 @@ public final class QuestlogCompat implements QuestSource {
     private static void walk(
             List<Objective> objectives, JsonObject json, String prefix, BiConsumer<Objective, Step> each) {
         List<JsonObject> written = new ArrayList<>();
-        if (json.get("objectives") instanceof JsonArray a)
-            for (JsonElement e : a) if (e instanceof JsonObject o) written.add(o);
+        if (json.get("objectives") instanceof JsonArray array)
+            for (JsonElement e : array) if (e instanceof JsonObject o) written.add(o);
         for (int i = 0; i < objectives.size() && i < written.size(); i++) {
             Objective o = objectives.get(i);
             if (o.isCompleted() || o instanceof NotObjective) continue;
@@ -153,13 +154,15 @@ public final class QuestlogCompat implements QuestSource {
 
     @Override
     public void arrived(ServerPlayer player, JourneyEvent.Arrived journey) {
-        for (Quest q : open(player)) {
-            JsonObject json = DefinitionUtil.getCachedQuest(q.getId());
+        for (Quest quest : open(player)) {
+            JsonObject json = DefinitionUtil.getCachedQuest(quest.getId());
             if (json != null)
-                walk(q.objectives, json, "", (o, s) -> {
+                walk(quest.objectives, json, "", (o, s) -> {
                     if (o instanceof JourneyObjective
                             && journey.fulfils(
-                                    q.getId(), s.key(), QuestTarget.written(filled(s.data()), player.registryAccess())))
+                                    quest.getId(),
+                                    s.key(),
+                                    QuestTarget.written(filled(s.data()), player.registryAccess())))
                         o.setUnits(o.getUnits() + 1);
                 });
         }

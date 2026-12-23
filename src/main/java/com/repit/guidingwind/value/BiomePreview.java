@@ -169,21 +169,21 @@ public final class BiomePreview {
      * Water biomes (any mod): tagged ocean, river or aquatic; or, untagged, a biome whose creatures all live in water
      * (it spawns fish or squid and no land animal).
      */
-    private static boolean isWater(Holder<Biome> b) {
-        if (is(b, BiomeTags.IS_OCEAN) || is(b, BiomeTags.IS_RIVER) || is(b, AQUATIC)) return true;
-        var mobs = b.value().getMobSettings();
+    private static boolean isWater(Holder<Biome> biome) {
+        if (is(biome, BiomeTags.IS_OCEAN) || is(biome, BiomeTags.IS_RIVER) || is(biome, AQUATIC)) return true;
+        var mobs = biome.value().getMobSettings();
         boolean water = !mobs.getMobs(MobCategory.WATER_CREATURE).isEmpty()
                 || !mobs.getMobs(MobCategory.WATER_AMBIENT).isEmpty();
         if (!water
                 || !mobs.getMobs(MobCategory.CREATURE).isEmpty()
-                || is(b, BiomeTags.IS_NETHER)
-                || is(b, BiomeTags.IS_END)) return false;
+                || is(biome, BiomeTags.IS_NETHER)
+                || is(biome, BiomeTags.IS_END)) return false;
         // And it really is under water: it grows water plants (seagrass, kelp, coral, sea pickles), not only fish in a
         // marsh.
-        var steps = b.value().getGenerationSettings().features();
+        var steps = biome.value().getGenerationSettings().features();
         for (var set : steps)
-            for (var h : set) {
-                var f = h.value().feature().value().feature();
+            for (var feature : set) {
+                var f = feature.value().feature().value().feature();
                 if (f instanceof SeagrassFeature
                         || f instanceof KelpFeature
                         || f instanceof CoralFeature
@@ -227,20 +227,20 @@ public final class BiomePreview {
         is.ox = spot[0];
         is.oz = spot[1];
         is.top = spot[2];
-        SimplexNoise n = new SimplexNoise(rnd);
+        SimplexNoise noise = new SimplexNoise(rnd);
         Map<Long, Integer> topAt = new HashMap<>();
         for (int x = -R - 3; x <= R + 3; x++)
             for (int z = -R - 3; z <= R + 3; z++) {
-                double a = Math.atan2(z, x), d = Math.sqrt(x * x + z * z);
-                double r = R * (1 + 0.16 * n.getValue(Math.cos(a) * 1.3, Math.sin(a) * 1.3));
-                if (d > r) continue;
-                double edge = d / r;
-                int top = is.top + (int) Math.round(n.getValue(x * 0.09, z * 0.09) * 1.3);
-                if (edge > 0.82 && n.getValue(x * 0.4 + 50, z * 0.4) < -0.15)
-                    top -= 1 + (edge > 0.93 ? 1 : 0); // broken rim
+                double angle = Math.atan2(z, x), distance = Math.sqrt(x * x + z * z);
+                double rim = R * (1 + 0.16 * noise.getValue(Math.cos(angle) * 1.3, Math.sin(angle) * 1.3));
+                if (distance > rim) continue;
+                double edge = distance / rim;
+                int top = is.top + (int) Math.round(noise.getValue(x * 0.09, z * 0.09) * 1.3);
+                // broken rim
+                if (edge > 0.82 && noise.getValue(x * 0.4 + 50, z * 0.4) < -0.15) top -= 1 + (edge > 0.93 ? 1 : 0);
                 double depth = (R * 0.85)
                                 * Math.sqrt(Math.max(0, 1 - edge * edge))
-                                * (0.8 + 0.3 * n.getValue(x * 0.12 + 9, z * 0.12))
+                                * (0.8 + 0.3 * noise.getValue(x * 0.12 + 9, z * 0.12))
                         + 1;
                 for (int y = is.top - (int) Math.round(depth); y <= top; y++)
                     is.blocks.put(new BlockPos(x, y, z), stone);
@@ -311,10 +311,8 @@ public final class BiomePreview {
                 GenerationStep.Decoration.LOCAL_MODIFICATIONS,
                 GenerationStep.Decoration.UNDERGROUND_DECORATION,
                 GenerationStep.Decoration.VEGETAL_DECORATION);
-        is.blocks
-                .keySet()
-                .removeIf(
-                        p -> !is.inside.contains(p)); // vines found the bubble's underside too: only its inside counts
+        // vines found the bubble's underside too: only its inside counts
+        is.blocks.keySet().removeIf(p -> !is.inside.contains(p));
         rock.forEach((p, st) -> { // the outside of the bubble stays bare rock (moss and sculk only line the inside)
             for (var d : Direction.values()) if (is.hollow.contains(p.relative(d))) return;
             is.blocks.put(p, st);
@@ -336,13 +334,14 @@ public final class BiomePreview {
         is.oz = spot[1];
         int floor = spot[2], bottom = floor - 7;
         is.top = sea;
-        SimplexNoise n = new SimplexNoise(rnd);
+        SimplexNoise noise = new SimplexNoise(rnd);
         BlockState stone = IslandGround.stone(is), water = Blocks.WATER.defaultBlockState();
         int x0 = -SLICE_W / 2;
         for (int x = x0; x < x0 + SLICE_W; x++)
             for (int z = 0; z < 16; z++) {
                 int f = floor
-                        + (int) Math.round(n.getValue(x * 0.07, z * 0.07) * 2.5 + n.getValue(x * 0.25, z * 0.25) * 0.8);
+                        + (int) Math.round(
+                                noise.getValue(x * 0.07, z * 0.07) * 2.5 + noise.getValue(x * 0.25, z * 0.25) * 0.8);
                 for (int y = bottom; y <= sea; y++) is.blocks.put(new BlockPos(x, y, z), y <= f ? stone : water);
             }
         if (!IslandGround.surface(is)) // no surface rules: a sandy floor
@@ -392,11 +391,11 @@ public final class BiomePreview {
         }
         // Keep the three middle layers, without their water (the book paints the sea behind).
         Map<BlockPos, BlockState> out = new HashMap<>();
-        is.blocks.forEach((p, st) -> {
-            if (p.getZ() >= SLICE_Z
-                    && p.getZ() <= SLICE_Z + 2
+        is.blocks.forEach((pos, st) -> {
+            if (pos.getZ() >= SLICE_Z
+                    && pos.getZ() <= SLICE_Z + 2
                     && !st.isAir()
-                    && !(st.getBlock() instanceof LiquidBlock)) out.put(p, st);
+                    && !(st.getBlock() instanceof LiquidBlock)) out.put(pos, st);
         });
         // The frame's bottom is the sea floor's low level: the floor's top layer (sand, gravel...) shows with its
         // rises,
@@ -437,6 +436,7 @@ public final class BiomePreview {
                 if (h >= lo && h <= hi) return new int[] {x, z, h};
             }
         } catch (RuntimeException ignored) {
+            // a generator of another mod that cannot answer here: the usual height
         }
         return new int[] {0, 0, fallback};
     }
@@ -457,18 +457,19 @@ public final class BiomePreview {
         for (int round = 0; round < 4; round++)
             for (GenerationStep.Decoration step : steps) {
                 if (step.ordinal() >= all.size()) continue;
-                for (Holder<PlacedFeature> h : all.get(step.ordinal())) {
-                    if (round >= rounds.applyAsInt(h.value())) continue;
+                for (Holder<PlacedFeature> feature : all.get(step.ordinal())) {
+                    if (round >= rounds.applyAsInt(feature.value())) continue;
                     for (long ck : chunks) {
                         if (StructurePreview.late()) return;
                         try {
-                            h.value()
+                            feature.value()
                                     .placeWithBiomeCheck(
                                             world,
                                             is.gen,
                                             RandomSource.create(rnd.nextLong()),
                                             new BlockPos(ChunkPos.getX(ck) << 4, 0, ChunkPos.getZ(ck) << 4));
                         } catch (RuntimeException | LinkageError ignored) {
+                            // a plant or a rock that needs a real world: left out of the preview
                         }
                     }
                 }
@@ -505,37 +506,38 @@ public final class BiomePreview {
         Collections.shuffle(mine, new Random(rnd.nextLong()));
         long end = StructurePreview.deadline();
         int tries = 0;
-        for (Structure s : mine) {
+        for (Structure structure : mine) {
             if (tries++ >= 4 || System.nanoTime() > end) break;
             boolean cut = StructurePreview.cut();
             StructurePreview.deadline(Math.min(end, System.nanoTime() + 700_000_000L));
-            Map<BlockPos, BlockState> b;
+            Map<BlockPos, BlockState> blocks;
             try {
-                b = StructurePreview.generateFull(server, s);
+                blocks = StructurePreview.generateFull(server, structure);
             } catch (RuntimeException | LinkageError e) {
-                b = Map.of();
+                // left out of the preview
+                blocks = Map.of();
             }
             StructurePreview.deadline(end);
             StructurePreview.cut(cut); // too long to be tiny: left out, the island is whole without it
-            if (b.size() < 8) continue;
+            if (blocks.size() < 8) continue;
             int minX = Integer.MAX_VALUE,
                     maxX = Integer.MIN_VALUE,
                     minY = Integer.MAX_VALUE,
                     maxY = Integer.MIN_VALUE,
                     minZ = Integer.MAX_VALUE,
                     maxZ = Integer.MIN_VALUE;
-            for (BlockPos p : b.keySet()) {
-                minX = Math.min(minX, p.getX());
-                maxX = Math.max(maxX, p.getX());
-                minY = Math.min(minY, p.getY());
-                maxY = Math.max(maxY, p.getY());
-                minZ = Math.min(minZ, p.getZ());
-                maxZ = Math.max(maxZ, p.getZ());
+            for (BlockPos pos : blocks.keySet()) {
+                minX = Math.min(minX, pos.getX());
+                maxX = Math.max(maxX, pos.getX());
+                minY = Math.min(minY, pos.getY());
+                maxY = Math.max(maxY, pos.getY());
+                minZ = Math.min(minZ, pos.getZ());
+                maxZ = Math.max(maxZ, pos.getZ());
             }
             if (maxX - minX > 8 || maxZ - minZ > 8 || maxY - minY > 9) continue;
-            double a = rnd.nextDouble() * Math.PI * 2;
-            int ox = (int) Math.round(Math.cos(a) * R * 0.45) - (maxX - minX) / 2,
-                    oz = (int) Math.round(Math.sin(a) * R * 0.45) - (maxZ - minZ) / 2;
+            double angle = rnd.nextDouble() * Math.PI * 2;
+            int ox = (int) Math.round(Math.cos(angle) * R * 0.45) - (maxX - minX) / 2,
+                    oz = (int) Math.round(Math.sin(angle) * R * 0.45) - (maxZ - minZ) / 2;
             int base = is.top - 1;
             boolean fits = true;
             for (int x = 0; x <= maxX - minX && fits; x++)
@@ -545,7 +547,7 @@ public final class BiomePreview {
                         break;
                     }
             if (!fits) continue;
-            for (var e : b.entrySet()) {
+            for (var e : blocks.entrySet()) {
                 BlockPos p = new BlockPos(
                         ox + e.getKey().getX() - minX,
                         base + e.getKey().getY() - minY,

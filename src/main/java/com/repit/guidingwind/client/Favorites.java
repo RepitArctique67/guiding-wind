@@ -27,9 +27,9 @@ public final class Favorites {
         return load().contains(key(t));
     }
 
-    public static void toggle(CompassTarget t) {
+    public static void toggle(CompassTarget target) {
         Set<String> s = load();
-        if (!s.remove(key(t))) s.add(key(t));
+        if (!s.remove(key(target))) s.add(key(target));
         save();
     }
 

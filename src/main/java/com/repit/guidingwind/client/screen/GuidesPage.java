@@ -104,7 +104,7 @@ final class GuidesPage extends SplitPage {
 
     // ---- the boards
 
-    private void fill(String q) {
+    private void fill(String query) {
         cards.clear();
         boolean creative = GuideAccess.creative();
         if (!creatures) {
@@ -122,17 +122,18 @@ final class GuidesPage extends SplitPage {
             for (String id : others)
                 if (GuideDef.of(id) != null && !GuideAccess.owned().contains(id)) cards.add(new Card(Kind.OTHER, id));
         }
-        if (!q.isEmpty())
-            cards.removeIf(c -> !name(c).getString().toLowerCase(Locale.ROOT).contains(q) && !c.id().contains(q));
+        if (!query.isEmpty())
+            cards.removeIf(
+                    c -> !name(c).getString().toLowerCase(Locale.ROOT).contains(query) && !c.id().contains(query));
         List<String> order = List.of(ClientConfig.GUIDE_ORDER.get().split(";"));
         cards.sort(Comparator.comparingInt((Card c) -> {
             int i = order.indexOf(favKey(c));
             return i < 0 ? Integer.MAX_VALUE : i;
         })); // as the player moved them
         if (sorted) cards.sort(Comparator.comparingInt((Card c) -> -price(c)).thenComparing(c -> name(c).getString()));
-        cards.sort(Comparator.comparing(
-                (Card c) -> !favourite(c))); // stable: the starred ones first, each part in its order
-        if (creative && q.isEmpty()) cards.add(new Card(Kind.NEW, "")); // a new guide, or a new wind
+        // stable: the starred ones first, each part in its order
+        cards.sort(Comparator.comparing((Card c) -> !favourite(c)));
+        if (creative && query.isEmpty()) cards.add(new Card(Kind.NEW, "")); // a new guide, or a new wind
     }
 
     @Override
@@ -152,26 +153,26 @@ final class GuidesPage extends SplitPage {
         refresh();
     }
 
-    private void show(Card c) {
-        if (!c.equals(open)) keep(); // what was being written goes to its poster
+    private void show(Card card) {
+        if (!card.equals(open)) keep(); // what was being written goes to its poster
         sheet.placesOpen = false;
-        open = c;
-        SHOWN.put(creatures, c.id());
-        book.speak(name(c).getString());
+        open = card;
+        SHOWN.put(creatures, card.id());
+        book.speak(name(card).getString());
     }
 
     GuideAccess.Poster poster(Card c) {
         return c != null && c.kind() == Kind.POSTER ? GuideAccess.poster(c.choice()) : null;
     }
 
-    Component name(Card c) {
-        return switch (c.kind()) {
-            case WIND -> c.id().isEmpty()
+    Component name(Card card) {
+        return switch (card.kind()) {
+            case WIND -> card.id().isEmpty()
                     ? Component.translatable("screen.guidingwind.automatic_short")
-                    : WindPacks.name(WindSkin.draw(c.id()));
+                    : WindPacks.name(WindSkin.draw(card.id()));
             case NEW -> Component.translatable(
                     creatures ? "screen.guidingwind.guides.new" : "screen.guidingwind.pick_wind.new");
-            default -> GuideDef.name(c.choice());
+            default -> GuideDef.name(card.choice());
         };
     }
 
@@ -189,32 +190,32 @@ final class GuidesPage extends SplitPage {
         return c.kind() != Kind.NEW && favourites().contains(favKey(c));
     }
 
-    void star(Card c) {
-        if (c.kind() == Kind.NEW) return;
+    void star(Card card) {
+        if (card.kind() == Kind.NEW) return;
         List<String> l = new ArrayList<>(favourites());
-        if (!l.remove(favKey(c))) l.add(favKey(c));
+        if (!l.remove(favKey(card))) l.add(favKey(card));
         ClientConfig.GUIDE_FAVOURITES.set(String.join(";", l));
         ClientConfig.SPEC.save();
         refresh();
     }
 
     /** Dropped on another poster: they change places. The starred ones stay first: two of them swap, or two of the others. */
-    private void swap(Card a, Card b) {
-        if (favourite(a) != favourite(b)) {
+    private void swap(Card first, Card second) {
+        if (favourite(first) != favourite(second)) {
             book.speak(
                     Component.translatable("screen.guidingwind.guides.swap_no").getString());
             return;
         }
         List<Card> now = new ArrayList<>(cards);
         now.removeIf(c -> c.kind() == Kind.NEW);
-        int i = now.indexOf(a), j = now.indexOf(b);
+        int i = now.indexOf(first), j = now.indexOf(second);
         if (i < 0 || j < 0) return;
-        now.set(i, b);
-        now.set(j, a);
+        now.set(i, second);
+        now.set(j, first);
         List<String> keys = new ArrayList<>();
         for (Card c : now) keys.add(favKey(c));
-        for (String k : ClientConfig.GUIDE_ORDER.get().split(";"))
-            if (!k.isBlank() && !keys.contains(k)) keys.add(k); // the other board's
+        // the other board's
+        for (String k : ClientConfig.GUIDE_ORDER.get().split(";")) if (!k.isBlank() && !keys.contains(k)) keys.add(k);
         ClientConfig.GUIDE_ORDER.set(String.join(";", keys));
         sorted = false; // the player's own order is shown
         ClientConfig.SPEC.save();
@@ -276,12 +277,13 @@ final class GuidesPage extends SplitPage {
     // ---- drawing
 
     @Override
-    void draw(GuiGraphics g, int mouseX, int mouseY) {
+    void draw(GuiGraphics graphics, int mouseX, int mouseY) {
         this.mouseX = mouseX;
         this.mouseY = mouseY;
+        // the new poster came: open it
         if (askedNew
                 && GuideAccess.posters().size() > known
-                && !GuideAccess.posters().isEmpty()) { // the new poster came: open it
+                && !GuideAccess.posters().isEmpty()) {
             askedNew = false;
             refresh();
             for (Card c : cards)
@@ -297,8 +299,8 @@ final class GuidesPage extends SplitPage {
                 && !dragging
                 && (System.currentTimeMillis() - pressedAt > 300 || Math.hypot(mouseX - pressX, mouseY - pressY) > 5)
                 && pressed.kind() != Kind.NEW) dragging = true;
-        posters.drawBoard(g, mouseX, mouseY);
-        sheet.drawPage(g, mouseX, mouseY);
+        posters.drawBoard(graphics, mouseX, mouseY);
+        sheet.drawPage(graphics, mouseX, mouseY);
     }
 
     // ---- what it does
@@ -307,18 +309,18 @@ final class GuidesPage extends SplitPage {
         PacketDistributor.sendToServer(new GuideEditPayload(action, key, data));
     }
 
-    void hold(GuideAccess.Poster p) {
+    void hold(GuideAccess.Poster poster) {
         if (GuideAccess.creative())
             minecraft.setScreen(IdPickerScreen.items(book, id -> {
                 CompoundTag d = new CompoundTag();
                 if (!id.isEmpty()) d.putString("item", id);
-                send("hold", p.key(), d);
+                send("hold", poster.key(), d);
             }));
         else
             minecraft.setScreen(IdPickerScreen.inventory(book, slot -> {
                 CompoundTag d = new CompoundTag();
                 if (!slot.isEmpty()) d.putInt("slot", Integer.parseInt(slot));
-                send("hold", p.key(), d);
+                send("hold", poster.key(), d);
             }));
     }
 
@@ -339,17 +341,17 @@ final class GuidesPage extends SplitPage {
 
     /** What was written goes to the poster. */
     private void keep() {
-        var p = poster(open);
-        if (field == null || p == null) {
+        var poster = poster(open);
+        if (field == null || poster == null) {
             field = null;
             return;
         }
-        CompoundTag d = new CompoundTag();
+        CompoundTag data = new CompoundTag();
         String s = draft.toString().trim();
         if (field.equals("price"))
-            d.putInt("price", s.isEmpty() ? 0 : (int) Math.min(Integer.MAX_VALUE, Long.parseLong(s)));
-        else d.putString(field, s);
-        send("edit", p.key(), d);
+            data.putInt("price", s.isEmpty() ? 0 : (int) Math.min(Integer.MAX_VALUE, Long.parseLong(s)));
+        else data.putString(field, s);
+        send("edit", poster.key(), data);
         field = null;
     }
 
@@ -389,14 +391,14 @@ final class GuidesPage extends SplitPage {
     }
 
     /** The places where this wind leads because the book picks it there (Automatic), not because it was chosen. */
-    List<String> byAutomatic(Card c) {
-        if (c.kind() != Kind.WIND
-                || c.id().isEmpty()
+    List<String> byAutomatic(Card card) {
+        if (card.kind() != Kind.WIND
+                || card.id().isEmpty()
                 || !ClientConfig.GUIDE.get().isBlank()) return List.of();
         return WindPacks.PLACES.stream()
                 .filter(pl -> GuideDef.chosenFor(pl).isEmpty()
                         && WindPacks.chosen(pl) == null
-                        && WindSkin.base(WindGuide.automatic(pl)).equals(c.id()))
+                        && WindSkin.base(WindGuide.automatic(pl)).equals(card.id()))
                 .toList();
     }
 
@@ -435,29 +437,29 @@ final class GuidesPage extends SplitPage {
     @Override
     void released() {
         super.released();
-        Card c = pressed;
+        Card card = pressed;
         pressed = null;
-        if (c == null) return;
+        if (card == null) return;
         if (dragging) {
             dragging = false;
             int onto = cardAt(mouseX, mouseY);
-            if (onto >= 0 && cards.get(onto) != c && cards.get(onto).kind() != Kind.NEW) {
-                swap(c, cards.get(onto));
+            if (onto >= 0 && cards.get(onto) != card && cards.get(onto).kind() != Kind.NEW) {
+                swap(card, cards.get(onto));
                 return;
             }
-            if (onBar(mouseX, mouseY) && c.kind() == Kind.POSTER) { // packaged into the inventory
-                if (c.equals(open)) {
+            if (onBar(mouseX, mouseY) && card.kind() == Kind.POSTER) { // packaged into the inventory
+                if (card.equals(open)) {
                     keep();
                     open = null;
                 }
-                send("pack", c.id(), new CompoundTag());
-                book.speak(Component.translatable("screen.guidingwind.guides.packed", name(c))
+                send("pack", card.id(), new CompoundTag());
+                book.speak(Component.translatable("screen.guidingwind.guides.packed", name(card))
                         .getString());
             }
             return;
         }
-        if (c.kind() == Kind.NEW) create();
-        else show(c);
+        if (card.kind() == Kind.NEW) create();
+        else show(card);
     }
 
     @Override
@@ -497,9 +499,9 @@ final class GuidesPage extends SplitPage {
     }
 
     private void showAt(int i) {
-        Card c = cards.get(i);
-        if (c.kind() == Kind.NEW) return;
-        show(c);
+        Card card = cards.get(i);
+        if (card.kind() == Kind.NEW) return;
+        show(card);
         int[] p = at(i);
         if (p[1] < boardTop()) boardScroll = Mth.clamp(boardScroll - (boardTop() - p[1]) - 2, 0, maxBoard());
         if (p[1] + PH > boardBottom())

@@ -1,6 +1,7 @@
 package com.repit.guidingwind.client.wind;
 
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.repit.guidingwind.client.Palette;
 import com.repit.guidingwind.client.screen.Leather;
 import java.util.ArrayList;
 import java.util.List;
@@ -80,19 +81,19 @@ public class ParticleSettingsScreen extends Screen {
     }
 
     /** New settings: kept only if the particle takes them. */
-    private boolean apply(CompoundTag v) {
-        error = type.problem(v);
+    private boolean apply(CompoundTag values) {
+        error = type.problem(values);
         if (error != null) return false;
-        value = v;
+        value = values;
         List<String> mix = new ArrayList<>(mix());
-        mix.set(places.get(index), WindParticles.id(entry()) + v.toString());
+        mix.set(places.get(index), WindParticles.id(entry()) + values.toString());
         WindPacks.tweak(WindPacks.raw(style).withParticles(mix));
         return true;
     }
 
     /** From a control: the text box follows. */
-    private void set(CompoundTag v) {
-        if (!apply(v)) return;
+    private void set(CompoundTag values) {
+        if (!apply(values)) return;
         writing = true;
         text.setValue(value.toString());
         text.moveCursorToStart(false);
@@ -100,17 +101,17 @@ public class ParticleSettingsScreen extends Screen {
         last = text.getValue();
     }
 
-    private void typed(String s) {
-        if (writing || s.equals(last)) return; // only the cursor moved
-        last = s;
-        CompoundTag v;
+    private void typed(String text) {
+        if (writing || text.equals(last)) return; // only the cursor moved
+        last = text;
+        CompoundTag values;
         try {
-            v = TagParser.parseTag(s.trim());
+            values = TagParser.parseTag(text.trim());
         } catch (CommandSyntaxException e) {
             error = Component.literal(e.getMessage());
             return;
         }
-        if (!apply(v)) return;
+        if (!apply(values)) return;
         fields = type.fields(value);
         rebuildWidgets(); // the controls follow; the box keeps what was typed
     }
@@ -144,13 +145,13 @@ public class ParticleSettingsScreen extends Screen {
         }
         // Each control takes a place, a colour takes three; they fill the left column, then the right one, then a page.
         int place = 0, from = page * ROWS * 2;
-        for (var f : fields) {
-            int size = f.kind() == ParticleSettings.Kind.COLOR ? 3 : 1;
+        for (var field : fields) {
+            int size = field.kind() == ParticleSettings.Kind.COLOR ? 3 : 1;
             if (place % ROWS + size > ROWS) place += ROWS - place % ROWS;
             int at = place - from;
             place += size;
             if (at < 0 || at >= ROWS * 2) continue;
-            control(f, at / ROWS == 0 ? X : X2, Y + at % ROWS * ROW);
+            control(field, at / ROWS == 0 ? X : X2, Y + at % ROWS * ROW);
         }
         int pages = Math.max(1, (place + ROWS * 2 - 1) / (ROWS * 2)), y = Y + ROWS * ROW;
         text = new EditBox(font, X, y, W * 2 + 6, 18, title);
@@ -167,12 +168,12 @@ public class ParticleSettingsScreen extends Screen {
         text.setResponder(this::typed); // last: moving the cursor also calls it
         y += ROW + 24;
         addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.settings.default"), b -> {
-                    CompoundTag v = ParticleSettings.defaults(
+                    CompoundTag values = ParticleSettings.defaults(
                             BuiltInRegistries.PARTICLE_TYPE.get(WindParticles.id(entry())), minecraft.level);
-                    if (v == null) return;
+                    if (values == null) return;
                     setFocused(null);
                     text.setFocused(false);
-                    if (apply(v.copy())) {
+                    if (apply(values.copy())) {
                         fields = type.fields(value);
                         rebuildWidgets();
                     }
@@ -208,46 +209,48 @@ public class ParticleSettingsScreen extends Screen {
                 Character.toUpperCase(plain.charAt(0)) + plain.substring(1));
     }
 
-    private void control(ParticleSettings.Field f, int x, int y) {
-        List<String> p = f.paths().getFirst();
-        Component name = label(f.name());
-        switch (f.kind()) {
+    private void control(ParticleSettings.Field field, int x, int y) {
+        List<String> path = field.paths().getFirst();
+        Component name = label(field.name());
+        switch (field.kind()) {
             case COLOR -> {
-                for (int c = 0; c < 3; c++) {
-                    int part = c;
-                    String key = "screen.guidingwind.workshop." + (c == 0 ? "red" : c == 1 ? "green" : "blue");
-                    Function<Integer, Component> say = v -> f.name().equals("color")
+                for (int channel = 0; channel < 3; channel++) {
+                    int part = channel;
+                    String key =
+                            "screen.guidingwind.workshop." + (channel == 0 ? "red" : channel == 1 ? "green" : "blue");
+                    Function<Integer, Component> say = v -> field.name().equals("color")
                             ? Component.translatable(key, v)
                             : Component.literal("").append(name).append(" - ").append(Component.translatable(key, v));
-                    addRenderableWidget(new Slider(x, y + c * ROW, ParticleSettings.color(value, f)[c], say, v -> {
-                        float[] rgb = ParticleSettings.color(value, f);
-                        rgb[part] = v;
-                        set(ParticleSettings.withColor(value, f, rgb));
-                    }));
+                    addRenderableWidget(
+                            new Slider(x, y + channel * ROW, ParticleSettings.color(value, field)[channel], say, v -> {
+                                float[] rgb = ParticleSettings.color(value, field);
+                                rgb[part] = v;
+                                set(ParticleSettings.withColor(value, field, rgb));
+                            }));
                 }
             }
-            case SWITCH -> addRenderableWidget(Button.builder(onOff(name, on(p)), b -> {
-                        set(ParticleSettings.with(value, p, ByteTag.valueOf(!on(p))));
-                        b.setMessage(onOff(name, on(p)));
+            case SWITCH -> addRenderableWidget(Button.builder(onOff(name, on(path)), b -> {
+                        set(ParticleSettings.with(value, path, ByteTag.valueOf(!on(path))));
+                        b.setMessage(onOff(name, on(path)));
                     })
                     .bounds(x, y, W, 18)
                     .build(Leather.Strip::new));
             case NUMBER -> {
                 var box = new EditBox(font, x + W - 50, y, 50, 18, name);
-                var n = (NumericTag) ParticleSettings.get(value, p);
+                var number = (NumericTag) ParticleSettings.get(value, path);
                 box.setValue(
-                        f.whole()
-                                ? String.valueOf(n.getAsLong())
-                                : String.valueOf(Math.round(n.getAsDouble() * 1000) / 1000.0));
-                box.setResponder(s -> {
+                        field.whole()
+                                ? String.valueOf(number.getAsLong())
+                                : String.valueOf(Math.round(number.getAsDouble() * 1000) / 1000.0));
+                box.setResponder(text -> {
                     try {
                         set(ParticleSettings.with(
                                 value,
-                                p,
-                                f.whole()
-                                        ? IntTag.valueOf(Integer.parseInt(s.trim()))
+                                path,
+                                field.whole()
+                                        ? IntTag.valueOf(Integer.parseInt(text.trim()))
                                         : FloatTag.valueOf(
-                                                Float.parseFloat(s.trim().replace(',', '.')))));
+                                                Float.parseFloat(text.trim().replace(',', '.')))));
                     } catch (NumberFormatException e) {
                         error = Component.translatable("screen.guidingwind.settings.number", name);
                     }
@@ -259,9 +262,9 @@ public class ParticleSettingsScreen extends Screen {
                 addRenderableOnly(line.alignLeft());
             }
             default -> addRenderableWidget(Button.builder(
-                            picked(name, p),
-                            b -> minecraft.setScreen(new IdPickerScreen(this, f.kind(), id -> {
-                                set(ParticleSettings.with(value, p, StringTag.valueOf(id)));
+                            picked(name, path),
+                            b -> minecraft.setScreen(new IdPickerScreen(this, field.kind(), id -> {
+                                set(ParticleSettings.with(value, path, StringTag.valueOf(id)));
                                 rebuildWidgets();
                             })))
                     .bounds(x, y, W, 18)
@@ -318,17 +321,17 @@ public class ParticleSettingsScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.render(g, mouseX, mouseY, partialTick);
-        g.drawString(font, title, 10, 12, 0xFFE8DCC0, false);
-        g.drawCenteredString(
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        graphics.drawString(font, title, 10, 12, Palette.TEXT, false);
+        graphics.drawCenteredString(
                 font,
                 font.plainSubstrByWidth(String.valueOf(WindParticles.id(entry())), 200),
                 X + W + 3,
                 33,
-                0xFFFFFFFF);
+                Palette.WHITE);
         if (fields.isEmpty())
-            g.drawWordWrap(
+            graphics.drawWordWrap(
                     font,
                     value == null
                             ? Component.translatable(
@@ -337,22 +340,23 @@ public class ParticleSettingsScreen extends Screen {
                     X,
                     Y + 4,
                     W * 2 + 6,
-                    0xFFE8DCC0);
+                    Palette.TEXT);
         if (error != null) {
             var lines = font.split(error, W * 2 + 6);
             for (int i = 0; i < Math.min(2, lines.size()); i++)
-                g.drawString(font, lines.get(i), X, Y + (ROWS + 1) * ROW + 2 + i * 10, 0xFFFF7060, false);
+                graphics.drawString(font, lines.get(i), X, Y + (ROWS + 1) * ROW + 2 + i * 10, 0xFFFF7060, false);
         }
-        int wx = 272,
-                side =
-                        Math.min(
-                                150,
-                                Math.min(
-                                        width - wx - 6,
-                                        52 + 6 * 20 - 28)); // the same window as the workshop's, this particle alone
+        // the same window as the workshop's, this particle alone
+        int wx = 272, side = Math.min(150, Math.min(width - wx - 6, 52 + 6 * 20 - 28));
         if (side > 70)
             WindPreview3D.draw(
-                    g, wx, 28, wx + side, 28 + side, style, WindPacks.of(style).withParticles(List.of(entry())));
+                    graphics,
+                    wx,
+                    28,
+                    wx + side,
+                    28 + side,
+                    style,
+                    WindPacks.of(style).withParticles(List.of(entry())));
     }
 
     @Override

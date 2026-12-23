@@ -78,9 +78,8 @@ public final class StructureSearchJob implements SearchJob {
                     @Nullable
                     ChunkPos candidate(int dx, int dz) {
                         int cx = originChunkX + dx, cz = originChunkZ + dz;
-                        return placement.isStructureChunk(genState, cx, cz)
-                                ? new ChunkPos(cx, cz)
-                                : null; // a mod's own placement: only it knows where
+                        // a mod's own placement: only it knows where
+                        return placement.isStructureChunk(genState, cx, cz) ? new ChunkPos(cx, cz) : null;
                     }
                 });
             }
@@ -150,7 +149,6 @@ public final class StructureSearchJob implements SearchJob {
         }
     }
 
-    /** Could this structure start in this chunk (biome, terrain, jigsaw fit)? Same test as vanilla StructureCheck. */
     /** Off-thread presence test: true where vanilla StructureCheck would answer START_PRESENT or CHUNK_LOAD_NEEDED for an unknown chunk. */
     public static boolean presumedPresent(
             ServerLevel level, ChunkPos chunk, Structure structure, StructurePlacement placement) {
@@ -158,6 +156,7 @@ public final class StructureSearchJob implements SearchJob {
                 && canCreate(level, chunk, structure);
     }
 
+    /** Could this structure start in this chunk (biome, terrain, jigsaw fit)? Same test as vanilla StructureCheck. */
     private static boolean canCreate(ServerLevel level, ChunkPos chunk, Structure structure) {
         Long2BooleanOpenHashMap map;
         synchronized (FEATURE_CHECKS) {
@@ -193,8 +192,8 @@ public final class StructureSearchJob implements SearchJob {
     private @Nullable BlockPos probe(@Nullable ChunkPos chunk, StructurePlacement placement, List<Structure> list) {
         if (chunk == null) return null;
         BlockPos at = placement.getLocatePos(chunk);
-        if (distSq(at) >= bestDistSq || !level.getWorldBorder().isWithinBounds(at))
-            return null; // no nearer than what was found, or out of reach
+        // no nearer than what was found, or out of reach
+        if (distSq(at) >= bestDistSq || !level.getWorldBorder().isWithinBounds(at)) return null;
         boolean serverThread = level.getServer().isSameThread();
         for (Structure structure : list) {
             if (serverThread) { // tick mode: vanilla's cached check, as /locate does

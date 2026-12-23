@@ -37,32 +37,34 @@ public record WindDef(
         List<String> particles,
         String subject,
         @Nullable JsonObject guide) {
+    /** White: the sprite keeps its own colours. */
+    public static final int NO_TINT = 0xFFFFFF;
 
-    public static WindDef parse(ResourceLocation id, JsonObject j) {
-        JsonObject m = j.has("motion") ? j.getAsJsonObject("motion") : new JsonObject();
-        JsonObject l = j.has("look") ? j.getAsJsonObject("look") : new JsonObject();
+    public static WindDef parse(ResourceLocation id, JsonObject json) {
+        JsonObject motion = json.has("motion") ? json.getAsJsonObject("motion") : new JsonObject();
+        JsonObject look = json.has("look") ? json.getAsJsonObject("look") : new JsonObject();
         List<String> contexts = new ArrayList<>();
-        if (j.has("contexts")) for (var e : (JsonArray) j.get("contexts")) contexts.add(e.getAsString());
-        String tint = l.has("tint") ? l.get("tint").getAsString().replace("#", "") : "FFFFFF";
+        if (json.has("contexts")) for (var e : (JsonArray) json.get("contexts")) contexts.add(e.getAsString());
+        String tint = look.has("tint") ? look.get("tint").getAsString().replace("#", "") : "FFFFFF";
         List<String> parts = new ArrayList<>();
-        if (j.has("particles")) for (var e : (JsonArray) j.get("particles")) parts.add(e.getAsString());
+        if (json.has("particles")) for (var e : (JsonArray) json.get("particles")) parts.add(e.getAsString());
         return new WindDef(
                 id,
-                str(j, "family", "air"),
-                str(j, "style", "own"),
-                str(j, "name", id.getPath()),
+                str(json, "family", "air"),
+                str(json, "style", "own"),
+                str(json, "name", id.getPath()),
                 List.copyOf(contexts),
-                num(m, "length"),
-                num(m, "lifetime"),
-                num(m, "density"),
-                m.has("speed") && m.get("speed").getAsDouble() <= 0 ? 0 : num(m, "speed"),
-                l.has("height") ? num0(l, "height") : num0(m, "height"),
-                num(l, "opacity"),
+                num(motion, "length"),
+                num(motion, "lifetime"),
+                num(motion, "density"),
+                motion.has("speed") && motion.get("speed").getAsDouble() <= 0 ? 0 : num(motion, "speed"),
+                look.has("height") ? num0(look, "height") : num0(motion, "height"),
+                num(look, "opacity"),
                 Integer.parseInt(tint, 16) & 0xFFFFFF,
-                l.has("light") ? Math.max(0, Math.min(15, l.get("light").getAsInt())) : 0,
+                look.has("light") ? Math.max(0, Math.min(15, look.get("light").getAsInt())) : 0,
                 List.copyOf(parts),
-                str(j, "subject", ""),
-                j.has("guide") && j.get("guide").isJsonObject() ? j.getAsJsonObject("guide") : null);
+                str(json, "subject", ""),
+                json.has("guide") && json.get("guide").isJsonObject() ? json.getAsJsonObject("guide") : null);
     }
 
     /** Same wind, other settings (the workshop's sliders). */
@@ -123,7 +125,7 @@ public record WindDef(
                 && density == 1
                 && speed == 1
                 && opacity == 1
-                && tint == 0xFFFFFF
+                && tint == NO_TINT
                 && light == neutral(style).light;
     }
 
@@ -150,31 +152,31 @@ public record WindDef(
 
     /** As written in a pack file. */
     public JsonObject toJson() {
-        JsonObject j = new JsonObject(), m = new JsonObject(), l = new JsonObject();
-        j.addProperty("name", name);
-        j.addProperty("family", family);
-        j.addProperty("style", style);
-        JsonArray c = new JsonArray();
-        contexts.forEach(c::add);
-        j.add("contexts", c);
-        m.addProperty("length", length);
-        m.addProperty("lifetime", lifetime);
-        m.addProperty("density", density);
-        m.addProperty("speed", speed);
-        j.add("motion", m);
-        l.addProperty("opacity", opacity);
-        l.addProperty("tint", String.format("#%06X", tint));
-        l.addProperty("light", light);
-        if (height != 0) l.addProperty("height", height);
-        j.add("look", l);
-        if (!subject.isEmpty()) j.addProperty("subject", subject);
-        if (guide != null) j.add("guide", guide);
+        JsonObject json = new JsonObject(), motion = new JsonObject(), look = new JsonObject();
+        json.addProperty("name", name);
+        json.addProperty("family", family);
+        json.addProperty("style", style);
+        JsonArray contextsJson = new JsonArray();
+        contexts.forEach(contextsJson::add);
+        json.add("contexts", contextsJson);
+        motion.addProperty("length", length);
+        motion.addProperty("lifetime", lifetime);
+        motion.addProperty("density", density);
+        motion.addProperty("speed", speed);
+        json.add("motion", motion);
+        look.addProperty("opacity", opacity);
+        look.addProperty("tint", String.format("#%06X", tint));
+        look.addProperty("light", light);
+        if (height != 0) look.addProperty("height", height);
+        json.add("look", look);
+        if (!subject.isEmpty()) json.addProperty("subject", subject);
+        if (guide != null) json.add("guide", guide);
         if (!particles.isEmpty()) {
             JsonArray p = new JsonArray();
             particles.forEach(p::add);
-            j.add("particles", p);
+            json.add("particles", p);
         }
-        return j;
+        return json;
     }
 
     /** The built-in look, unchanged (used when no pack defines a style). */
@@ -191,7 +193,7 @@ public record WindDef(
                 1,
                 0,
                 1,
-                0xFFFFFF,
+                NO_TINT,
                 style.equals("firefly") || style.endsWith("_fire") ? 15 : 0,
                 List.of(),
                 style.equals("tumbleweed") ? "minecraft:dead_bush" : style.equals("ally") ? "minecraft:allay" : "",

@@ -61,112 +61,117 @@ public final class ClientConfig {
     public static final ModConfigSpec.EnumValue<Trails> LW_TRAILS;
 
     static {
-        ModConfigSpec.Builder b = new ModConfigSpec.Builder();
-        AMBIENT = b.comment("Show the gentle ambient wind toward the target (the gust is always available).")
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        AMBIENT = builder.comment("Show the gentle ambient wind toward the target (the gust is always available).")
                 .define("ambientWind", true);
-        DENSITY = b.comment("All winds together: how many, on top of each wind's own density (My winds in the book).")
+        DENSITY = builder.comment(
+                        "All winds together: how many, on top of each wind's own density (My winds in the book).")
                 .defineInRange("density", 1.0, 0.1, 3.0);
-        OPACITY = b.comment(
+        OPACITY = builder.comment(
                         "Plain wind streaks: how visible at most, on top of the wind's own opacity (My winds in the book).")
                 .defineInRange("opacity", 0.8, 0.1, 1.0);
-        MAX_STREAKS = b.comment("Hard cap on live wind streaks (performance).").defineInRange("maxStreaks", 60, 4, 200);
-        GUST_SOUND = b.define("gustSound", true);
-        FIREFLY_LIGHT = b.comment(
+        MAX_STREAKS =
+                builder.comment("Hard cap on live wind streaks (performance).").defineInRange("maxStreaks", 60, 4, 200);
+        GUST_SOUND = builder.define("gustSound", true);
+        FIREFLY_LIGHT = builder.comment(
                         "Fireflies light up the cave around them (a few invisible client-side light blocks, very cheap).")
                 .define("fireflyLight", true);
-        GUIDE_PLACES = b.comment(
+        GUIDE_PLACES = builder.comment(
                         "A creature instead of the wind in some places only, e.g. outdoor=minecraft:fox,water=minecraft:dolphin (places: outdoor, cave, water, hot).",
                         "Chosen in My winds. A creature chosen for everywhere (guide) goes before.")
                 .define("guidePlaces", "");
-        GUIDE_ORDER = b.comment("The order of the posters on the boards of the Guides tab, as you moved them.")
+        GUIDE_ORDER = builder.comment("The order of the posters on the boards of the Guides tab, as you moved them.")
                 .define("guideOrder", "");
-        GUIDE_FAVOURITES = b.comment("Guides and winds starred in the book's Guides tab: first on their board.")
+        GUIDE_FAVOURITES = builder.comment("Guides and winds starred in the book's Guides tab: first on their board.")
                 .define("guideFavourites", "");
-        BOOK_TABS = b.comment(
+        BOOK_TABS = builder.comment(
                         "The order of the book's bookmarks, as you moved them (hold one and slide it). Empty: the usual order.")
                 .define("bookTabs", "");
-        BOOK_MOTION = b.comment(
+        BOOK_MOTION = builder.comment(
                         "The book moves: bookmarks slide, pages turn, previews spin. Off: everything stays still.")
                 .define("bookMotion", true);
-        STEER_WINDY = b.comment(
+        STEER_WINDY = builder.comment(
                         "If the Windy mod is installed, its wind particles blow toward the target you are tracking.",
                         "With Living Wind installed, Living Wind carries them instead (its own wind is turned toward the target) and this option is left aside.",
                         "Read live: no restart needed.")
                 .define("steerWindyWind", true);
-        USE_WINDY_SPRITES = b.comment("If the Windy mod is installed, draw the guiding wind with Windy's own sprites.")
+        USE_WINDY_SPRITES = builder.comment(
+                        "If the Windy mod is installed, draw the guiding wind with Windy's own sprites.")
                 .define("useWindySprites", true);
-        GUIDE = b.translation("guidingwind.configuration.guide.who")
+        GUIDE = builder.translation("guidingwind.configuration.guide.who")
                 .comment(
                         "Who shows the way: empty = the wind, the id of any living creature (e.g. minecraft:fox), a model (gecko:<id> or model:<id>),",
                         "or the id of a wind of a pack made to guide. It then walks ahead of the player.",
                         "Only an image: it cannot be touched or hurt.")
                 .define("guide", "");
-        GUIDE_NEAREST = b.comment(
+        GUIDE_NEAREST = builder.comment(
                         "The guide always walks ahead. When the player comes closer than this (blocks), it speeds up, however fast the player is.")
                 .defineInRange("guideNearest", 4.0, 1.5, 32);
-        GUIDE_FARTHEST = b.comment(
+        GUIDE_FARTHEST = builder.comment(
                         "How far ahead the guide may get (blocks): there it goes at the player's own speed, or waits if the player has stopped.")
                 .defineInRange("guideFarthest", 12.0, 4, 64);
-        GUIDE_FASTER = b.comment(
+        GUIDE_FASTER = builder.comment(
                         "How much faster than the player the guide walks between the two (1.1: a tenth faster), so that the player has to keep up.")
                 .defineInRange("guideFaster", 1.1, 1, 3);
-        GUIDE_LIVELINESS = b.comment(
+        GUIDE_LIVELINESS = builder.comment(
                         "How much the guide wanders and varies its pace, to look alive (0: perfectly regular).")
                 .defineInRange("guideLiveliness", 1.0, 0, 2);
-        GUIDE_MOVES = b.comment(
+        GUIDE_MOVES = builder.comment(
                         "What the guide can do besides walking, separated by commas: swim, water_walk, lava_walk, glide. Empty: what suits the creature.",
                         "Walking on water or lava may lead where the player has to find their own way across.")
                 .define("guideMoves", "");
-        GUIDE_SIZE = b.comment("Size of the guide (1: its own, giants being brought down to two blocks).")
+        GUIDE_SIZE = builder.comment("Size of the guide (1: its own, giants being brought down to two blocks).")
                 .defineInRange("guideSize", 1.0, 0.1, 5);
-        GUIDE_HOLDS = b.comment(
+        GUIDE_HOLDS = builder.comment(
                         "An item the guide holds, by its id (e.g. minecraft:lantern), if the creature can be seen holding things. Empty: nothing.")
                 .define("guideHolds", "");
-        GUIDE_LIGHT = b.comment(
+        GUIDE_LIGHT = builder.comment(
                         "Light around the guide: -1 = only if it holds something that shines (a lantern, a torch...), softly; 0 = never; 1 to 15 = always, this bright.",
                         "Seen by this player only; it changes nothing in the world.")
                 .defineInRange("guideLight", -1, -1, 15);
-        GUIDE_GHOST = b.comment("The guide is see-through, like a ghost.").define("guideGhost", false);
-        GUIDE_ACROSS = b.comment(
+        GUIDE_GHOST = builder.comment("The guide is see-through, like a ghost.").define("guideGhost", false);
+        GUIDE_ACROSS = builder.comment(
                         "When there is no way on, the guide vanishes and waits on the other side, instead of stopping at the edge.")
                 .define("guideAcross", false);
-        GUIDE_WIND = b.comment(
+        GUIDE_WIND = builder.comment(
                         "With a creature guide: the wind streaks, and Living Wind's wind turned toward the target, show too. Off: the creature alone.")
                 .define("guideWind", false);
-        b.comment("Quests (QuestLog, FTB Quests): how far they may lead you.").push("quests");
-        QUEST_JOURNEYS = b.comment(
+        builder.comment("Quests (QuestLog, FTB Quests): how far they may lead you.")
+                .push("quests");
+        QUEST_JOURNEYS = builder.comment(
                         "AUTO: a quest may start its journey by itself. ASK: it only asks in the chat. MANUAL: only from the book's Missions.")
                 .defineEnum("journeys", Journey.Mode.AUTO, Journey.Mode.AUTO, Journey.Mode.ASK, Journey.Mode.MANUAL);
-        QUEST_TAKEOVER = b.comment(
+        QUEST_TAKEOVER = builder.comment(
                         "A quest that asks for it may interrupt the journey you chose. Yours comes back when the quest's ends.")
                 .define("takeover", true);
-        QUEST_LOOKS = b.comment("A quest may choose the guide and the wind of its journeys. Off: always yours.")
+        QUEST_LOOKS = builder.comment("A quest may choose the guide and the wind of its journeys. Off: always yours.")
                 .define("looks", true);
-        b.pop();
-        b.comment("Living Wind (either edition): during a journey, its wind blows toward your target, for you alone.")
+        builder.pop();
+        builder.comment(
+                        "Living Wind (either edition): during a journey, its wind blows toward your target, for you alone.")
                 .push("livingWind");
-        LW_ENABLED = b.comment("Steer Living Wind's wind toward the target you are tracking. Read live.")
+        LW_ENABLED = builder.comment("Steer Living Wind's wind toward the target you are tracking. Read live.")
                 .define("steer", true);
-        LW_PRESET = b.comment("GENTLE, NORMAL or STORM; CUSTOM uses the three values below.")
+        LW_PRESET = builder.comment("GENTLE, NORMAL or STORM; CUSTOM uses the three values below.")
                 .defineEnum("preset", LivingWindProfile.Preset.NORMAL);
-        LW_FAR = b.comment("Custom: wind strength when the journey begins (Living Wind's scale).")
+        LW_FAR = builder.comment("Custom: wind strength when the journey begins (Living Wind's scale).")
                 .defineInRange("far", 0.25, 0, 3);
-        LW_NEAR = b.comment("Custom: wind strength close to the target (never above Living Wind's own maximum).")
+        LW_NEAR = builder.comment("Custom: wind strength close to the target (never above Living Wind's own maximum).")
                 .defineInRange("near", 1.4, 0, 3);
-        LW_GUSTS =
-                b.comment("Custom: gusts close to the target (none far away).").defineInRange("gustsNear", 0.6, 0, 2);
-        LW_FULL_AT = b.comment("Distance to the target, in blocks, under which the wind is at its strongest.")
+        LW_GUSTS = builder.comment("Custom: gusts close to the target (none far away).")
+                .defineInRange("gustsNear", 0.6, 0, 2);
+        LW_FULL_AT = builder.comment("Distance to the target, in blocks, under which the wind is at its strongest.")
                 .defineInRange("strongestWithin", 64, 8, 512);
-        LW_WINDY_NEAR = b.comment("A windy period close to the target (louder wind, more leaves).")
+        LW_WINDY_NEAR = builder.comment("A windy period close to the target (louder wind, more leaves).")
                 .define("windyNear", true);
-        LW_PUSH = b.comment("How much the wind pushes you toward the target (0: not at all).")
+        LW_PUSH = builder.comment("How much the wind pushes you toward the target (0: not at all).")
                 .defineInRange("push", 0.3, 0, 1);
-        LW_RETURN = b.comment("Seconds for the natural wind to come back after a journey.")
+        LW_RETURN = builder.comment("Seconds for the natural wind to come back after a journey.")
                 .defineInRange("returnSeconds", 5.0, 1, 30);
-        LW_TRAILS = b.comment("Guiding Wind's wind streaks beside Living Wind's: FULL, LIGHT or OFF.")
+        LW_TRAILS = builder.comment("Guiding Wind's wind streaks beside Living Wind's: FULL, LIGHT or OFF.")
                 .defineEnum("ourTrails", Trails.LIGHT);
-        b.pop();
-        SPEC = b.build();
+        builder.pop();
+        SPEC = builder.build();
     }
 
     /** What the former "windStyle" option asked for (WIND or FIREFLY), read before the file is rewritten without it; null: nothing. */

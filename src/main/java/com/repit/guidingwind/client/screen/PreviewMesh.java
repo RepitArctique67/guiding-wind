@@ -13,6 +13,7 @@ import com.repit.guidingwind.value.BiomePreview;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
@@ -35,11 +36,11 @@ final class PreviewMesh {
     private static final List<Object[]> creatures = new ArrayList<>(); // {entity, x, y, z}
     private static boolean scanned; // the preview's creatures were looked for
 
-    static void draw(List<Long> v, PoseStack pose) {
-        if (meshOf != v) {
+    static void draw(List<Long> voxels, PoseStack pose) {
+        if (meshOf != voxels) {
             if (mesh != null) mesh.close();
-            mesh = build(v);
-            meshOf = v;
+            mesh = build(voxels);
+            meshOf = voxels;
             creatures.clear();
             scanned = false;
         }
@@ -61,17 +62,18 @@ final class PreviewMesh {
         MultiBufferSource source = type -> shaded;
         var dispatcher = Minecraft.getInstance().getBlockRenderer();
         PoseStack ps = new PoseStack();
-        for (long p : v) {
-            if (p < 0) continue;
-            var state = Block.stateById((int) (p >>> 24));
+        for (long packed : v) {
+            if (packed < 0) continue;
+            var state = Block.stateById((int) (packed >>> 24));
             if (state.isAir() || state.getBlock() instanceof LiquidBlock || state.getRenderShape() != RenderShape.MODEL)
                 continue;
             PoseStack.Pose before = ps.last();
             ps.pushPose();
-            ps.translate(p & 255, p >> 8 & 255, p >> 16 & 255);
+            ps.translate(packed & 255, packed >> 8 & 255, packed >> 16 & 255);
             try {
-                dispatcher.renderSingleBlock(state, ps, source, 0xF000F0, OverlayTexture.NO_OVERLAY);
+                dispatcher.renderSingleBlock(state, ps, source, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
             } catch (RuntimeException | LinkageError ignored) {
+                // a block that another mod cannot draw here: left out of the preview
             }
             SafeDraw.unwind(ps, before);
         }
@@ -97,64 +99,74 @@ final class PreviewMesh {
         if (mc.level == null) return;
         if (!scanned) {
             scanned = true;
-            for (long p : v) {
-                if (p > -BiomePreview.ENTITY) continue;
-                long c = -p - BiomePreview.ENTITY;
-                var type = BuiltInRegistries.ENTITY_TYPE.byId((int) (c >>> 24));
+            for (long packed : v) {
+                if (packed > -BiomePreview.ENTITY) continue;
+                long cell = -packed - BiomePreview.ENTITY;
+                var type = BuiltInRegistries.ENTITY_TYPE.byId((int) (cell >>> 24));
                 if (SafeDraw.failed(type)) continue;
-                Entity e;
+                Entity entity;
                 try {
-                    e = type.create(mc.level);
+                    entity = type.create(mc.level);
                 } catch (RuntimeException | LinkageError x) {
                     SafeDraw.fail(type, x);
                     continue;
                 }
-                if (e == null) continue;
-                inWater(e);
+                if (entity == null) continue;
+                inWater(entity);
                 int n = creatures.size();
-                double dir = ((c * 31 + n) & 1) == 0 ? 1 : -1, speed = 0.5 + ((c >> 3) + n * 7 & 7) * 0.12;
+                double dir = ((cell * 31 + n) & 1) == 0 ? 1 : -1, speed = 0.5 + ((cell >> 3) + n * 7 & 7) * 0.12;
                 creatures.add(new Object[] {
-                    e, (double) (c & 255), (double) (c >> 8 & 255), (double) (c >> 16 & 255), dir * speed, n * 1.7
+                    entity,
+                    (double) (cell & 255),
+                    (double) (cell >> 8 & 255),
+                    (double) (cell >> 16 & 255),
+                    dir * speed,
+                    n * 1.7
                 });
             }
         }
-        double t = (System.currentTimeMillis() % 3_600_000L) / 1000.0, span = Math.max(8, maxX - minX + 6);
+        double time = (System.currentTimeMillis() % 3_600_000L) / 1000.0, span = Math.max(8, maxX - minX + 6);
         var erd = mc.getEntityRenderDispatcher();
         erd.setRenderShadow(false);
-        for (Object[] c : creatures) {
-            Entity e = (Entity) c[0];
-            if (SafeDraw.failed(e.getType())) continue;
-            double vx = (double) c[4], phase = (double) c[5];
+        for (Object[] creature : creatures) {
+            Entity shown = (Entity) creature[0];
+            if (SafeDraw.failed(shown.getType())) continue;
+            double vx = (double) creature[4], phase = (double) creature[5];
             double x = minX
                     - 3
-                    + Math.floorMod((long) (((double) c[1] - minX + 3 + vx * t) * 1000), (long) (span * 1000)) / 1000.0;
-            double y = (double) c[2] + 0.25 + 0.3 * Math.sin(t * 1.3 + phase);
+                    + Math.floorMod((long) (((double) creature[1] - minX + 3 + vx * time) * 1000), (long) (span * 1000))
+                            / 1000.0;
+            double y = (double) creature[2] + 0.25 + 0.3 * Math.sin(time * 1.3 + phase);
             float yaw = vx > 0 ? -90 : 90;
-            e.setYRot(yaw);
-            e.yRotO = yaw;
-            if (e instanceof LivingEntity le) {
+            shown.setYRot(yaw);
+            shown.yRotO = yaw;
+            if (shown instanceof LivingEntity le) {
                 le.yBodyRot = le.yBodyRotO = le.yHeadRot = le.yHeadRotO = yaw;
             }
-            e.tickCount = (int) (t * 20);
+            shown.tickCount = (int) (time * 20);
             // Drawn larger than life (about two blocks long), so a fish reads at the book's scale.
-            float big = (float) Math.max(1, Math.min(4, 2.2 / Math.max(0.2, e.getBbWidth())));
+            float big = (float) Math.max(1, Math.min(4, 2.2 / Math.max(0.2, shown.getBbWidth())));
             pose.pushPose();
-            pose.translate(x + 0.5, y, (double) c[3] + 0.5);
+            pose.translate(x + 0.5, y, (double) creature[3] + 0.5);
             pose.scale(big, big, big);
             SafeDraw.draw(
-                    pose, e.getType(), () -> erd.render(e, 0, 0, 0, 0, (float) (t * 20 % 1), pose, buffers, 0xF000F0));
+                    pose,
+                    shown.getType(),
+                    () -> erd.render(
+                            shown, 0, 0, 0, 0, (float) (time * 20 % 1), pose, buffers, LightTexture.FULL_BRIGHT));
             pose.popPose();
         }
         erd.setRenderShadow(true);
     }
 
     /** A creature made out of the world is "out of water" (fish flop on their side): tell it it swims. */
-    private static void inWater(Entity e) {
+    private static void inWater(Entity entity) {
         try {
             var f = Entity.class.getDeclaredField("wasTouchingWater");
             f.setAccessible(true);
-            f.setBoolean(e, true);
+            f.setBoolean(entity, true);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
+            // only for looks: without it, the creature is drawn as if on land
         }
     }
 

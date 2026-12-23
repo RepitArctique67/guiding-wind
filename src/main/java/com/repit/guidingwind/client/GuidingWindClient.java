@@ -52,16 +52,17 @@ public final class GuidingWindClient {
         ClientConfig.readFormer();
         container.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         // "Config" button in the NeoForge mod list: every setting (client + server, in singleplayer) editable in game.
-        container.registerExtensionPoint(
-                IConfigScreenFactory.class, WindPacksConfigScreen::new); // wind packs first, then every setting
+        // wind packs first, then every setting
+        container.registerExtensionPoint(IConfigScreenFactory.class, WindPacksConfigScreen::new);
+        // the leather takes the dye of its chapter
         modBus.addListener((RegisterColorHandlersEvent.Item e) -> e.register(
-                (stack, layer) -> { // the leather takes the dye of its chapter
+                (stack, layer) -> {
                     var f = BookmarkItem.chapter(stack);
                     return layer != 0 ? -1 : Bookmark.dye(f == null ? "" : f.chapter());
                 },
                 ModRegistry.BOOKMARK.get()));
-        modBus.addListener(
-                (RegisterClientReloadListenersEvent e) -> e.registerReloadListener(WindPacks.INSTANCE)); // wind packs
+        // wind packs
+        modBus.addListener((RegisterClientReloadListenersEvent e) -> e.registerReloadListener(WindPacks.INSTANCE));
         modBus.addListener(WindFolder::addPack); // the player's wind folder, always on
         modBus.addListener((ModelEvent.RegisterAdditional e) -> { // imported Blockbench models of wind packs
             Minecraft.getInstance()
@@ -77,28 +78,28 @@ public final class GuidingWindClient {
         modBus.addListener((RegisterClientTooltipComponentFactoriesEvent e) -> e.register(
                 CapturedGuideItem.Picture.class,
                 CapturedPicture::new)); // the creature in the tooltip of a packaged poster
-        modBus.addListener((RegisterParticleProvidersEvent e) -> {
-            e.registerSpriteSet(
+        modBus.addListener((RegisterParticleProvidersEvent event) -> {
+            event.registerSpriteSet(
                     ModRegistry.WIND_STREAK.get(),
                     s -> new WindStreakParticle.Provider(s, WindStreakParticle.Style.OWN));
-            e.registerSpriteSet(
+            event.registerSpriteSet(
                     ModRegistry.FIREFLY.get(),
                     s -> new WindStreakParticle.Provider(s, WindStreakParticle.Style.FIREFLY));
-            e.registerSpriteSet(
+            event.registerSpriteSet(
                     ModRegistry.BUBBLE.get(), s -> new WindStreakParticle.Provider(s, WindStreakParticle.Style.BUBBLE));
             if (ModRegistry.WINDY_STREAK != null) {
-                e.registerSpriteSet(
+                event.registerSpriteSet(
                         ModRegistry.WINDY_STREAK.get(),
                         s -> new WindStreakParticle.Provider(s, WindStreakParticle.Style.WINDY));
             }
-            e.registerSpriteSet(
+            event.registerSpriteSet(
                     ModRegistry.WIND_STREAK_FIRE.get(),
                     s -> new WindStreakParticle.Provider(s, WindStreakParticle.Style.OWN_FIRE));
-            e.registerSpriteSet(ModRegistry.FOOTPRINT.get(), FootprintParticle.Provider::new);
-            e.registerSpriteSet(ModRegistry.DUST_BALL.get(), s -> new GroundWindParticle.Provider(s, false));
-            e.registerSpriteSet(ModRegistry.MIST.get(), s -> new GroundWindParticle.Provider(s, true));
+            event.registerSpriteSet(ModRegistry.FOOTPRINT.get(), FootprintParticle.Provider::new);
+            event.registerSpriteSet(ModRegistry.DUST_BALL.get(), s -> new GroundWindParticle.Provider(s, false));
+            event.registerSpriteSet(ModRegistry.MIST.get(), s -> new GroundWindParticle.Provider(s, true));
             if (ModRegistry.WINDY_STREAK_FIRE != null) {
-                e.registerSpriteSet(
+                event.registerSpriteSet(
                         ModRegistry.WINDY_STREAK_FIRE.get(),
                         s -> new WindStreakParticle.Provider(s, WindStreakParticle.Style.WINDY_FIRE));
             }
@@ -106,8 +107,8 @@ public final class GuidingWindClient {
         // Windy installed: its sprites recoloured to fire in memory (never written to disk nor shipped).
         if (ModRegistry.WINDY_STREAK_FIRE != null) modBus.addListener(FireRecolorPack::addPack);
         modBus.addListener((RegisterKeyMappingsEvent e) -> e.register(GUST_KEY));
-        modBus.addListener(
-                (FMLClientSetupEvent e) -> LivingWindLink.init()); // Living Wind, either edition: found by name
+        // Living Wind, either edition: found by name
+        modBus.addListener((FMLClientSetupEvent e) -> LivingWindLink.init());
         modBus.addListener((FMLClientSetupEvent e) -> e.enqueueWork(() -> {
             // Same 32-frame needle as the vanilla compass, pointing at the found target.
             for (var item : List.of(ModRegistry.GUIDING_COMPASS)) {
@@ -129,16 +130,16 @@ public final class GuidingWindClient {
         NeoForge.EVENT_BUS.addListener(SoulGhosts::render); // soul lantern spectrogram
         NeoForge.EVENT_BUS.addListener(SkyGuide::render); // astronomy: the guiding stars, drawn with the sky
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> WindGuide.reset());
-        NeoForge.EVENT_BUS.addListener(
-                (InputEvent.InteractionKeyMappingTriggered e) -> { // left-click with the compass: a gust
-                    var p = Minecraft.getInstance().player;
-                    if (!e.isAttack()
-                            || p == null
-                            || !p.getItemInHand(e.getHand()).is(ModRegistry.GUIDING_COMPASS.get())) return;
-                    e.setCanceled(true); // no block breaking or hitting with the compass
-                    if (!attackHeld && WindGuide.active()) WindGuide.requestGust();
-                    attackHeld = true; // held down on a block, the game asks again every tick: one press, one gust
-                });
+        // left-click with the compass: a gust
+        NeoForge.EVENT_BUS.addListener((InputEvent.InteractionKeyMappingTriggered e) -> {
+            var player = Minecraft.getInstance().player;
+            if (!e.isAttack()
+                    || player == null
+                    || !player.getItemInHand(e.getHand()).is(ModRegistry.GUIDING_COMPASS.get())) return;
+            e.setCanceled(true); // no block breaking or hitting with the compass
+            if (!attackHeld && WindGuide.active()) WindGuide.requestGust();
+            attackHeld = true; // held down on a block, the game asks again every tick: one press, one gust
+        });
         NeoForge.EVENT_BUS.addListener((LevelEvent.Load e) -> {
             if (e.getLevel().isClientSide()) WindGuide.newLevel();
         });

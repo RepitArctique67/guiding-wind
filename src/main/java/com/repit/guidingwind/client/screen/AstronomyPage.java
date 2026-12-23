@@ -47,19 +47,19 @@ final class AstronomyPage extends SplitPage {
         for (String n : book.extra.echoNames()) count.merge(n, 1, Integer::sum);
         int old = progress.echoes() - book.extra.echoNames().size(); // won before the names were kept
         if (old > 0) count.put("", old);
-        count.forEach((n, c) -> {
-            if (named(n).getString().toLowerCase(Locale.ROOT).contains(q))
+        count.forEach((name, stars) -> {
+            if (named(name).getString().toLowerCase(Locale.ROOT).contains(q))
                 shown.add(new Row(
                         Kind.ACTION,
                         null,
                         0,
-                        named(n),
-                        c > 1 ? "\u00D7" + c : "",
+                        named(name),
+                        stars > 1 ? "\u00D7" + stars : "",
                         new ItemStack(Items.ECHO_SHARD),
                         "",
                         null,
                         "",
-                        n,
+                        name,
                         -1));
         });
     }
@@ -94,16 +94,16 @@ final class AstronomyPage extends SplitPage {
     void changed() {
         if (chosen == null) return;
         read();
-        for (var f : figures)
-            if (f.name().equals(chosen.missionKey()) && !f.name().isEmpty()) {
-                look(f);
+        for (var figure : figures)
+            if (figure.name().equals(chosen.missionKey()) && !figure.name().isEmpty()) {
+                look(figure);
                 picked = null;
             }
     }
 
-    private void look(Sky.Figure f) {
+    private void look(Sky.Figure figure) {
         float x = 0, y = 0, z = 0;
-        for (float[] l : f.lines()) {
+        for (float[] l : figure.lines()) {
             x += l[0] + l[3];
             y += l[1] + l[4];
             z += l[2] + l[5];
@@ -113,21 +113,21 @@ final class AstronomyPage extends SplitPage {
     }
 
     @Override
-    void draw(GuiGraphics g, int mouseX, int mouseY) {
-        super.draw(g, mouseX, mouseY);
+    void draw(GuiGraphics graphics, int mouseX, int mouseY) {
+        super.draw(graphics, mouseX, mouseY);
         if (chosen == null) { // it can be explored without any fragment
-            drawView(g, mouseX, mouseY);
-            frame(g, rx, top);
+            drawView(graphics, mouseX, mouseY);
+            frame(graphics, rx, top);
             if (shown.isEmpty())
-                text(g, Component.translatable("screen.guidingwind.astronomy.sky"), rx, ry + 1, RW, 2, INK);
+                text(graphics, Component.translatable("screen.guidingwind.astronomy.sky"), rx, ry + 1, RW, 2, INK);
         }
     }
 
     @Override
-    void drawView(GuiGraphics g, int mouseX, int mouseY) {
+    void drawView(GuiGraphics graphics, int mouseX, int mouseY) {
         read();
-        g.enableScissor(rx + 1, top + 1, rx + RW - 1, bottom - 1);
-        g.fillGradient(rx, top, rx + RW, bottom, 0xFF141A30, 0xFF221C34);
+        graphics.enableScissor(rx + 1, top + 1, rx + RW - 1, bottom - 1);
+        graphics.fillGradient(rx, top, rx + RW, bottom, 0xFF141A30, 0xFF221C34);
         int cx = rx + RW / 2, cy = (top + bottom) / 2;
         skyY = Mth.clamp(skyY, -1.35, 1.35);
         for (var s : stars) {
@@ -135,47 +135,48 @@ final class AstronomyPage extends SplitPage {
                     y = cy - (int) Math.round((along(s.x(), s.y(), s.z()) - skyY) * skyZoom);
             if (x < rx || x > rx + RW || y < top || y > bottom) continue;
             int a = (int) (70 + 185 * Mth.clamp(s.light(), 0, 1)), big = s.light() > 0.8f && skyZoom > 110 ? 1 : 0;
-            g.fill(x, y, x + 1 + big, y + 1 + big, a << 24 | s.color());
+            graphics.fill(x, y, x + 1 + big, y + 1 + big, a << 24 | s.color());
         }
         Sky.Figure over = null;
-        for (var f : figures) {
+        for (var figure : figures) {
             boolean
                     on =
-                            f == picked
+                            figure == picked
                                     || picked == null
                                             && chosen != null
-                                            && !f.name().isEmpty()
-                                            && f.name().equals(chosen.missionKey()),
+                                            && !figure.name().isEmpty()
+                                            && figure.name().equals(chosen.missionKey()),
                     touched = false;
             int sx = 0, sy = 0;
-            for (float[] l : f.lines()) {
-                int x0 = px(across(l[1], l[2]), cx),
-                        y0 = cy - (int) Math.round((along(l[0], l[1], l[2]) - skyY) * skyZoom);
-                double turn = across(l[4], l[5]) - across(l[1], l[2]);
+            for (float[] line : figure.lines()) {
+                int x0 = px(across(line[1], line[2]), cx),
+                        y0 = cy - (int) Math.round((along(line[0], line[1], line[2]) - skyY) * skyZoom);
+                double turn = across(line[4], line[5]) - across(line[1], line[2]);
                 turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2; // the short way round
                 int x1 = x0 + (int) Math.round(turn * skyZoom),
-                        y1 = cy - (int) Math.round((along(l[3], l[4], l[5]) - skyY) * skyZoom);
+                        y1 = cy - (int) Math.round((along(line[3], line[4], line[5]) - skyY) * skyZoom);
                 int n = Math.max(1, Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)));
                 for (int i = 0; i <= n; i++) {
                     int x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
                     if (x < rx || x > rx + RW || y < top || y > bottom) continue;
-                    g.fill(x, y, x + 1, y + 1, on ? 0xFFFFE9A8 : 0xB0C9BFA4);
+                    graphics.fill(x, y, x + 1, y + 1, on ? 0xFFFFE9A8 : 0xB0C9BFA4);
                     if (Math.abs(x - mouseX) < 4 && Math.abs(y - mouseY) < 4) touched = true;
                 }
                 for (int[] e : new int[][] {{x0, y0}, {x1, y1}})
-                    g.fill(e[0] - 1, e[1] - 1, e[0] + 2, e[1] + 2, on ? 0xFFFFF6D8 : 0xFFDCD2B4);
+                    graphics.fill(e[0] - 1, e[1] - 1, e[0] + 2, e[1] + 2, on ? 0xFFFFF6D8 : 0xFFDCD2B4);
                 sx += x0 + x1;
                 sy = Math.max(sy, Math.max(y0, y1));
             }
-            if (touched && inView(mouseX, mouseY)) over = f;
-            if (on && f != picked) { // its name under it
-                Component name = named(f.name());
-                g.drawString(font, name, sx / (2 * f.lines().size()) - font.width(name) / 2, sy + 5, 0xFFFFE9A8, false);
+            if (touched && inView(mouseX, mouseY)) over = figure;
+            if (on && figure != picked) { // its name under it
+                Component name = named(figure.name());
+                graphics.drawString(
+                        font, name, sx / (2 * figure.lines().size()) - font.width(name) / 2, sy + 5, 0xFFFFE9A8, false);
             }
         }
-        g.disableScissor();
+        graphics.disableScissor();
         near = over;
-        if (picked != null) drawPicked(g, mouseX, mouseY);
+        if (picked != null) drawPicked(graphics, mouseX, mouseY);
         if (over != null && over != picked)
             book.tooltip(List.of(
                     over.name().isEmpty()
@@ -184,9 +185,9 @@ final class AstronomyPage extends SplitPage {
     }
 
     /** Its name, or the one being written, and two small buttons. */
-    private void drawPicked(GuiGraphics g, int mouseX, int mouseY) {
+    private void drawPicked(GuiGraphics graphics, int mouseX, int mouseY) {
         int y = bottom - 20, x = rx + 4;
-        band(g, x, y, rx + RW - 4, y + 16);
+        band(graphics, x, y, rx + RW - 4, y + 16);
         boolean blink = System.currentTimeMillis() / 400 % 2 == 0;
         String text = draft != null
                 ? draft
@@ -197,11 +198,12 @@ final class AstronomyPage extends SplitPage {
                                 + Component.translatable("screen.guidingwind.astronomy.stars", picked.stars())
                                         .getString();
         if (draft != null)
-            g.drawString(font, font.plainSubstrByWidth(text, 84, true) + (blink ? "_" : ""), x + 4, y + 4, GOLD, false);
-        else slide(g, text, x + 4, y + 4, 80, CREAM, true);
+            graphics.drawString(
+                    font, font.plainSubstrByWidth(text, 84, true) + (blink ? "_" : ""), x + 4, y + 4, GOLD, false);
+        else slide(graphics, text, x + 4, y + 4, 80, CREAM, true);
         Leading.small(
                 this,
-                g,
+                graphics,
                 x + 89,
                 y + 1,
                 PEN,
@@ -211,7 +213,7 @@ final class AstronomyPage extends SplitPage {
                 this::write);
         Leading.small(
                 this,
-                g,
+                graphics,
                 x + 105,
                 y + 1,
                 SHARE,

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
+import com.repit.guidingwind.GuidingWind;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.Holder;
@@ -34,11 +35,11 @@ public final class LootValues {
     }
 
     private double value(ResourceLocation id, int depth) {
-        Double c = cache.get(id);
-        if (c != null) return c;
+        Double cached = cache.get(id);
+        if (cached != null) return cached;
         if (depth > 4) return 0;
         cache.put(id, 0.0); // loop guard
-        double v = 0;
+        double value = 0;
         try {
             LootTable table = server.reloadableRegistries().getLootTable(ResourceKey.create(Registries.LOOT_TABLE, id));
             if (table != LootTable.EMPTY) {
@@ -46,12 +47,13 @@ public final class LootValues {
                         .encodeStart(server.registryAccess().createSerializationContext(JsonOps.INSTANCE), table)
                         .result()
                         .orElse(null);
-                if (json != null) v = table(json.getAsJsonObject(), depth);
+                if (json != null) value = table(json.getAsJsonObject(), depth);
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            GuidingWind.LOGGER.debug("Loot table {} could not be read, it counts for nothing: {}", id, e.toString());
         }
-        cache.put(id, v);
-        return v;
+        cache.put(id, value);
+        return value;
     }
 
     private double table(JsonObject t, int depth) {
@@ -70,24 +72,26 @@ public final class LootValues {
     /** One pick among weighted entries: Σ weight/total × value. */
     private double entries(JsonArray entries, int depth) {
         double weightSum = 0, acc = 0;
-        for (JsonElement e : entries) {
-            JsonObject o = e.getAsJsonObject();
-            double w = o.has("weight") ? o.get("weight").getAsDouble() : 1;
+        for (JsonElement element : entries) {
+            JsonObject json = element.getAsJsonObject();
+            double w = json.has("weight") ? json.get("weight").getAsDouble() : 1;
             weightSum += w;
-            acc += w * entry(o, depth);
+            acc += w * entry(json, depth);
         }
         return weightSum > 0 ? acc / weightSum : 0;
     }
 
-    private double entry(JsonObject o, int depth) {
-        String type = o.has("type") ? o.get("type").getAsString() : "";
-        double p = chance(o.getAsJsonArray("conditions"));
+    private double entry(JsonObject json, int depth) {
+        String type = json.has("type") ? json.get("type").getAsString() : "";
+        double p = chance(json.getAsJsonArray("conditions"));
         double v =
                 switch (type.replace("minecraft:", "")) {
-                    case "item" -> itemValue(o.get("name").getAsString()) * functions(o.getAsJsonArray("functions"));
-                    case "tag" -> tagValue(o.get("name").getAsString()) * functions(o.getAsJsonArray("functions"));
+                    case "item" -> itemValue(json.get("name").getAsString())
+                            * functions(json.getAsJsonArray("functions"));
+                    case "tag" -> tagValue(json.get("name").getAsString())
+                            * functions(json.getAsJsonArray("functions"));
                     case "loot_table" -> {
-                        JsonElement val = o.get("value");
+                        JsonElement val = json.get("value");
                         yield val == null
                                 ? 0
                                 : val.isJsonPrimitive()
@@ -96,11 +100,12 @@ public final class LootValues {
                     }
                     case "alternatives", "group", "sequence" -> {
                         double s = 0;
-                        if (o.has("children"))
-                            for (JsonElement c : o.getAsJsonArray("children")) s += entry(c.getAsJsonObject(), depth);
+                        if (json.has("children"))
+                            for (JsonElement c : json.getAsJsonArray("children"))
+                                s += entry(c.getAsJsonObject(), depth);
                         yield type.endsWith("alternatives")
-                                        && o.getAsJsonArray("children").size() > 0
-                                ? s / o.getAsJsonArray("children").size()
+                                        && json.getAsJsonArray("children").size() > 0
+                                ? s / json.getAsJsonArray("children").size()
                                 : s;
                     }
                     default -> 0; // empty, dynamic...
@@ -113,16 +118,19 @@ public final class LootValues {
         double count = 1, bonus = 1;
         if (fns == null) return 1;
         for (JsonElement f : fns) {
-            JsonObject o = f.getAsJsonObject();
-            String fn = o.has("function") ? o.get("function").getAsString().replace("minecraft:", "") : "";
-            double c = chance(o.getAsJsonArray("conditions"));
+            JsonObject json = f.getAsJsonObject();
+            String fn =
+                    json.has("function") ? json.get("function").getAsString().replace("minecraft:", "") : "";
+            double chance = chance(json.getAsJsonArray("conditions"));
             switch (fn) {
                 case "set_count" -> {
-                    double n = number(o.get("count"), 1);
-                    count = o.has("add") && o.get("add").getAsBoolean() ? count + c * n : c * n + (1 - c) * count;
+                    double n = number(json.get("count"), 1);
+                    count = json.has("add") && json.get("add").getAsBoolean()
+                            ? count + chance * n
+                            : chance * n + (1 - chance) * count;
                 }
-                case "enchant_randomly" -> bonus *= 1 + 1.0 * c;
-                case "enchant_with_levels" -> bonus *= 1 + c * number(o.get("levels"), 15) / 15.0;
+                case "enchant_randomly" -> bonus *= 1 + 1.0 * chance;
+                case "enchant_with_levels" -> bonus *= 1 + chance * number(json.get("levels"), 15) / 15.0;
                 default -> {}
             }
         }
@@ -131,27 +139,29 @@ public final class LootValues {
 
     /** Probability that conditions pass (random chances only; other conditions count as true). */
     private double chance(JsonArray conditions) {
-        double p = 1;
+        double chance = 1;
         if (conditions == null) return 1;
-        for (JsonElement c : conditions) {
-            JsonObject o = c.getAsJsonObject();
-            String type = o.has("condition") ? o.get("condition").getAsString().replace("minecraft:", "") : "";
-            if (type.equals("random_chance")) p *= number(o.get("chance"), 1);
-            else if (type.equals("random_chance_with_enchanted_bonus")) p *= number(o.get("unenchanted_chance"), 1);
+        for (JsonElement child : conditions) {
+            JsonObject json = child.getAsJsonObject();
+            String type =
+                    json.has("condition") ? json.get("condition").getAsString().replace("minecraft:", "") : "";
+            if (type.equals("random_chance")) chance *= number(json.get("chance"), 1);
+            else if (type.equals("random_chance_with_enchanted_bonus"))
+                chance *= number(json.get("unenchanted_chance"), 1);
         }
-        return Math.max(0, Math.min(1, p));
+        return Math.max(0, Math.min(1, chance));
     }
 
     /** Expected value of a NumberProvider (constant, uniform, binomial; else default). */
-    static double number(JsonElement e, double def) {
-        if (e == null) return def;
-        if (e.isJsonPrimitive()) return e.getAsDouble();
-        JsonObject o = e.getAsJsonObject();
-        String t = o.has("type") ? o.get("type").getAsString().replace("minecraft:", "") : "uniform";
+    static double number(JsonElement element, double def) {
+        if (element == null) return def;
+        if (element.isJsonPrimitive()) return element.getAsDouble();
+        JsonObject json = element.getAsJsonObject();
+        String t = json.has("type") ? json.get("type").getAsString().replace("minecraft:", "") : "uniform";
         return switch (t) {
-            case "constant" -> number(o.get("value"), def);
-            case "uniform" -> (number(o.get("min"), 0) + number(o.get("max"), 0)) / 2;
-            case "binomial" -> number(o.get("n"), 1) * number(o.get("p"), 0.5);
+            case "constant" -> number(json.get("value"), def);
+            case "uniform" -> (number(json.get("min"), 0) + number(json.get("max"), 0)) / 2;
+            case "binomial" -> number(json.get("n"), 1) * number(json.get("p"), 0.5);
             default -> def;
         };
     }

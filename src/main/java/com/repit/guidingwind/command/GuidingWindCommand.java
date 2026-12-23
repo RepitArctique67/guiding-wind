@@ -57,11 +57,11 @@ public final class GuidingWindCommand {
                 .then(Commands.literal("follow") // what a quest offered in the chat: every player may accept
                         .executes(c -> Quests.follow(c.getSource().getPlayerOrException()) ? 1 : gone(c.getSource()))
                         .then(Commands.argument("quest", ResourceLocationArgument.id())
-                                .executes(c -> Quests.follow(
-                                                c.getSource().getPlayerOrException(),
-                                                ResourceLocationArgument.getId(c, "quest"))
+                                .executes(context -> Quests.follow(
+                                                context.getSource().getPlayerOrException(),
+                                                ResourceLocationArgument.getId(context, "quest"))
                                         ? 1
-                                        : gone(c.getSource()))))
+                                        : gone(context.getSource()))))
                 .then(admin("journey")
                         .then(Commands.argument("players", EntityArgument.players())
                                 .then(Commands.argument("journey", StringArgumentType.greedyString())
@@ -113,12 +113,12 @@ public final class GuidingWindCommand {
                         .then(Commands.literal("list")
                                 .then(Commands.argument("players", EntityArgument.players())
                                         .executes(c -> {
-                                            for (ServerPlayer p : EntityArgument.getPlayers(c, "players"))
+                                            for (ServerPlayer player : EntityArgument.getPlayers(c, "players"))
                                                 c.getSource()
                                                         .sendSystemMessage(Component.translatable(
                                                                 "message.guidingwind.guides.list",
-                                                                p.getDisplayName(),
-                                                                String.join(", ", Guides.owned(p))));
+                                                                player.getDisplayName(),
+                                                                String.join(", ", Guides.owned(player))));
                                             return 1;
                                         }))))
                 .then(admin("prices")
@@ -144,54 +144,55 @@ public final class GuidingWindCommand {
     }
 
     /** Begins a journey written in a file (its id), or written here as JSON. */
-    private static int journey(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
-        String raw = StringArgumentType.getString(c, "journey").trim();
-        JsonObject j;
+    private static int journey(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        String raw = StringArgumentType.getString(context, "journey").trim();
+        JsonObject json;
         try {
-            if (raw.startsWith("{")) j = JsonParser.parseString(raw).getAsJsonObject();
+            if (raw.startsWith("{")) json = JsonParser.parseString(raw).getAsJsonObject();
             else {
                 var id = ResourceLocation.tryParse(raw);
-                j = id == null ? null : JourneyFiles.get(id);
+                json = id == null ? null : JourneyFiles.get(id);
             }
         } catch (RuntimeException e) {
-            j = null;
+            // not readable: the player is told below
+            json = null;
         }
-        if (j == null) {
-            c.getSource().sendFailure(Component.translatable("message.guidingwind.quest.unknown_journey", raw));
+        if (json == null) {
+            context.getSource().sendFailure(Component.translatable("message.guidingwind.quest.unknown_journey", raw));
             return 0;
         }
         int n = 0;
-        for (ServerPlayer p : EntityArgument.getPlayers(c, "players")) {
-            String why = Quests.start(p, j, raw.startsWith("{") ? "command" : raw);
+        for (ServerPlayer player : EntityArgument.getPlayers(context, "players")) {
+            String why = Quests.start(player, json, raw.startsWith("{") ? "command" : raw);
             if (why == null) n++;
             else
-                c.getSource()
-                        .sendFailure(
-                                Component.translatable("message.guidingwind.quest.cannot", p.getDisplayName(), why));
+                context.getSource()
+                        .sendFailure(Component.translatable(
+                                "message.guidingwind.quest.cannot", player.getDisplayName(), why));
         }
         return n;
     }
 
-    private static int unlock(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
-        String key = StringArgumentType.getString(c, "chapter");
+    private static int unlock(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        String key = StringArgumentType.getString(context, "chapter");
         var chapter = Tiers.Chapter.byKey(key);
         if (chapter == null) {
-            c.getSource().sendFailure(Component.translatable("message.guidingwind.unknown", key));
+            context.getSource().sendFailure(Component.translatable("message.guidingwind.unknown", key));
             return 0;
         }
-        Collection<ServerPlayer> players = EntityArgument.getPlayers(c, "players");
-        players.forEach(p -> Tiers.unlock(p, chapter, IntegerArgumentType.getInteger(c, "tier")));
+        Collection<ServerPlayer> players = EntityArgument.getPlayers(context, "players");
+        players.forEach(p -> Tiers.unlock(p, chapter, IntegerArgumentType.getInteger(context, "tier")));
         return players.size();
     }
 
     /** Gives or takes a guide. */
-    private static int guides(CommandContext<CommandSourceStack> c, boolean give) throws CommandSyntaxException {
-        String guide = ResourceLocationArgument.getId(c, "guide").toString();
+    private static int guides(CommandContext<CommandSourceStack> context, boolean give) throws CommandSyntaxException {
+        String guide = ResourceLocationArgument.getId(context, "guide").toString();
         int n = 0;
-        for (ServerPlayer p : EntityArgument.getPlayers(c, "players"))
+        for (ServerPlayer p : EntityArgument.getPlayers(context, "players"))
             if (give ? GuidingWindApi.giveGuide(p, guide) : GuidingWindApi.takeGuide(p, guide)) n++;
         int done = n;
-        c.getSource()
+        context.getSource()
                 .sendSuccess(
                         () -> Component.translatable(
                                 give ? "message.guidingwind.guides.given" : "message.guidingwind.guides.taken",
@@ -210,28 +211,28 @@ public final class GuidingWindCommand {
         var level = src.getLevel();
         int shown = 0;
         if (filter.startsWith("biome")) {
-            for (var t : TargetCatalog.get(level).all()) {
-                if (t.kind() != CompassTarget.Kind.BIOME) continue;
-                src.sendSystemMessage(Component.literal(t.id() + " : " + XpEconomy.cost(level, t) + " lvl"));
+            for (var target : TargetCatalog.get(level).all()) {
+                if (target.kind() != CompassTarget.Kind.BIOME) continue;
+                src.sendSystemMessage(Component.literal(target.id() + " : " + XpEconomy.cost(level, target) + " lvl"));
                 shown++;
             }
             return shown;
         }
         var list = new ArrayList<>(AutoPricing.structures().entrySet());
         list.sort(Comparator.comparingDouble(e -> e.getValue().lootValue()));
-        for (var e : list) {
-            if (!e.getKey().toString().contains(filter)) continue;
-            var i = e.getValue();
-            int price = XpEconomy.structureCost(e.getKey());
+        for (var entry : list) {
+            if (!entry.getKey().toString().contains(filter)) continue;
+            var info = entry.getValue();
+            int price = XpEconomy.structureCost(entry.getKey());
             String line = String.format(
                     "%s : %d lvl (auto %d, loot %.0f, every ~%.0f m, %s, %d tables)",
-                    e.getKey(),
+                    entry.getKey(),
                     price,
-                    i.price(),
-                    i.lootValue(),
-                    i.meanDistance(),
-                    i.source(),
-                    i.tables().size());
+                    info.price(),
+                    info.lootValue(),
+                    info.meanDistance(),
+                    info.source(),
+                    info.tables().size());
             src.sendSystemMessage(Component.literal(line));
             GuidingWind.LOGGER.info("[prices] {}", line);
             shown++;
@@ -240,24 +241,24 @@ public final class GuidingWindCommand {
     }
 
     private static <T> int guide(
-            CommandContext<CommandSourceStack> c,
+            CommandContext<CommandSourceStack> context,
             ResourceKey<Registry<T>> registry,
             CompassTarget.Kind single,
             CompassTarget.Kind tag)
             throws CommandSyntaxException {
-        var result = ResourceOrTagKeyArgument.getResourceOrTagKey(c, "target", registry, INVALID);
+        var result = ResourceOrTagKeyArgument.getResourceOrTagKey(context, "target", registry, INVALID);
         CompassTarget target = result.unwrap()
                 .map(
                         key -> new CompassTarget(single, key.location()),
                         tagKey -> new CompassTarget(tag, tagKey.location()));
-        Collection<ServerPlayer> players = EntityArgument.getPlayers(c, "players");
+        Collection<ServerPlayer> players = EntityArgument.getPlayers(context, "players");
         players.forEach(p -> GuidingWindApi.searchAndGuide(p, target, GuidingWindApi.Source.COMMAND));
         return players.size();
     }
 
-    private static int guidePos(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
-        var pos = BlockPosArgument.getBlockPos(c, "pos");
-        Collection<ServerPlayer> players = EntityArgument.getPlayers(c, "players");
+    private static int guidePos(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        var pos = BlockPosArgument.getBlockPos(context, "pos");
+        Collection<ServerPlayer> players = EntityArgument.getPlayers(context, "players");
         players.forEach(p -> GuidingWindApi.guideTo(
                 p, GlobalPos.of(p.level().dimension(), pos), GuidingWindApi.Source.COMMAND, null));
         return players.size();
