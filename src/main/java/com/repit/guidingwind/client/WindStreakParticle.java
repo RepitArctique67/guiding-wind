@@ -105,17 +105,11 @@ public class WindStreakParticle extends TextureSheetParticle {
         this.yd = vy;
         this.zd = vz;
         double speed = Math.sqrt(vx * vx + vy * vy + vz * vz);
-        boolean gust = speed > 0.3;
         this.variant = random.nextInt(style.variants);
         // Slow, Windy-like animation: ambient streaks live 5.5-7.5 s, gusts 2.5-3 s.
         this.lifetime = WindSteer.life(speed, random);
-        boolean firefly = style.small();
-        float length = firefly
-                ? style.baseLength + random.nextFloat() * 0.12f
-                : style.baseLength * (gust ? 0.8f : 1f) + random.nextFloat() * 2.0f;
-        if (!firefly && !level.dimensionType().hasCeiling() && !level.canSeeSky(BlockPos.containing(x, y, z)))
-            length *= 0.45f; // smaller in caves (not under the Nether's roof)
-        if (firefly) this.lifetime = 90 + random.nextInt(50);
+        float length = drawLength(speed > 0.3);
+        if (style.small()) this.lifetime = 90 + random.nextInt(50);
         this.lifetime = (int) Math.max(1, Math.round(lifetime * def.lifetime()));
         length *= (float) def.length();
         this.steer = new WindSteer(level, x, y, z, vx, vy, vz, random).raise(def.height());
@@ -126,8 +120,29 @@ public class WindStreakParticle extends TextureSheetParticle {
         this.friction = 1.0f;
         this.alpha = 0;
 
-        // --- Fixed plane, chosen once ---
-        Vector3f along = new Vector3f((float) vx, (float) vy, (float) vz);
+        this.n0.set(towardCamera());
+        this.half = length * 0.5f;
+        this.halfH = half * style.aspect;
+        orient();
+
+        if (style.small() && pendingTrail != null) initTrail();
+        tint();
+        updateSprite();
+        light = computeLight();
+        live++;
+    }
+
+    private float drawLength(boolean gust) {
+        if (style.small()) return style.baseLength + random.nextFloat() * 0.12f;
+        float length = style.baseLength * (gust ? 0.8f : 1f) + random.nextFloat() * 2.0f;
+        if (!level.dimensionType().hasCeiling() && !level.canSeeSky(BlockPos.containing(x, y, z)))
+            length *= 0.45f; // smaller in caves (not under the Nether's roof)
+        return length;
+    }
+
+    /** The side the streak shows, chosen once at birth: the part of the view ray perpendicular to the wind. */
+    private Vector3f towardCamera() {
+        Vector3f along = new Vector3f((float) xd, (float) yd, (float) zd);
         if (along.lengthSquared() < 1.0E-8f) along.set(1, 0, 0);
         along.normalize();
         Vec3 cam = viewer != null
@@ -136,23 +151,16 @@ public class WindStreakParticle extends TextureSheetParticle {
         Vector3f toCam = new Vector3f((float) (cam.x - x), (float) (cam.y - y), (float) (cam.z - z));
         if (toCam.lengthSquared() < 1.0E-6f) toCam.set(0, 1, 0);
         toCam.normalize();
-        // Plane normal: the part of the view ray perpendicular to the wind.
         Vector3f normal = new Vector3f(along).mul(-along.dot(toCam)).add(toCam);
         // looking straight along the wind: stand the streak up
         if (normal.lengthSquared() < 0.04f) normal.set(-along.z, 0, along.x);
-        normal.normalize();
-        this.n0.set(normal);
-        this.half = length * 0.5f;
-        this.halfH = half * style.aspect;
-        orient();
+        return normal.normalize();
+    }
 
-        if (style.small() && pendingTrail != null) initTrail();
+    private void tint() {
         if (WindGuide.dark && !style.small()) setColor(0.12f, 0.08f, 0.14f); // divination: black wind, a hint of violet
         else if (def.tint() != WindDef.NO_TINT)
             setColor((def.tint() >> 16 & 255) / 255f, (def.tint() >> 8 & 255) / 255f, (def.tint() & 255) / 255f);
-        updateSprite();
-        light = computeLight();
-        live++;
     }
 
     public static int live() {
@@ -236,27 +244,12 @@ public class WindStreakParticle extends TextureSheetParticle {
                         + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * f3);
     }
 
-    private void trailTick() {
-        xo = x;
-        yo = y;
-        zo = z;
-        double max = trail.length - 1.001;
-        if (age++ >= lifetime || s >= max) {
-            remove();
-            return;
-        }
-        if (style == Style.BUBBLE
-                && lifetime - age > 10
-                && !level.getFluidState(PROBE.set(x, y, z)).is(FluidTags.WATER)) {
-            lifetime = age + 10; // out of the water: pop
-        }
-        if (!WindGuide.visible()) lifetime = Math.min(lifetime, age + 10);
-        s = Math.min(max, s + sp);
-        point(trail, s, P);
-        point(trail, Math.min(max, s + 0.5), PA);
-        point(trail, Math.max(0, s - 0.5), PB);
-        // Frame around the curve: tangent, u = tangent x up (horizontal), v = u x tangent.
-        double tx = PA[0] - PB[0], ty = PA[1] - PB[1], tz = PA[2] - PB[2];
+    /** Across the trail, at the place of the last {@link #frame}: U horizontal, V toward the top. Scratch too. */
+    private static final double[] U = new double[3], V = new double[3];
+
+    /** The two directions across the trail between these points: U = tangent x up, V = U x tangent. */
+    private static void frame(double[] ahead, double[] behind) {
+        double tx = ahead[0] - behind[0], ty = ahead[1] - behind[1], tz = ahead[2] - behind[2];
         double tl = tx * tx + ty * ty + tz * tz;
         if (tl < 1.0E-6) {
             tx = 1;
@@ -279,18 +272,39 @@ public class WindStreakParticle extends TextureSheetParticle {
         uz /= ul;
         double vx = -uz * ty, vy = uz * tx - ux * tz, vz = ux * ty;
         double vl = Math.sqrt(vx * vx + vy * vy + vz * vz);
-        if (vl < 1.0E-5) {
-            vx = vy = vz = 0;
-        } else {
-            vx /= vl;
-            vy /= vl;
-            vz /= vl;
+        boolean flat = vl < 1.0E-5;
+        U[0] = ux;
+        U[2] = uz;
+        V[0] = flat ? 0 : vx / vl;
+        V[1] = flat ? 0 : vy / vl;
+        V[2] = flat ? 0 : vz / vl;
+    }
+
+    private void trailTick() {
+        xo = x;
+        yo = y;
+        zo = z;
+        double max = trail.length - 1.001;
+        if (age++ >= lifetime || s >= max) {
+            remove();
+            return;
         }
+        if (style == Style.BUBBLE
+                && lifetime - age > 10
+                && !level.getFluidState(PROBE.set(x, y, z)).is(FluidTags.WATER)) {
+            lifetime = age + 10; // out of the water: pop
+        }
+        if (!WindGuide.visible()) lifetime = Math.min(lifetime, age + 10);
+        s = Math.min(max, s + sp);
+        point(trail, s, P);
+        point(trail, Math.min(max, s + 0.5), PA);
+        point(trail, Math.max(0, s - 0.5), PB);
+        frame(PA, PB);
         ang += angSpeed;
         double cos = Math.cos(ang) * rad, sn = Math.sin(ang) * rad;
         double br = 1 + 0.18 * Math.sin(age * 0.09 + ang0); // the beam breathes a little on its sides
         // round beam (cylinder), floating
-        double ox = (ux * cos + vx * sn) * br, oy = vy * sn * br, oz = (uz * cos + vz * sn) * br;
+        double ox = (U[0] * cos + V[0] * sn) * br, oy = V[1] * sn * br, oz = (U[2] * cos + V[2] * sn) * br;
         // A narrow place: the beam tightens before it, then opens again gently; nothing ever goes into a wall.
         point(trail, Math.min(max, s + 1), PA);
         double can = Math.min(reach(P, ox, oy, oz), reach(PA, ox, oy, oz));

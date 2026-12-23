@@ -8,6 +8,7 @@ import com.repit.guidingwind.client.WindGuide;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -242,54 +243,11 @@ public final class LivingWindLink {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.isPaused()) return;
         GlobalPos target = WindGuide.target();
-        boolean on = ClientConfig.LW_ENABLED.get()
-                && target != null
-                && target.dimension().equals(mc.level.dimension())
-                && arrivalGust == 0
-                && (!MobGuide.leads()
-                        || JourneyStyle.windToo()); // a creature guide alone, unless the wind is asked for
         double returnTicks = ClientConfig.LW_RETURN.get() * 20;
         float w = weight;
-        if (on) {
-            BlockPos aim = WindGuide.aim();
-            if (aim == null) aim = target.pos();
-            double dx = aim.getX() + 0.5 - player.getX(),
-                    dz = aim.getZ() + 0.5 - player.getZ(),
-                    distance = Math.sqrt(dx * dx + dz * dz);
-            if (journey == null
-                    || !journey.dimension().equals(target.dimension())
-                    || journey.pos().distSqr(target.pos()) > 64 * 64) startDistance = distance; // a new journey
-            journey = target;
-            var preset = ClientConfig.LW_PRESET.get();
-            boolean custom = preset == LivingWindProfile.Preset.CUSTOM;
-            double p = LivingWindProfile.progress(startDistance, distance, ClientConfig.LW_FULL_AT.get());
-            float heading = distance < 1 && last != null ? last.direction() : LivingWindProfile.heading(dx, dz);
-            double far = custom ? ClientConfig.LW_FAR.get() : preset.far,
-                    near = custom ? ClientConfig.LW_NEAR.get() : preset.near;
-            // its streaks from the start of the journey
-            if (preset == LivingWindProfile.Preset.NORMAL || preset == LivingWindProfile.Preset.STORM) {
-                far = Math.max(far, streakFloor());
-                near = Math.max(near, far);
-            }
-            var values = LivingWindProfile.at(
-                    p,
-                    heading,
-                    far,
-                    near,
-                    custom ? ClientConfig.LW_GUSTS.get() : preset.gusts,
-                    ClientConfig.LW_WINDY_NEAR.get(),
-                    cap);
-            float g = values.gust();
-            if (WindGuide.gusting()) g = Math.max(g, 1.0f); // the gust key: the world's wind rushes too
-            last = new Values(
-                    values.strength(),
-                    values.directionDegrees(),
-                    values.turbulence(),
-                    values.instability(),
-                    g,
-                    values.windyPeriod());
+        if (guides(mc.level, target)) {
             w = Math.min(1, w + 1 / 40f); // two seconds to turn toward the target
-            push(player, heading, values.strength(), w);
+            blowToward(player, target, w);
         } else if (arrivalGust > 0 && last != null) {
             arrivalGust--;
             last = new Values(last.strength(), last.direction(), last.turbulence(), last.instability(), 1.2f, false);
@@ -312,6 +270,62 @@ public final class LivingWindLink {
         wWindy = last.windy();
         weight = w;
         steering = true;
+    }
+
+    /** Living Wind's wind shows the way now: a journey here, not over yet, and led by the wind. */
+    private static boolean guides(ClientLevel level, GlobalPos target) {
+        return ClientConfig.LW_ENABLED.get()
+                && target != null
+                && target.dimension().equals(level.dimension())
+                && arrivalGust == 0
+                && (!MobGuide.leads()
+                        || JourneyStyle.windToo()); // a creature guide alone, unless the wind is asked for
+    }
+
+    /** The wind wanted on this tick of the journey, stronger as the target comes near, and its push on the player. */
+    private static void blowToward(LocalPlayer player, GlobalPos target, float w) {
+        BlockPos aim = WindGuide.aim();
+        if (aim == null) aim = target.pos();
+        double dx = aim.getX() + 0.5 - player.getX(),
+                dz = aim.getZ() + 0.5 - player.getZ(),
+                distance = Math.sqrt(dx * dx + dz * dz);
+        if (journey == null
+                || !journey.dimension().equals(target.dimension())
+                || journey.pos().distSqr(target.pos()) > 64 * 64) startDistance = distance; // a new journey
+        journey = target;
+        float heading = distance < 1 && last != null ? last.direction() : LivingWindProfile.heading(dx, dz);
+        var values = profile(distance, heading);
+        float g = values.gust();
+        if (WindGuide.gusting()) g = Math.max(g, 1.0f); // the gust key: the world's wind rushes too
+        last = new Values(
+                values.strength(),
+                values.directionDegrees(),
+                values.turbulence(),
+                values.instability(),
+                g,
+                values.windyPeriod());
+        push(player, heading, values.strength(), w);
+    }
+
+    /** The chosen strength (a preset, or the player's own settings) at this distance from the target. */
+    private static LivingWindProfile.Values profile(double distance, float heading) {
+        var preset = ClientConfig.LW_PRESET.get();
+        boolean custom = preset == LivingWindProfile.Preset.CUSTOM;
+        double far = custom ? ClientConfig.LW_FAR.get() : preset.far,
+                near = custom ? ClientConfig.LW_NEAR.get() : preset.near;
+        // its streaks from the start of the journey
+        if (preset == LivingWindProfile.Preset.NORMAL || preset == LivingWindProfile.Preset.STORM) {
+            far = Math.max(far, streakFloor());
+            near = Math.max(near, far);
+        }
+        return LivingWindProfile.at(
+                LivingWindProfile.progress(startDistance, distance, ClientConfig.LW_FULL_AT.get()),
+                heading,
+                far,
+                near,
+                custom ? ClientConfig.LW_GUSTS.get() : preset.gusts,
+                ClientConfig.LW_WINDY_NEAR.get(),
+                cap);
     }
 
     /** A light push toward the target (our own, the same in both editions); Living Wind's own push of the player waits meanwhile. */

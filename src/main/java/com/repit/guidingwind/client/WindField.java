@@ -277,6 +277,23 @@ public final class WindField {
 
     private static void step(ClientLevel level, GlobalPos target) {
         chunkValid = false; // the chunk cache only lives within one tick
+        explore(level, target);
+        if (!QUEUE.isEmpty() && PARENT.size() < MAX_NODES) return; // continue next tick
+        searching = false;
+        // stuck in a closed pocket (a tunnel dug by hand): all the air around was explored and none sees
+        // the sky. Then the guide points THROUGH the rock: toward the seed route, which runs through the
+        // nearest caves to the best exit, or straight up without a route. That is where to dig.
+        digMode = exit && QUEUE.isEmpty() && PARENT.size() < STUCK_NODES && !level.canSeeSky(BlockPos.of(bestCell));
+        if (digMode) buildDigTrail(level);
+        else {
+            tracePath();
+            trail = throughAir(level, beam(level));
+        }
+        PARENT.clear();
+    }
+
+    /** Goes on through the open cells around the player, as far as this tick allows, and keeps the best one. */
+    private static void explore(ClientLevel level, GlobalPos target) {
         long deadline = System.nanoTime() + TICK_BUDGET_NS;
         long originKey = origin.asLong();
         int done = 0;
@@ -310,18 +327,10 @@ public final class WindField {
                 QUEUE.enqueue(n);
             }
         }
-        if (!QUEUE.isEmpty() && PARENT.size() < MAX_NODES) return; // continue next tick
-        // Rebuild the path origin -> best cell, and the flow map along it.
-        searching = false;
-        // stuck in a closed pocket (a tunnel dug by hand): all the air around was explored and none sees
-        // the sky. Then the guide points THROUGH the rock: toward the seed route, which runs through the
-        // nearest caves to the best exit, or straight up without a route. That is where to dig.
-        digMode = exit && QUEUE.isEmpty() && PARENT.size() < STUCK_NODES && !level.canSeeSky(BlockPos.of(bestCell));
-        if (digMode) {
-            buildDigTrail(level);
-            PARENT.clear();
-            return;
-        }
+    }
+
+    /** The path from the player to the best cell, and the flow map along it. */
+    private static void tracePath() {
         LongArrayList rev = new LongArrayList();
         long current = bestCell;
         while (current != origin.asLong() && rev.size() < 4 * RADIUS) {
@@ -334,7 +343,10 @@ public final class WindField {
         FLOW.clear();
         for (int i = rev.size() - 1; i >= 0; i--) PATH.add(rev.getLong(i));
         for (int i = 0; i + 1 < PATH.size(); i++) FLOW.put(PATH.getLong(i), PATH.getLong(i + 1));
-        // Smoothed polyline for the firefly beam: cell centres, averaged with their neighbours.
+    }
+
+    /** Smoothed line for the firefly beam: the centres of the path's cells, averaged with their neighbours. */
+    private static Vec3[] beam(ClientLevel level) {
         Vec3[] points = new Vec3[PATH.size()];
         double[] floorY = new double[points.length];
         Arrays.fill(floorY, Double.NaN);
@@ -355,8 +367,15 @@ public final class WindField {
                 }
             }
         }
-        // Float, never drop: smooth the heights (a sudden step becomes a gentle curve), then keep every
-        // point at least 0.7 above its own floor.
+        smoothHeights(points, floorY);
+        return points;
+    }
+
+    /**
+     * Float, never drop: a sudden step becomes a gentle curve, and every point stays at least 0.7 above its own floor
+     * (NaN: no floor near).
+     */
+    private static void smoothHeights(Vec3[] points, double[] floorY) {
         for (int pass = 0; pass < 3; pass++) {
             double[] ys = new double[points.length];
             for (int i = 0; i < points.length; i++) {
@@ -373,8 +392,6 @@ public final class WindField {
                 points[i] = new Vec3(points[i].x, y, points[i].z);
             }
         }
-        trail = throughAir(level, points);
-        PARENT.clear();
     }
 
     /** No wall here, for what flies (or, under water, for bubbles). */

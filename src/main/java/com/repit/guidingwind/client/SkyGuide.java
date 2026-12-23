@@ -66,21 +66,10 @@ public final class SkyGuide {
     /** The rune, drawn as part of the sky (stage AFTER_SKY), Spyglass Astronomy or not. */
     public static void render(RenderLevelStageEvent event) {
         // Same stage and matrices as the soul lantern ghosts (known to work with Sodium/Iris): after the
-        // translucent blocks, camera-relative positions. At 200 blocks with depth testing, terrain hides it
+        // translucent blocks, camera-relative positions. Far away with depth testing, terrain hides it
         // where it should, and open sky shows it: it reads as part of the sky.
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
-        // Fade: a new destination fades the rune out, then in at its new place; stopping fades it out.
-        long now = System.nanoTime();
-        float dt = lastNanos == 0 ? 0 : Math.min(0.1f, (now - lastNanos) / 1e9f);
-        lastNanos = now;
-        // Walking turns the bearing slowly: follow it. Only a jump (a new destination) fades out and in.
-        boolean same = active && shown != null && shown.dot(SkyGuide.dir) > 0.98;
-        if (same) shown = SkyGuide.dir;
-        if (same) fade = Math.min(1, fade + dt / FADE_S);
-        else {
-            fade = Math.max(0, fade - dt / FADE_S);
-            if (fade == 0 && active) shown = SkyGuide.dir;
-        }
+        fadeNow();
         if (fade <= 0 || shown == null) return;
         Vec3 dir = shown; // the direction being drawn (it lags behind a change, while fading)
         var cam = event.getCamera();
@@ -90,46 +79,44 @@ public final class SkyGuide {
         var pose = event.getPoseStack().last().pose();
         var buffers = Minecraft.getInstance().renderBuffers().bufferSource();
         var buf = buffers.getBuffer(RenderType.lightning()); // additive glow, position + colour
-        // Crisp and readable: the rune is drawn larger (1.8 deg per unit), with thin solid lines and small
-        // sharp square stars like vanilla's, no soft halo (it blurred the shape).
-        double unit = Math.toRadians(0.225) * DIST; // 75 % smaller than the first version
+        // thin solid lines and small sharp square stars like vanilla's, no soft halo (it blurred the shape)
+        double unit = Math.toRadians(0.225) * DIST; // blocks per unit of the drawing
         float twinkle = (0.85f + 0.15f * (float) Math.sin(System.currentTimeMillis() / 400.0)) * fade;
-        for (int[] line : LINES) {
-            Vec3 from = dir.scale(DIST)
-                    .add(right.scale(STARS[line[0]][0] * unit))
-                    .add(skyUp.scale(STARS[line[0]][1] * unit));
-            Vec3 to = dir.scale(DIST)
-                    .add(right.scale(STARS[line[1]][0] * unit))
-                    .add(skyUp.scale(STARS[line[1]][1] * unit));
-            Vec3 side = to.subtract(from).cross(dir).normalize().scale(0.045);
-            int la = (int) (110 * twinkle);
-            buf.addVertex(pose, (float) (from.x - side.x), (float) (from.y - side.y), (float) (from.z - side.z))
-                    .setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (to.x - side.x), (float) (to.y - side.y), (float) (to.z - side.z))
-                    .setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (to.x + side.x), (float) (to.y + side.y), (float) (to.z + side.z))
-                    .setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (from.x + side.x), (float) (from.y + side.y), (float) (from.z + side.z))
-                    .setColor(200, 215, 255, la);
-            // the same quad the other way round: the render type culls back faces, and a line can face either way
-            buf.addVertex(pose, (float) (from.x + side.x), (float) (from.y + side.y), (float) (from.z + side.z))
-                    .setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (to.x + side.x), (float) (to.y + side.y), (float) (to.z + side.z))
-                    .setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (to.x - side.x), (float) (to.y - side.y), (float) (to.z - side.z))
-                    .setColor(200, 215, 255, la);
-            buf.addVertex(pose, (float) (from.x - side.x), (float) (from.y - side.y), (float) (from.z - side.z))
-                    .setColor(200, 215, 255, la);
-        }
-        for (float[] s : STARS) {
-            Vec3 c = dir.scale(DIST).add(right.scale(s[0] * unit)).add(skyUp.scale(s[1] * unit));
-            star(buf, pose, left, up, c, 0.2f, (int) (255 * twinkle)); // a sharp bright point
-        }
+        Vec3[] stars = new Vec3[STARS.length];
+        for (int i = 0; i < stars.length; i++)
+            stars[i] = dir.scale(DIST).add(right.scale(STARS[i][0] * unit)).add(skyUp.scale(STARS[i][1] * unit));
+        for (int[] line : LINES) line(buf, pose, stars[line[0]], stars[line[1]], dir, (int) (110 * twinkle));
+        for (Vec3 at : stars) star(buf, pose, left, up, at, 0.2f, (int) (255 * twinkle)); // a sharp bright point
         // No fog on the rune: terrain fog is cylindrical, so its lower stars (farther horizontally) faded out.
         float fogStart = RenderSystem.getShaderFogStart();
         RenderSystem.setShaderFogStart(Float.MAX_VALUE);
         buffers.endBatch(RenderType.lightning());
         RenderSystem.setShaderFogStart(fogStart);
+    }
+
+    /** A new destination fades the rune out, then in at its new place; stopping fades it out. */
+    private static void fadeNow() {
+        long now = System.nanoTime();
+        float dt = lastNanos == 0 ? 0 : Math.min(0.1f, (now - lastNanos) / 1e9f);
+        lastNanos = now;
+        // Walking turns the bearing slowly: follow it. Only a jump (a new destination) fades out and in.
+        boolean same = active && shown != null && shown.dot(dir) > 0.98;
+        if (same) {
+            shown = dir;
+            fade = Math.min(1, fade + dt / FADE_S);
+        } else {
+            fade = Math.max(0, fade - dt / FADE_S);
+            if (fade == 0 && active) shown = dir;
+        }
+    }
+
+    /** Drawn twice, the second time the other way round: back faces are not drawn, and a line can face either way. */
+    private static void line(VertexConsumer buf, Matrix4f pose, Vec3 from, Vec3 to, Vec3 dir, int alpha) {
+        Vec3 side = to.subtract(from).cross(dir).normalize().scale(0.045);
+        Vec3 a = from.subtract(side), b = to.subtract(side), c = to.add(side), d = from.add(side);
+        for (Vec3 corner : new Vec3[] {a, b, c, d, d, c, b, a})
+            buf.addVertex(pose, (float) corner.x, (float) corner.y, (float) corner.z)
+                    .setColor(200, 215, 255, alpha);
     }
 
     private static void star(
