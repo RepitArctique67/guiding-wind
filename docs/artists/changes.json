@@ -2,11 +2,13 @@
  {
   "date": "2026-12-24",
   "notes": [
-   "The creature guide keeps its way, its progress and its flight over an obstacle in three objects. Nothing looks different."
+   "The creature guide keeps its way, its progress and its flight over an obstacle in three objects. Nothing looks different.",
+   "The wind guide's main function is cut into named steps. Nothing looks different."
   ],
   "drawings": {},
   "files": {
-   "src/main/java/com/repit/guidingwind/client/MobGuide.java": "changed"
+   "src/main/java/com/repit/guidingwind/client/MobGuide.java": "changed",
+   "src/main/java/com/repit/guidingwind/client/WindGuide.java": "changed"
   }
  },
  {

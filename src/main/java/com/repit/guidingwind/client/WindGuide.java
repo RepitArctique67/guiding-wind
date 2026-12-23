@@ -370,6 +370,56 @@ public final class WindGuide {
         LocalPlayer player = mc.player;
         ClientLevel level = mc.level;
         if (player == null || level == null || mc.isPaused()) return;
+        tickAlways(level, player);
+        ParticleStatus particles = mc.options.particles().get();
+        // Living Wind's wind toward the target, ours lighter beside it (never in caves: there only ours leads)
+        LivingWindLink.tick();
+        double density = ClientConfig.DENSITY.get()
+                * (particles == ParticleStatus.DECREASED ? 0.5 : 1.0)
+                * WindPacks.of(styleNow(level)).density();
+        double ours = LivingWindLink.steering() && !WindField.underground() ? LivingWindLink.trailFactor() : 1;
+        tickArrival(level, density);
+
+        boolean free = JourneyStyle.withoutBook() && !journey.wayOut; // a quest may lead without the compass
+        visible = free || holdsCompass(player) && featuresAllow(player, level);
+        if (!visible) { // compass put away (or not the right one): the guiding wind falls
+            gustTicks = 0;
+            return;
+        }
+        if (!journey.wayOut) digHint = false;
+        else if (!tickWayOut(level, player)) return;
+        GlobalPos target = journey.target;
+        if (target != null && !target.dimension().equals(level.dimension())) target = null;
+        long t0 = Perf.ON ? System.nanoTime() : 0;
+        WindField.tick(level, player, target, journey.wayOut);
+        if (Perf.ON) Perf.field(System.nanoTime() - t0);
+        if (target == null) return;
+
+        BlockPos aim = leadsTo(target);
+        // the guiding constellation
+        if (CommonConfig.ASTRONOMY.get() && !journey.wayOut) StarGuide.tick(level, player, aim, true);
+        Heading heading = Heading.toward(aim, player);
+        if (heading.far < 1.0E-3 && !journey.wayOut) return;
+        if (needsCaveGuide(level, player, free)) {
+            gustTicks = 0;
+            return;
+        }
+        if (journey.tracks) { // Bestiary: red footprints on the ground instead of wind
+            if (particles != ParticleStatus.MINIMAL) FootprintTrail.tick(level, player, aim, heading.dx, heading.dz);
+            return;
+        }
+        if (MobGuide.leads()) { // a creature instead of the wind: never both
+            gustTicks = 0;
+            leadCreature(level, player, aim, heading);
+            if (!JourneyStyle.windToo()) return; // the creature alone, unless the wind is asked for too
+        }
+        blowGust(level, player, heading, density, ours);
+        if (particles != ParticleStatus.MINIMAL && ClientConfig.AMBIENT.get())
+            blowBreeze(level, player, heading, density, ours);
+    }
+
+    /** What goes on with or without a journey, the compass in hand or not. */
+    private static void tickAlways(ClientLevel level, LocalPlayer player) {
         JourneyStyle.tell(player);
         String here = placeNow(level, player);
         if (here.equals(steady)) other = 0;
@@ -379,7 +429,7 @@ public final class WindGuide {
         }
         if (Perf.ON) Perf.tick();
         HuntReveal.tick(level);
-        SkyGuide.clear(); // lit again below as long as the stars show the way
+        SkyGuide.clear(); // lit again by the tick as long as the stars show the way
         FireflyLights.tick(level, player); // the fireflies light the cave around them
         if (level.getGameTime() % 100 == 0 && CommonConfig.ASTRONOMY.get() && SpyglassBridge.available())
             SpyglassBridge.checkDiscoveries();
@@ -387,142 +437,119 @@ public final class WindGuide {
         if (gustCooldown > 0) gustCooldown--;
         // refused, or nothing found: not the name of the next journey
         if (!expected.isEmpty() && System.currentTimeMillis() - expectedAt > 3000 && !searching(player)) expected = "";
+    }
 
-        ParticleStatus ps = mc.options.particles().get();
-        // Living Wind's wind toward the target, ours lighter beside it (never in caves: there only ours leads)
-        LivingWindLink.tick();
-        double density = ClientConfig.DENSITY.get()
-                * (ps == ParticleStatus.DECREASED ? 0.5 : 1.0)
-                * WindPacks.of(styleNow(level)).density();
-        double ours = LivingWindLink.steering() && !WindField.underground() ? LivingWindLink.trailFactor() : 1;
-        RandomSource rand = level.random;
-        boolean room = WindStreakParticle.live() < ClientConfig.MAX_STREAKS.get();
+    /** The whirl of wind where the journey ended. */
+    private static void tickArrival(ClientLevel level, double density) {
+        if (arrivalTicks <= 0 || arrivalPos == null) return;
+        arrivalTicks--;
+        if (roomForWind() && level.random.nextFloat() < 0.6 * density) spawnWhirl(level, level.random);
+        if (arrivalTicks == 0 && journey.target == null) dark = false; // the black wind of a divination ends with it
+    }
 
-        if (arrivalTicks > 0 && arrivalPos != null) {
-            arrivalTicks--;
-            if (room && rand.nextFloat() < 0.6 * density) spawnWhirl(level, rand);
-            if (arrivalTicks == 0 && journey.target == null)
-                dark = false; // the black wind of a divination ends with it
-        }
-
-        boolean free = JourneyStyle.withoutBook() && !journey.wayOut; // a quest may lead without the compass
-        visible = free || holdsCompass(player) && featuresAllow(player, level);
-        if (!visible) { // compass put away (or not the right one): the guiding wind falls
-            gustTicks = 0;
-            return;
-        }
-        if (journey.wayOut && level.canSeeSky(BlockPos.containing(player.getEyePosition()))) { // out in the open: done
+    /** Looking for the way out of a cave. False once outside: that journey is over. */
+    private static boolean tickWayOut(ClientLevel level, LocalPlayer player) {
+        if (level.canSeeSky(BlockPos.containing(player.getEyePosition()))) { // out in the open: done
             Journey done = journey;
             arrived(GlobalPos.of(level.dimension(), player.blockPosition()));
             resume(done);
             player.displayClientMessage(Component.translatable("message.guidingwind.exit_done"), true);
-            return;
+            return false;
         }
         // far from the last prediction
-        if (journey.wayOut && player.blockPosition().distManhattan(routeFrom) > 48)
-            requestRoute(player.blockPosition());
+        if (player.blockPosition().distManhattan(routeFrom) > 48) requestRoute(player.blockPosition());
         // climbed: a higher start may lead to a better exit
-        if (journey.wayOut && player.blockPosition().getY() - routeFrom.getY() >= 6)
-            requestRoute(player.blockPosition());
-        if (journey.wayOut && WindField.digging()) {
-            if (!digHint) {
-                digHint = true;
-                player.displayClientMessage(Component.translatable("message.guidingwind.exit_dig"), true);
-            }
-        } else digHint = false;
-        GlobalPos target = journey.target;
-        long t0 = Perf.ON ? System.nanoTime() : 0;
-        WindField.tick(
-                level,
-                player,
-                target != null && target.dimension().equals(level.dimension()) ? target : null,
-                journey.wayOut);
-        if (Perf.ON) Perf.field(System.nanoTime() - t0);
-        if (target == null || !target.dimension().equals(level.dimension())) return;
-
-        // Direction toward the target, mostly horizontal.
-        BlockPos aim = leadsTo(target);
-        // the guiding constellation
-        if (CommonConfig.ASTRONOMY.get() && !journey.wayOut) StarGuide.tick(level, player, aim, true);
-        double dx = aim.getX() + 0.5 - player.getX();
-        double dz = aim.getZ() + 0.5 - player.getZ();
-        double h = Math.sqrt(dx * dx + dz * dz);
-        if (h < 1.0E-3 && !journey.wayOut) return;
-        if (h >= 1.0E-3) {
-            dx /= h;
-            dz /= h;
-        } else {
-            dx = 1;
-            dz = 0;
+        if (player.blockPosition().getY() - routeFrom.getY() >= 6) requestRoute(player.blockPosition());
+        if (!WindField.digging()) digHint = false;
+        else if (!digHint) {
+            digHint = true;
+            player.displayClientMessage(Component.translatable("message.guidingwind.exit_dig"), true);
         }
-        double slope =
-                aim.getY() == 0 ? 0 : Math.max(-0.25, Math.min(0.25, (aim.getY() - player.getY()) / Math.max(h, 32)));
+        return true;
+    }
 
-        // Underground / under water: only the Cave Guide leads there (fireflies, bubbles, cave wind).
-        // (A track is the Bestiary's: it follows its mob anywhere, the Cave upgrade is not needed for it.)
+    /** The direction toward a place, mostly horizontal ({@code dx}, {@code dz}: one block long), and how far it is. */
+    private record Heading(double dx, double dz, double slope, double far) {
+        static Heading toward(BlockPos aim, LocalPlayer player) {
+            double dx = aim.getX() + 0.5 - player.getX(), dz = aim.getZ() + 0.5 - player.getZ();
+            double far = Math.sqrt(dx * dx + dz * dz);
+            double slope = aim.getY() == 0
+                    ? 0
+                    : Math.max(-0.25, Math.min(0.25, (aim.getY() - player.getY()) / Math.max(far, 32)));
+            return far < 1.0E-3 ? new Heading(1, 0, slope, far) : new Heading(dx / far, dz / far, slope, far);
+        }
+    }
+
+    /**
+     * Underground or under water, only the Cave Guide leads (fireflies, bubbles, cave wind): the player is told once.
+     * A track is the Bestiary's: it follows its mob anywhere, the Cave upgrade is not needed for it.
+     */
+    private static boolean needsCaveGuide(ClientLevel level, LocalPlayer player, boolean free) {
         boolean inside = WindField.deepInside(level, BlockPos.containing(player.getEyePosition()));
-        if (inside && !journey.wayOut && !journey.tracks && !free && !CompassFeature.CAVES.allowedFor(player)) {
-            if (!caveHintShown) {
-                caveHintShown = true;
-                player.displayClientMessage(
-                        Component.translatable(
-                                CompassFeature.CAVES.enabled()
-                                        ? "message.guidingwind.need_cave_guide"
-                                        : "message.guidingwind.no_cave_guidance"),
-                        true);
-            }
-            gustTicks = 0;
-            return;
-        }
         if (!inside) caveHintShown = false;
-        if (journey.tracks) { // Bestiary: red footprints on the ground instead of wind
-            if (ps != ParticleStatus.MINIMAL) FootprintTrail.tick(level, player, aim, dx, dz);
+        if (!inside || journey.wayOut || journey.tracks || free || CompassFeature.CAVES.allowedFor(player))
+            return false;
+        if (!caveHintShown) {
+            caveHintShown = true;
+            player.displayClientMessage(
+                    Component.translatable(
+                            CompassFeature.CAVES.enabled()
+                                    ? "message.guidingwind.need_cave_guide"
+                                    : "message.guidingwind.no_cave_guidance"),
+                    true);
+        }
+        return true;
+    }
+
+    private static void leadCreature(ClientLevel level, LocalPlayer player, BlockPos aim, Heading heading) {
+        // in a cave: the end of the path found through the air
+        BlockPos cave = WindField.underground() && !WindField.water() ? WindField.pathEnd() : null;
+        if (cave != null) MobGuide.lead(level, player, cave, true);
+        else MobGuide.lead(level, player, aim, heading.far < 40);
+    }
+
+    private static boolean roomForWind() {
+        return WindStreakParticle.live() < ClientConfig.MAX_STREAKS.get();
+    }
+
+    private static void blowGust(ClientLevel level, LocalPlayer player, Heading heading, double density, double ours) {
+        if (gustTicks <= 0) {
+            gustAcc = 0;
             return;
         }
-
-        if (MobGuide.leads()) { // a creature instead of the wind: never both
-            gustTicks = 0;
-            // in a cave: the end of the path found through the air
-            BlockPos cave = WindField.underground() && !WindField.water() ? WindField.pathEnd() : null;
-            if (cave != null) MobGuide.lead(level, player, cave, true);
-            else MobGuide.lead(level, player, aim, h < 40);
-            if (!JourneyStyle.windToo()) return; // the creature alone, unless the wind is asked for too
-        }
-
-        if (gustTicks > 0) {
-            gustTicks--;
-            gustAcc += 0.7 * density * ours;
-            while (gustAcc >= 1 && WindStreakParticle.live() < ClientConfig.MAX_STREAKS.get()) {
-                gustAcc--;
-                if (WindField.underground()) {
-                    spawnCave(level, rand, 0.35);
-                    continue;
-                }
-                if (journey.wayOut) continue;
-                // Born on both sides of the player (never in the middle of the view), rushing toward the target.
-                double side = (2.5 + rand.nextDouble() * 7) * (rand.nextBoolean() ? 1 : -1);
-                double back = -3 + rand.nextDouble() * 8;
-                double x = player.getX() + dx * back - dz * side;
-                double z = player.getZ() + dz * back + dx * side;
-                double y = player.getEyeY() - 1.5 + rand.nextDouble() * 4.0;
-                double speed = 0.45 + rand.nextDouble() * 0.2;
-                spawn(level, x, y, z, dx * speed, slope * speed + 0.01, dz * speed);
+        RandomSource rand = level.random;
+        double dx = heading.dx, dz = heading.dz;
+        gustTicks--;
+        gustAcc += 0.7 * density * ours;
+        while (gustAcc >= 1 && roomForWind()) {
+            gustAcc--;
+            if (WindField.underground()) {
+                spawnCave(level, rand, 0.35);
+                continue;
             }
-        } else {
-            gustAcc = 0;
+            if (journey.wayOut) continue;
+            // Born on both sides of the player (never in the middle of the view), rushing toward the target.
+            double side = (2.5 + rand.nextDouble() * 7) * (rand.nextBoolean() ? 1 : -1);
+            double back = -3 + rand.nextDouble() * 8;
+            double x = player.getX() + dx * back - dz * side;
+            double z = player.getZ() + dz * back + dx * side;
+            double y = player.getEyeY() - 1.5 + rand.nextDouble() * 4.0;
+            double speed = 0.45 + rand.nextDouble() * 0.2;
+            spawn(level, x, y, z, dx * speed, heading.slope * speed + 0.01, dz * speed);
         }
+    }
 
-        if (ps != ParticleStatus.MINIMAL && ClientConfig.AMBIENT.get()) {
-            // Steady flow (accumulator, not dice): about 2 streaks/s standing still, 3.5/s while walking.
-            boolean moving = player.getDeltaMovement().horizontalDistanceSqr() > 0.004;
-            ambientAcc += (moving ? 0.175 : 0.1) * density * ours;
-            int guard = 0;
-            while (ambientAcc >= 1 && guard++ < 4 && WindStreakParticle.live() < ClientConfig.MAX_STREAKS.get()) {
-                ambientAcc--;
-                spawnAmbient(level, player, rand, dx, dz, slope);
-            }
-            ambientAcc = Math.min(ambientAcc, 2);
+    /** Steady flow (accumulator, not dice): about 2 streaks/s standing still, 3.5/s while walking. */
+    private static void blowBreeze(
+            ClientLevel level, LocalPlayer player, Heading heading, double density, double ours) {
+        boolean moving = player.getDeltaMovement().horizontalDistanceSqr() > 0.004;
+        ambientAcc += (moving ? 0.175 : 0.1) * density * ours;
+        int guard = 0;
+        while (ambientAcc >= 1 && guard++ < 4 && roomForWind()) {
+            ambientAcc--;
+            spawnAmbient(level, player, level.random, heading.dx, heading.dz, heading.slope);
         }
+        ambientAcc = Math.min(ambientAcc, 2);
     }
 
     /**

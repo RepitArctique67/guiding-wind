@@ -84,7 +84,7 @@
   "src/main/java/com/repit/guidingwind/client/StarGuide.java": "8845b7382f5b2dde",
   "src/main/java/com/repit/guidingwind/client/WayShape.java": "734b074359096593",
   "src/main/java/com/repit/guidingwind/client/WindField.java": "f3746928e53c9ff4",
-  "src/main/java/com/repit/guidingwind/client/WindGuide.java": "6b2470812d3e665c",
+  "src/main/java/com/repit/guidingwind/client/WindGuide.java": "14a5d2a007e69af6",
   "src/main/java/com/repit/guidingwind/client/WindSteer.java": "271936942b0d22ff",
   "src/main/java/com/repit/guidingwind/client/WindStreakParticle.java": "f8338be320777570",
   "src/main/java/com/repit/guidingwind/client/WindySteer.java": "e3923324c433529d",
