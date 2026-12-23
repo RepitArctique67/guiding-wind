@@ -57,21 +57,23 @@ public final class Bookmark {
     static void draw(GuiGraphics g, String chapter, ItemStack icon, Edge edge, int x, int y, int len, boolean faded) {
         int[] dye = faded ? FADED : DYES.getOrDefault(chapter, PLACES);
         Strip s = new Strip(g, edge, x, y);
-        s.fill(0, 1, len, W - 1, dye[4]); // the outline, its corners cut
-        s.fill(1, 0, len, W, dye[4]);
-        s.fill(1, 1, len, W - 1, dye[1]);
-        s.fill(2, W - 2, len, W - 1, dye[3]);
-        s.fill(1, 1, 2, W - 2, dye[0]);
-        s.fill(1, 1, len, 2, dye[0]);
-        for (int r = 2; r < len; r++)
-            for (int c = 2; c < W - 2; c++) { // the grain of the leather
-                int h = (r * 73856093 ^ c * 19349663 ^ chapter.length() * 83492791) >>> 7 & 15;
-                if (h < 4) s.fill(r, c, r + 1, c + 1, dye[h == 0 ? 0 : 2]);
+        Ink.together(g, () -> {
+            s.fill(0, 1, len, W - 1, dye[4]); // the outline, its corners cut
+            s.fill(1, 0, len, W, dye[4]);
+            s.fill(1, 1, len, W - 1, dye[1]);
+            s.fill(2, W - 2, len, W - 1, dye[3]);
+            s.fill(1, 1, 2, W - 2, dye[0]);
+            s.fill(1, 1, len, 2, dye[0]);
+            for (int r = 2; r < len; r++)
+                for (int c = 2; c < W - 2; c++) { // the grain of the leather
+                    int h = (r * 73856093 ^ c * 19349663 ^ chapter.length() * 83492791) >>> 7 & 15;
+                    if (h < 4) s.fill(r, c, r + 1, c + 1, dye[h == 0 ? 0 : 2]);
+                }
+            for (int c = 3; c < W - 3; c += 3) { // a seam under the icon, seen when the ribbon is up
+                s.fill(REST + 1, c, REST + 2, c + 2, dye[0]);
+                s.fill(REST + 2, c, REST + 3, c + 2, dye[3]);
             }
-        for (int c = 3; c < W - 3; c += 3) { // a seam under the icon, seen when the ribbon is up
-            s.fill(REST + 1, c, REST + 2, c + 2, dye[0]);
-            s.fill(REST + 2, c, REST + 3, c + 2, dye[3]);
-        }
+        });
         int[] at = s.corner(2, 1, 18, 17); // the icon always upright, at the tip
         if (icon.isEmpty() && chapter.equals("settings")) Ink.gear(g, at[0] + 4, at[1] + 4, 0xFFE8D6A8);
         else g.renderItem(icon, at[0], at[1]);

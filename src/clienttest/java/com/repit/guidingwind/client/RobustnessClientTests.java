@@ -14,6 +14,7 @@ import com.repit.guidingwind.search.SearchScheduler;
 import com.repit.guidingwind.target.CompassTarget;
 import io.github.peterbax117.modtestharness.client.*;
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.*;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.renderer.*;
@@ -29,6 +30,7 @@ import net.minecraft.world.entity.animal.Fox;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.*;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 
@@ -269,11 +271,47 @@ public final class RobustnessClientTests {
         }
     }
 
+    /** On firm ground in the open: the test before left the player high above a sea, where no creature leads. */
+    static void ground(ClientTestContext ctx) {
+        ctx.onServerDo(p -> {
+            for (BlockPos b : BlockPos.betweenClosed(-12, 200, -12, 40, 200, 12))
+                p.serverLevel().setBlockAndUpdate(b, Blocks.STONE.defaultBlockState());
+            p.getAbilities().flying = false;
+            p.onUpdateAbilities();
+            p.teleportTo(p.serverLevel(), 0.5, 201, 0.5, -90, 0);
+        });
+        ctx.await(
+                "on the ground",
+                20,
+                () -> ctx.mc().player.onGround() && ctx.mc().player.getY() > 200);
+    }
+
+    /** What the guide and the wind hold, to understand a failure. */
+    static String state(ClientTestContext ctx) {
+        return ctx.onClient(() -> {
+            var p = ctx.mc().player;
+            StringBuilder out = new StringBuilder(" [player " + p.position() + ", holds " + p.getMainHandItem()
+                    + ", screen " + ctx.mc().screen + ", chosen " + GuideDef.chosen());
+            for (Class<?> c : List.of(MobGuide.class, WindGuide.class))
+                for (Field f : c.getDeclaredFields())
+                    if (Modifier.isStatic(f.getModifiers()) && !Modifier.isFinal(f.getModifiers()))
+                        try {
+                            f.setAccessible(true);
+                            String v = String.valueOf(f.get(null));
+                            out.append(", ").append(f.getName()).append('=').append(v, 0, Math.min(60, v.length()));
+                        } catch (ReflectiveOperationException e) {
+                            throw new AssertionError(e);
+                        }
+            return out.append(']').toString();
+        });
+    }
+
     /** Breaks the drawing of foxes for good: after every test that needs one. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     @ClientTest(value = "a creature that another mod fails to draw does not stop the game", order = 90)
     public static void renderer(ClientTestContext ctx) {
         var mc = ctx.mc();
+        ground(ctx);
         compass(ctx);
         int[] tried = {0};
         ctx.onClient(() -> {
@@ -307,7 +345,11 @@ public final class RobustnessClientTests {
         });
         try {
             journey(ctx);
-            ctx.await("the failing renderer is asked", 30, () -> tried[0] > 0);
+            try {
+                ctx.await("the failing renderer is asked", 30, () -> tried[0] > 0);
+            } catch (AssertionError e) {
+                throw new AssertionError(e.getMessage() + state(ctx), e);
+            }
             ctx.waitTicks(100);
             check(mc.level != null && mc.player != null, "the game stopped");
         } finally {

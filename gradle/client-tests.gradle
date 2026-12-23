@@ -1,6 +1,7 @@
 // Tests in a real client: ./gradlew clientTest            with Windy
 //                         ./gradlew clientTest -Plw=server with Living Wind too (-Plw=client: its Client Edition)
 //                         add -Pshow to see the window
+//                         ./gradlew clientTest -Pbench    measures the cost of the mod instead (build/bench.txt)
 // Tests are in src/clienttest, the tool in client-test-harness. Nothing of this goes into the released jar.
 
 def report = layout.buildDirectory.file('clienttest/report.txt')
@@ -31,6 +32,11 @@ neoForge.runs {
         systemProperty 'modtestharness.clienttest.timeoutMinutes', '4'
         systemProperty 'modtestharness.screenshots.dir', shots.get().asFile.absolutePath
         systemProperty 'guidingwind.test.livingwind', (project.findProperty('lw') ?: '').toString()
+        systemProperty 'modtestharness.clienttest.holders', project.hasProperty('bench') ? '.*PerfBench' : '(?!.*PerfBench).*'
+        if (project.hasProperty('bench')) {
+            systemProperty 'guidingwind.perf', 'true'
+            systemProperty 'guidingwind.bench', layout.buildDirectory.file('bench.txt').get().asFile.absolutePath
+        }
         if (!project.hasProperty('show')) systemProperty 'modtestharness.hidden', 'true'
     }
 }

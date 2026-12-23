@@ -44,6 +44,8 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class ClientTestRunner
 {
     public static final String REPORT_PROPERTY = "modtestharness.clienttest.report";
+    /** Regular expression on the class name of the holders to run; all of them without it. */
+    private static final String HOLDERS_PROPERTY = "modtestharness.clienttest.holders";
     private static final String TIMEOUT_PROPERTY = "modtestharness.clienttest.timeoutMinutes";
     private static final AtomicLong CLIENT_TICKS = new AtomicLong();
 
@@ -111,6 +113,7 @@ public final class ClientTestRunner
         List<String> holders = ModList.get().getAllScanData().stream()
                 .flatMap(data -> data.getAnnotatedBy(ClientTestHolder.class, ElementType.TYPE))
                 .map(annotation -> annotation.clazz().getClassName())
+                .filter(name -> name.matches(System.getProperty(HOLDERS_PROPERTY, ".*")))
                 .distinct().sorted().toList();
 
         for(String className : holders) {

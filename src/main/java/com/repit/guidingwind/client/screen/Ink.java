@@ -57,30 +57,55 @@ final class Ink {
     /** How much lighter a button's edge is at the top and at the left, how much darker at the bottom and at the right. */
     private static final float TOP = 1.20f, LEFT = 1.10f, BOTTOM = 0.74f, RIGHT = 0.84f;
 
+    private static boolean together;
+
+    /**
+     * Sends all the {@code g.fill} of a drawing to the graphics card at once; alone, each one is a trip of its own, and that is
+     * most of what the book costs. Only for fills: an image or an item inside would come out under them.
+     */
+    static void together(GuiGraphics g, Runnable fills) {
+        if (together) {
+            fills.run();
+            return;
+        }
+        together = true;
+        try {
+            g.drawManaged(fills);
+        } finally {
+            together = false;
+        }
+    }
+
     /** A name's band. */
     static void band(GuiGraphics g, int x0, int y0, int x1, int y1) {
-        g.fill(x0, y0, x1, y1, BAND);
-        g.fill(x0, y1 - 1, x1, y1, 0xFF8A6A34);
+        together(g, () -> {
+            g.fill(x0, y0, x1, y1, BAND);
+            g.fill(x0, y1 - 1, x1, y1, 0xFF8A6A34);
+        });
     }
 
     /** A light sheet sunk into the page. */
     static void sheet(GuiGraphics g, int x0, int y0, int x1, int y1) {
-        g.fill(x0, y0, x1, y1, SHEET);
-        outline(g, x0 - 1, y0 - 1, x1 + 1, y1 + 1, 0xFF3A2414);
-        g.fill(x0, y0, x1, y0 + 1, 0x59301C0E);
-        g.fill(x0, y0 + 1, x0 + 1, y1, 0x40301C0E);
+        together(g, () -> {
+            g.fill(x0, y0, x1, y1, SHEET);
+            outline(g, x0 - 1, y0 - 1, x1 + 1, y1 + 1, 0xFF3A2414);
+            g.fill(x0, y0, x1, y0 + 1, 0x59301C0E);
+            g.fill(x0, y0 + 1, x0 + 1, y1, 0x40301C0E);
+        });
     }
 
     /** Something to click: it stands out of the page. */
     static void raised(GuiGraphics g, int x0, int y0, int x1, int y1, int face, boolean lit) {
-        g.fill(x0 + 1, y1, x1 + 1, y1 + 1, 0x70000000); // its shadow
-        g.fill(x1, y0 + 1, x1 + 1, y1, 0x70000000);
-        outline(g, x0, y0, x1, y1, lit ? LIT : 0xFF24130A);
-        g.fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, face);
-        g.fill(x0 + 1, y0 + 1, x1 - 1, y0 + 2, shade(face, TOP));
-        g.fill(x0 + 1, y0 + 2, x0 + 2, y1 - 1, shade(face, LEFT));
-        g.fill(x0 + 2, y1 - 2, x1 - 1, y1 - 1, shade(face, BOTTOM));
-        g.fill(x1 - 2, y0 + 2, x1 - 1, y1 - 2, shade(face, RIGHT));
+        together(g, () -> {
+            g.fill(x0 + 1, y1, x1 + 1, y1 + 1, 0x70000000); // its shadow
+            g.fill(x1, y0 + 1, x1 + 1, y1, 0x70000000);
+            outline(g, x0, y0, x1, y1, lit ? LIT : 0xFF24130A);
+            g.fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, face);
+            g.fill(x0 + 1, y0 + 1, x1 - 1, y0 + 2, shade(face, TOP));
+            g.fill(x0 + 1, y0 + 2, x0 + 2, y1 - 1, shade(face, LEFT));
+            g.fill(x0 + 2, y1 - 2, x1 - 1, y1 - 1, shade(face, BOTTOM));
+            g.fill(x1 - 2, y0 + 2, x1 - 1, y1 - 2, shade(face, RIGHT));
+        });
     }
 
     static int shade(int c, float k) {
@@ -134,9 +159,11 @@ final class Ink {
 
     /** Pixel art, one letter per pixel. */
     static void pixels(GuiGraphics g, String[] art, int x, int y, int color) {
-        for (int r = 0; r < art.length; r++)
-            for (int c = 0; c < art[r].length(); c++)
-                if (art[r].charAt(c) == '#') g.fill(x + c, y + r, x + c + 1, y + r + 1, color);
+        together(g, () -> {
+            for (int r = 0; r < art.length; r++)
+                for (int c = 0; c < art[r].length(); c++)
+                    if (art[r].charAt(c) == '#') g.fill(x + c, y + r, x + c + 1, y + r + 1, color);
+        });
     }
 
     static void gear(GuiGraphics g, int x, int y, int color) {
@@ -148,10 +175,12 @@ final class Ink {
     }
 
     static void outline(GuiGraphics g, int x0, int y0, int x1, int y1, int color) {
-        g.fill(x0, y0, x1, y0 + 1, color);
-        g.fill(x0, y1 - 1, x1, y1, color);
-        g.fill(x0, y0 + 1, x0 + 1, y1 - 1, color);
-        g.fill(x1 - 1, y0 + 1, x1, y1 - 1, color);
+        together(g, () -> {
+            g.fill(x0, y0, x1, y0 + 1, color);
+            g.fill(x0, y1 - 1, x1, y1, color);
+            g.fill(x0, y0 + 1, x0 + 1, y1 - 1, color);
+            g.fill(x1 - 1, y0 + 1, x1, y1 - 1, color);
+        });
     }
 
     private Ink() {}

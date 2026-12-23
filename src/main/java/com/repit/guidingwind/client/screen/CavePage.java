@@ -159,6 +159,10 @@ final class CavePage extends SplitPage {
 
     /** Every wall cell an ink dot, darker when near the viewer; the fireflies' path in red ink; the player a red cross. */
     private void drawCave(GuiGraphics g, int cx, int cy) {
+        Ink.together(g, () -> dots(g, cx, cy));
+    }
+
+    private void dots(GuiGraphics g, int cx, int cy) {
         double cyaw = Math.cos(caveYaw), syaw = Math.sin(caveYaw), cp = Math.cos(cavePitch), sp = Math.sin(cavePitch);
         for (int i = 0; i < caveDotCount; i++) {
             double x = caveDots[i * 3], y = caveDots[i * 3 + 1], z = caveDots[i * 3 + 2];
