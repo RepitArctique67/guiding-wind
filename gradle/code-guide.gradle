@@ -1,0 +1,38 @@
+// The "For developers" section of the wiki is written from CONTRIBUTING.md and ARCHITECTURE.md.
+// Edit those two files, never docs/docs/code. ./gradlew spotlessApply rewrites the pages; ./gradlew build refuses pages that are out of date.
+
+def repository = 'https://github.com/RepitArctique67/guiding-wind/blob/main/'
+def pages = [
+        'CONTRIBUTING.md': [file: 'contributing', title: 'Build, test, contribute'],
+        'ARCHITECTURE.md': [file: 'architecture', title: 'How the code is organised']]
+def folder = file('docs/docs/code')
+
+def render = { String source, Map page ->
+    def text = file(source).getText('UTF-8').replaceFirst(/^# .*\n+/, '') // the wiki shows the title itself
+    text = text.replaceAll(/\]\((?!https?:|#)([^)#]+)(#[^)]*)?\)/) { all, target, anchor ->
+        pages[target] ? "](\$code/${pages[target].file}${anchor ?: ''})" : "](${repository}${target}${anchor ?: ''})"
+    }
+    "---\n# Written from ${source} by gradle/code-guide.gradle: edit that file instead.\ntitle: \"${page.title}\"\nhide_meta: true\n---\n\n${text}".toString()
+}
+
+def write = tasks.register('codeGuide') {
+    group = 'documentation'
+    description = 'Writes the developer pages of the wiki from CONTRIBUTING.md and ARCHITECTURE.md'
+    doLast { pages.each { source, page -> new File(folder, "${page.file}.mdx").setText(render(source, page), 'UTF-8') } }
+}
+
+def verify = tasks.register('codeGuideCheck') {
+    group = 'verification'
+    description = 'Fails if the developer pages of the wiki are out of date'
+    mustRunAfter write
+    doLast {
+        pages.each { source, page ->
+            def f = new File(folder, "${page.file}.mdx")
+            if (!f.exists() || f.getText('UTF-8') != render(source, page))
+                throw new GradleException("docs/docs/code/${f.name} does not match ${source}: run ./gradlew spotlessApply")
+        }
+    }
+}
+
+tasks.named('spotlessApply') { finalizedBy write }
+tasks.named('check') { dependsOn verify }

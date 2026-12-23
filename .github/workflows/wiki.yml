@@ -1,0 +1,20 @@
+name: Update the wiki
+
+# The wiki shows the docs folder of the main branch, but only reads it again when it is told to.
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**']
+  workflow_dispatch:
+
+concurrency: wiki
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # proves to the wiki that the request comes from this repository; no secret needed
+    steps:
+      - uses: sinytra/wiki-deploy-action@a42dbf9f36adb1e9de00ab7b46270ab609af879b # v1
+        with:
+          project: guidingwind

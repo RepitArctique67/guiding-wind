@@ -14,5 +14,6 @@
   "journey_files.mdx": "Quests: files, commands and API",
   "integrations.mdx": "Other integrations",
   "configuration.mdx": "Configuration and commands",
-  "faq.mdx": "FAQ"
+  "faq.mdx": "FAQ",
+  "code": "For developers"
 }

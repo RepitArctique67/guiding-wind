@@ -293,3 +293,5 @@ spotless {
         endWithNewline()
     }
 }
+
+apply from: 'gradle/code-guide.gradle'
