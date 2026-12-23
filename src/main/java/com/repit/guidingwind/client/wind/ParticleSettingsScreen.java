@@ -11,7 +11,6 @@ import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.components.Tooltip;
@@ -132,18 +131,17 @@ public class ParticleSettingsScreen extends Screen {
     }
 
     private void build() {
-        boolean focus = text != null && text.isFocused();
-        int cursor = text == null ? 0 : text.getCursorPosition();
-        String had = focus ? text.getValue() : value == null ? "" : value.toString();
         if (places.size() > 1) {
-            addRenderableWidget(Button.builder(Component.literal("<"), b -> go(-1))
-                    .bounds(X, 28, 20, 18)
-                    .build(Leather.Strip::new));
-            addRenderableWidget(Button.builder(Component.literal(">"), b -> go(1))
-                    .bounds(X2 + W - 20, 28, 20, 18)
-                    .build(Leather.Strip::new));
+            addRenderableWidget(Leather.button(X, 28, 20, Component.literal("<"), b -> go(-1)));
+            addRenderableWidget(Leather.button(X2 + W - 20, 28, 20, Component.literal(">"), b -> go(1)));
         }
-        // Each control takes a place, a colour takes three; they fill the left column, then the right one, then a page.
+        int pages = controls();
+        textBox(Y + ROWS * ROW);
+        bottom(Y + (ROWS + 1) * ROW + 24, pages);
+    }
+
+    /** The controls of this page: each takes a place, a colour takes three; they fill the left column, then the right one. Returns how many pages there are. */
+    private int controls() {
         int place = 0, from = page * ROWS * 2;
         for (var field : fields) {
             int size = field.kind() == ParticleSettings.Kind.COLOR ? 3 : 1;
@@ -153,7 +151,14 @@ public class ParticleSettingsScreen extends Screen {
             if (at < 0 || at >= ROWS * 2) continue;
             control(field, at / ROWS == 0 ? X : X2, Y + at % ROWS * ROW);
         }
-        int pages = Math.max(1, (place + ROWS * 2 - 1) / (ROWS * 2)), y = Y + ROWS * ROW;
+        return Math.max(1, (place + ROWS * 2 - 1) / (ROWS * 2));
+    }
+
+    /** Everything as text; what is being typed stays, with its cursor, when the page is built again. */
+    private void textBox(int y) {
+        boolean focus = text != null && text.isFocused();
+        int cursor = text == null ? 0 : text.getCursorPosition();
+        String had = focus ? text.getValue() : value == null ? "" : value.toString();
         text = new EditBox(font, X, y, W * 2 + 6, 18, title);
         text.setMaxLength(4000);
         text.setHint(Component.translatable("screen.guidingwind.settings.hint"));
@@ -166,31 +171,34 @@ public class ParticleSettingsScreen extends Screen {
         } else text.moveCursorToStart(false);
         last = had;
         text.setResponder(this::typed); // last: moving the cursor also calls it
-        y += ROW + 24;
-        addRenderableWidget(Button.builder(Component.translatable("screen.guidingwind.settings.default"), b -> {
-                    CompoundTag values = ParticleSettings.defaults(
-                            BuiltInRegistries.PARTICLE_TYPE.get(WindParticles.id(entry())), minecraft.level);
-                    if (values == null) return;
-                    setFocused(null);
-                    text.setFocused(false);
-                    if (apply(values.copy())) {
-                        fields = type.fields(value);
-                        rebuildWidgets();
-                    }
-                })
-                .bounds(X, y, W / 2 - 2, 18)
-                .build(Leather.Strip::new));
+    }
+
+    private void bottom(int y, int pages) {
+        addRenderableWidget(Leather.button(
+                X, y, W / 2 - 2, Component.translatable("screen.guidingwind.settings.default"), b -> usualSettings()));
         if (pages > 1)
-            addRenderableWidget(
-                    Button.builder(Component.translatable("screen.guidingwind.settings.page", page + 1, pages), b -> {
-                                page = (page + 1) % pages;
-                                rebuildWidgets();
-                            })
-                            .bounds(X + W / 2 + 2, y, W / 2 - 2, 18)
-                            .build(Leather.Strip::new));
-        addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose())
-                .bounds(X2, y, W, 18)
-                .build(Leather.Strip::new));
+            addRenderableWidget(Leather.button(
+                    X + W / 2 + 2,
+                    y,
+                    W / 2 - 2,
+                    Component.translatable("screen.guidingwind.settings.page", page + 1, pages),
+                    b -> {
+                        page = (page + 1) % pages;
+                        rebuildWidgets();
+                    }));
+        addRenderableWidget(Leather.button(X2, y, W, Component.translatable("gui.done"), b -> onClose()));
+    }
+
+    private void usualSettings() {
+        CompoundTag values = ParticleSettings.defaults(
+                BuiltInRegistries.PARTICLE_TYPE.get(WindParticles.id(entry())), minecraft.level);
+        if (values == null) return;
+        setFocused(null);
+        text.setFocused(false);
+        if (apply(values.copy())) {
+            fields = type.fields(value);
+            rebuildWidgets();
+        }
     }
 
     private void go(int step) {
@@ -213,63 +221,65 @@ public class ParticleSettingsScreen extends Screen {
         List<String> path = field.paths().getFirst();
         Component name = label(field.name());
         switch (field.kind()) {
-            case COLOR -> {
-                for (int channel = 0; channel < 3; channel++) {
-                    int part = channel;
-                    String key =
-                            "screen.guidingwind.workshop." + (channel == 0 ? "red" : channel == 1 ? "green" : "blue");
-                    Function<Integer, Component> say = v -> field.name().equals("color")
-                            ? Component.translatable(key, v)
-                            : Component.literal("").append(name).append(" - ").append(Component.translatable(key, v));
-                    addRenderableWidget(
-                            new Slider(x, y + channel * ROW, ParticleSettings.color(value, field)[channel], say, v -> {
-                                float[] rgb = ParticleSettings.color(value, field);
-                                rgb[part] = v;
-                                set(ParticleSettings.withColor(value, field, rgb));
-                            }));
-                }
-            }
-            case SWITCH -> addRenderableWidget(Button.builder(onOff(name, on(path)), b -> {
-                        set(ParticleSettings.with(value, path, ByteTag.valueOf(!on(path))));
-                        b.setMessage(onOff(name, on(path)));
-                    })
-                    .bounds(x, y, W, 18)
-                    .build(Leather.Strip::new));
-            case NUMBER -> {
-                var box = new EditBox(font, x + W - 50, y, 50, 18, name);
-                var number = (NumericTag) ParticleSettings.get(value, path);
-                box.setValue(
-                        field.whole()
-                                ? String.valueOf(number.getAsLong())
-                                : String.valueOf(Math.round(number.getAsDouble() * 1000) / 1000.0));
-                box.setResponder(text -> {
-                    try {
-                        set(ParticleSettings.with(
-                                value,
-                                path,
-                                field.whole()
-                                        ? IntTag.valueOf(Integer.parseInt(text.trim()))
-                                        : FloatTag.valueOf(
-                                                Float.parseFloat(text.trim().replace(',', '.')))));
-                    } catch (NumberFormatException e) {
-                        error = Component.translatable("screen.guidingwind.settings.number", name);
-                    }
-                    box.setTextColor(error == null ? 0xE0E0E0 : 0xFF6060);
-                });
-                addRenderableWidget(box);
-                var line = new StringWidget(
-                        x, y, W - 54, 18, Component.literal(font.plainSubstrByWidth(name.getString(), W - 54)), font);
-                addRenderableOnly(line.alignLeft());
-            }
-            default -> addRenderableWidget(Button.builder(
-                            picked(name, path),
-                            b -> minecraft.setScreen(new IdPickerScreen(this, field.kind(), id -> {
-                                set(ParticleSettings.with(value, path, StringTag.valueOf(id)));
-                                rebuildWidgets();
-                            })))
-                    .bounds(x, y, W, 18)
-                    .build(Leather.Strip::new));
+            case COLOR -> colour(field, name, x, y);
+            case SWITCH -> addRenderableWidget(Leather.button(x, y, W, onOff(name, on(path)), b -> {
+                set(ParticleSettings.with(value, path, ByteTag.valueOf(!on(path))));
+                b.setMessage(onOff(name, on(path)));
+            }));
+            case NUMBER -> number(field, name, x, y);
+            default -> addRenderableWidget(Leather.button(
+                    x,
+                    y,
+                    W,
+                    picked(name, path),
+                    b -> minecraft.setScreen(new IdPickerScreen(this, field.kind(), id -> {
+                        set(ParticleSettings.with(value, path, StringTag.valueOf(id)));
+                        rebuildWidgets();
+                    }))));
         }
+    }
+
+    private void colour(ParticleSettings.Field field, Component name, int x, int y) {
+        for (int channel = 0; channel < 3; channel++) {
+            int part = channel;
+            String key = "screen.guidingwind.workshop." + (channel == 0 ? "red" : channel == 1 ? "green" : "blue");
+            Function<Integer, Component> say = v -> field.name().equals("color")
+                    ? Component.translatable(key, v)
+                    : Component.literal("").append(name).append(" - ").append(Component.translatable(key, v));
+            addRenderableWidget(
+                    new Slider(x, y + channel * ROW, ParticleSettings.color(value, field)[channel], say, v -> {
+                        float[] rgb = ParticleSettings.color(value, field);
+                        rgb[part] = v;
+                        set(ParticleSettings.withColor(value, field, rgb));
+                    }));
+        }
+    }
+
+    private void number(ParticleSettings.Field field, Component name, int x, int y) {
+        List<String> path = field.paths().getFirst();
+        var box = new EditBox(font, x + W - 50, y, 50, 18, name);
+        var number = (NumericTag) ParticleSettings.get(value, path);
+        box.setValue(
+                field.whole()
+                        ? String.valueOf(number.getAsLong())
+                        : String.valueOf(Math.round(number.getAsDouble() * 1000) / 1000.0));
+        box.setResponder(text -> {
+            try {
+                set(ParticleSettings.with(
+                        value,
+                        path,
+                        field.whole()
+                                ? IntTag.valueOf(Integer.parseInt(text.trim()))
+                                : FloatTag.valueOf(Float.parseFloat(text.trim().replace(',', '.')))));
+            } catch (NumberFormatException e) {
+                error = Component.translatable("screen.guidingwind.settings.number", name);
+            }
+            box.setTextColor(error == null ? 0xE0E0E0 : 0xFF6060);
+        });
+        addRenderableWidget(box);
+        var line = new StringWidget(
+                x, y, W - 54, 18, Component.literal(font.plainSubstrByWidth(name.getString(), W - 54)), font);
+        addRenderableOnly(line.alignLeft());
     }
 
     private Component picked(Component name, List<String> p) {

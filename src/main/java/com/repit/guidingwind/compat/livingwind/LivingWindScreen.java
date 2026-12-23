@@ -20,8 +20,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 /** Settings of the Living Wind link: which edition is there and whether it works, then how its wind guides. */
 public class LivingWindScreen extends Screen {
     private static final String K = "screen.guidingwind.livingwind.";
+    private static final int ROW = 22;
     private final Screen parent;
-    private final List<AbstractWidget> custom = new ArrayList<>();
 
     public LivingWindScreen(Screen parent) {
         super(Component.translatable(K + "title"));
@@ -35,20 +35,35 @@ public class LivingWindScreen extends Screen {
     }
 
     private void build() {
-        custom.clear();
         int w = Math.min(150, (width - 30) / 2), x1 = width / 2 - w - 4, x2 = width / 2 + 4, y = 76;
         tip(toggle(x1, y, w, "enabled", ClientConfig.LW_ENABLED), "enabled");
         tip(
-                addRenderableWidget(Button.builder(presetText(), b -> {
-                            var all = LivingWindProfile.Preset.values();
-                            ClientConfig.LW_PRESET.set(
-                                    all[(ClientConfig.LW_PRESET.get().ordinal() + 1) % all.length]);
-                            rebuildWidgets(); // the strengths below show the chosen preset's own values at once
-                        })
-                        .bounds(x2, y, w, 18)
-                        .build(Leather.Strip::new)),
+                addRenderableWidget(Leather.button(x2, y, w, presetText(), b -> {
+                    var all = LivingWindProfile.Preset.values();
+                    ClientConfig.LW_PRESET.set(all[(ClientConfig.LW_PRESET.get().ordinal() + 1) % all.length]);
+                    rebuildWidgets(); // the strengths below show the chosen preset's own values at once
+                })),
                 "preset");
-        y += 22;
+        strengths(x1, x2, y + ROW, w);
+        tip(intSlider(x2, y + 2 * ROW, w, "strongest", ClientConfig.LW_FULL_AT, 8, 512), "strongest");
+        y += 3 * ROW;
+        tip(toggle(x1, y, w, "windy", ClientConfig.LW_WINDY_NEAR), "windy");
+        tip(slider(x2, y, w, "push", ClientConfig.LW_PUSH, 0, 1, null), "push");
+        y += ROW;
+        tip(slider(x1, y, w, "return", ClientConfig.LW_RETURN, 1, 30, null), "return");
+        tip(
+                addRenderableWidget(Leather.button(x2, y, w, trailsText(), b -> {
+                    var all = ClientConfig.Trails.values();
+                    ClientConfig.LW_TRAILS.set(all[(ClientConfig.LW_TRAILS.get().ordinal() + 1) % all.length]);
+                    b.setMessage(trailsText());
+                })),
+                "trails");
+        bottom();
+    }
+
+    /** How strong the wind is: a preset shows its values, greyed; Custom shows the player's own, which no preset overwrites. */
+    private void strengths(int x1, int x2, int y, int w) {
+        List<AbstractWidget> strengths = new ArrayList<>();
         var preset = ClientConfig.LW_PRESET.get();
         boolean own = preset == LivingWindProfile.Preset.CUSTOM;
         double floor = preset == LivingWindProfile.Preset.NORMAL || preset == LivingWindProfile.Preset.STORM
@@ -56,10 +71,8 @@ public class LivingWindScreen extends Screen {
                 : 0;
         // what the preset really uses (see LivingWindLink.tick), under Living Wind's ceiling
         double far = Math.min(Math.max(preset.far, floor), LivingWindLink.cap());
-        // A preset shows its values (greyed); Custom shows the player's own, kept apart and never overwritten by a
-        // preset.
-        custom.add(tip(slider(x1, y, w, "far", ClientConfig.LW_FAR, 0, 3, own ? null : far), "far"));
-        custom.add(tip(
+        strengths.add(tip(slider(x1, y, w, "far", ClientConfig.LW_FAR, 0, 3, own ? null : far), "far"));
+        strengths.add(tip(
                 slider(
                         x2,
                         y,
@@ -70,46 +83,34 @@ public class LivingWindScreen extends Screen {
                         3,
                         own ? null : Math.min(Math.max(preset.near, far), LivingWindLink.cap())),
                 "near"));
-        y += 22;
-        custom.add(tip(slider(x1, y, w, "gusts", ClientConfig.LW_GUSTS, 0, 2, own ? null : preset.gusts), "gusts"));
-        tip(intSlider(x2, y, w, "strongest", ClientConfig.LW_FULL_AT, 8, 512), "strongest");
-        y += 22;
-        tip(toggle(x1, y, w, "windy", ClientConfig.LW_WINDY_NEAR), "windy");
-        tip(slider(x2, y, w, "push", ClientConfig.LW_PUSH, 0, 1, null), "push");
-        y += 22;
-        tip(slider(x1, y, w, "return", ClientConfig.LW_RETURN, 1, 30, null), "return");
+        y += ROW;
+        strengths.add(tip(slider(x1, y, w, "gusts", ClientConfig.LW_GUSTS, 0, 2, own ? null : preset.gusts), "gusts"));
+        for (var c : strengths) c.active = own;
+    }
+
+    private void bottom() {
         tip(
-                addRenderableWidget(Button.builder(trailsText(), b -> {
-                            var all = ClientConfig.Trails.values();
-                            ClientConfig.LW_TRAILS.set(
-                                    all[(ClientConfig.LW_TRAILS.get().ordinal() + 1) % all.length]);
-                            b.setMessage(trailsText());
-                        })
-                        .bounds(x2, y, w, 18)
-                        .build(Leather.Strip::new)),
-                "trails");
-        tip(
-                addRenderableWidget(Button.builder(Component.translatable(K + "reset"), b -> {
-                            for (var v : List.of(ClientConfig.LW_ENABLED, ClientConfig.LW_WINDY_NEAR))
-                                v.set(v.getDefault());
-                            for (var v : List.of(
-                                    ClientConfig.LW_FAR,
-                                    ClientConfig.LW_NEAR,
-                                    ClientConfig.LW_GUSTS,
-                                    ClientConfig.LW_PUSH,
-                                    ClientConfig.LW_RETURN)) v.set(v.getDefault());
-                            ClientConfig.LW_FULL_AT.set(ClientConfig.LW_FULL_AT.getDefault());
-                            ClientConfig.LW_PRESET.set(ClientConfig.LW_PRESET.getDefault());
-                            ClientConfig.LW_TRAILS.set(ClientConfig.LW_TRAILS.getDefault());
-                            rebuildWidgets();
-                        })
+                addRenderableWidget(Button.builder(Component.translatable(K + "reset"), b -> reset())
                         .bounds(width / 2 - 102, height - 28, 100, 20)
                         .build(Leather.Strip::new)),
                 "reset");
         addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose())
                 .bounds(width / 2 + 2, height - 28, 100, 20)
                 .build(Leather.Strip::new));
-        for (var c : custom) c.active = own;
+    }
+
+    private void reset() {
+        for (var v : List.of(ClientConfig.LW_ENABLED, ClientConfig.LW_WINDY_NEAR)) v.set(v.getDefault());
+        for (var v : List.of(
+                ClientConfig.LW_FAR,
+                ClientConfig.LW_NEAR,
+                ClientConfig.LW_GUSTS,
+                ClientConfig.LW_PUSH,
+                ClientConfig.LW_RETURN)) v.set(v.getDefault());
+        ClientConfig.LW_FULL_AT.set(ClientConfig.LW_FULL_AT.getDefault());
+        ClientConfig.LW_PRESET.set(ClientConfig.LW_PRESET.getDefault());
+        ClientConfig.LW_TRAILS.set(ClientConfig.LW_TRAILS.getDefault());
+        rebuildWidgets();
     }
 
     private static <T extends AbstractWidget> T tip(T widget, String key) {
