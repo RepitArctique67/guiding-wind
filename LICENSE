@@ -18,6 +18,11 @@ You MAY, without asking:
     the Mod's files are not modified, and the modpack credits the Mod and links to an
     official page (modpack platforms that download the file from Modrinth or CurseForge
     are fine);
+  - make and share packs and add-ons for the Mod (resource packs, data packs, wind packs,
+    guides, other mods that work with it), as long as they do not contain the Mod's code
+    or textures;
+  - copy and change the examples made for that: the folder docs/examples, and the examples
+    shown in the "For creators" pages of the wiki;
   - make videos, streams, screenshots and reviews of the Mod;
   - read the source code, and suggest changes (issues or pull requests) to the author's
     repository. By submitting a contribution, you agree that the author may use it in

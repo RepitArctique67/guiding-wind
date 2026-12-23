@@ -87,4 +87,4 @@ To change the code: [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARC
 
 **All Rights Reserved.** Copyright (c) 2026 Repit.
 
-The source is public so you can read it and suggest changes. You can play the mod and put it in free modpacks. You may not copy it, modify it or republish it. See [LICENSE](LICENSE) for the exact terms.
+The source is public so you can read it and suggest changes. You can play the mod and put it in free modpacks. You can make and share packs and add-ons for it, without its code or textures. You may not copy it, modify it or republish it. See [LICENSE](LICENSE) for the exact terms.

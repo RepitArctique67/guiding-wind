@@ -123,6 +123,10 @@ public static final class MyQuests implements QuestSource {
 - In `Active`, `true` means that the player follows this quest: its journey may start by itself. The next value holds the quest's own journey settings, or `null`.
 - A `Step` is an objective. Guiding Wind finds where it leads from the fields it knows: `structure`, `biome`, `position`, `entity`, `item`, `dimension`. A `#` in front makes it a tag.
 
+## What you may do
+
+You may publish add-ons for Guiding Wind, as long as they do not contain its code or textures: depend on the mod, do not put it in your jar. The examples here are free to copy. See the [license](https://github.com/RepitArctique67/guiding-wind/blob/main/LICENSE).
+
 ## What can change
 
 `GuidingWindApi`, `JourneyEvent`, `QuestSource` and `Quests.add` are made for other mods. The rest of the code can change in any version.
