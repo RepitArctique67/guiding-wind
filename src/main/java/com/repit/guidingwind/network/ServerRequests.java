@@ -74,13 +74,14 @@ public final class ServerRequests {
     /** The way out of a cave. */
     static void exitRoute(ExitRequestPayload p, ServerPlayer player) {
         if (!CompassFeature.CAVES.allowedFor(player)) return;
-        long now = player.serverLevel().getGameTime(); // rate limit: one seed prediction per player every 2 s
+        long now = player.serverLevel().getGameTime(); // rate limit: one plan per player every 2 s
         if (!exitAllowed(player.getUUID(), now)) return;
         ServerLevel level = player.serverLevel();
         BlockPos from = player.blockPosition();
-        // Seed prediction on the background search thread, answer on the server thread.
+        // Planned on the background search thread, answer on the server thread.
+        var chunks = CaveExitPlanner.loaded(level, from);
         SearchScheduler.executor().execute(() -> {
-            var route = CaveExitPlanner.plan(level, from);
+            var route = CaveExitPlanner.plan(level, from, chunks);
             level.getServer().execute(() -> PacketDistributor.sendToPlayer(player, new ExitRoutePayload(route)));
         });
     }

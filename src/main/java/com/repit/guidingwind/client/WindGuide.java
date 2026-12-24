@@ -87,11 +87,14 @@ public final class WindGuide {
         if (journey.wayOut) { // the way out first
             Aside a = journey.aside;
             if (a != null) journey.aside = new Aside(pos, footprints, black, a.name(), a.look());
+            journey.entry = List.of();
             return;
         }
         dark = black;
         journey.target = pos;
+        if (journey.entrance != null) WindField.clearRoute(); // the way in is asked again
         journey.entrance = null;
+        journey.entry = List.of();
         journey.tracks = footprints;
     }
 
@@ -106,7 +109,7 @@ public final class WindGuide {
 
     private static BlockPos routeFrom = BlockPos.ZERO;
 
-    /** Asks the server for the seed-predicted route (needs the mod on the server too). */
+    /** Asks the server for the way out (needs the mod on the server too). */
     private static void requestRoute(BlockPos from) {
         routeFrom = from;
         PacketDistributor.sendToServer(new ExitRequestPayload());
@@ -377,14 +380,14 @@ public final class WindGuide {
             gustTicks = 0;
             return;
         }
-        if (!journey.wayOut) digHint = false;
-        else if (!tickWayOut(level, player)) return;
+        if (journey.wayOut && !tickWayOut(level, player)) return;
         GlobalPos target = journey.target;
         if (target != null && !target.dimension().equals(level.dimension())) target = null;
         long t0 = Perf.ON ? System.nanoTime() : 0;
         WindField.tick(level, player, target, journey.wayOut);
         if (Perf.ON) Perf.field(System.nanoTime() - t0);
         if (target == null) return;
+        tellToDig(player);
 
         BlockPos aim = leadsTo(target);
         // the guiding constellation
@@ -454,12 +457,19 @@ public final class WindGuide {
         if (player.blockPosition().distManhattan(routeFrom) > 48) requestRoute(player.blockPosition());
         // climbed: a higher start may lead to a better exit
         if (player.blockPosition().getY() - routeFrom.getY() >= 6) requestRoute(player.blockPosition());
+        return true;
+    }
+
+    /** Said once, when the way goes on behind the rock. */
+    private static void tellToDig(LocalPlayer player) {
         if (!WindField.digging()) digHint = false;
         else if (!digHint) {
             digHint = true;
-            player.displayClientMessage(Component.translatable("message.guidingwind.exit_dig"), true);
+            player.displayClientMessage(
+                    Component.translatable(
+                            journey.wayOut ? "message.guidingwind.exit_dig" : "message.guidingwind.way_in_dig"),
+                    true);
         }
-        return true;
     }
 
     /** The direction toward a place, mostly horizontal ({@code dx}, {@code dz}: one block long), and how far it is. */

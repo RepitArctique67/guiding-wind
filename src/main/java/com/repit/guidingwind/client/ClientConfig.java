@@ -23,6 +23,7 @@ public final class ClientConfig {
     public static final ModConfigSpec.IntValue MAX_STREAKS;
     public static final ModConfigSpec.BooleanValue GUST_SOUND;
     public static final ModConfigSpec.BooleanValue FIREFLY_LIGHT;
+    public static final ModConfigSpec.BooleanValue LEAD_UNDERGROUND;
     public static final ModConfigSpec.BooleanValue STEER_WINDY;
     public static final ModConfigSpec.BooleanValue USE_WINDY_SPRITES;
     public static final ModConfigSpec.ConfigValue<String> GUIDE;
@@ -76,6 +77,10 @@ public final class ClientConfig {
         FIREFLY_LIGHT = builder.comment(
                         "Fireflies light up the cave around them (a few invisible client-side light blocks, very cheap).")
                 .define("fireflyLight", true);
+        LEAD_UNDERGROUND = builder.comment(
+                        "To a buried structure, the guide leads to a cave entrance, then down to it.",
+                        "If false, it stops on the ground right above the structure.")
+                .define("leadUnderground", true);
         GUIDE_PLACES = builder.comment(
                         "A creature instead of the wind in some places only, e.g. outdoor=minecraft:fox,water=minecraft:dolphin (places: outdoor, cave, water, hot).",
                         "Chosen in My winds. A creature chosen for everywhere (guide) goes before.")

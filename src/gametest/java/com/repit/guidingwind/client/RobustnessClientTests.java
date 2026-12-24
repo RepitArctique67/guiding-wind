@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.repit.guidingwind.client.screen.CompassScreen;
 import com.repit.guidingwind.client.wind.*;
+import com.repit.guidingwind.config.ServerConfig;
 import com.repit.guidingwind.guide.*;
 import com.repit.guidingwind.item.*;
 import com.repit.guidingwind.registry.ModRegistry;
@@ -25,6 +26,7 @@ import net.minecraft.core.registries.*;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Fox;
@@ -198,6 +200,80 @@ public final class RobustnessClientTests {
                     i + " is lost");
     }
 
+    /** A buried structure: the way in, down to it; and only above it for who asked so, even on the way. */
+    private static void buried(ClientTestContext ctx) {
+        ctx.onServerDo(p -> GuidingWindApi.searchAndGuide(
+                p,
+                new CompassTarget(CompassTarget.Kind.STRUCTURE, rl("minecraft:trial_chambers")),
+                GuidingWindApi.Source.COMMAND));
+        ctx.await(
+                "chambers found",
+                60,
+                () -> !SearchScheduler.isSearching(ctx.mc().player.getUUID()));
+        ctx.waitTicks(10);
+        BlockPos at = WindGuide.target().pos();
+        ctx.onServerDo(p -> p.teleportTo(p.serverLevel(), at.getX() + 90, 200, at.getZ(), 0, 0));
+        ctx.await("a way in", 60, () -> entrance() != null);
+        check(WindGuide.target().pos().getY() < 40, "not led down: " + WindGuide.target());
+        try {
+            ctx.onClient(() -> ClientConfig.LEAD_UNDERGROUND.set(false));
+            ctx.await("led above it instead", 20, () -> entrance() == null);
+            BlockPos above = WindGuide.target().pos();
+            check(above.getY() > 50, "still led down: " + above);
+            ctx.onServerDo(p -> p.teleportTo(p.serverLevel(), above.getX() + 0.5, above.getY(), above.getZ(), 0, 0));
+            ctx.await("arrived on the ground", 20, () -> !WindGuide.active());
+        } finally {
+            ctx.onClient(() -> ClientConfig.LEAD_UNDERGROUND.set(true));
+        }
+        ctx.waitTicks(25); // the server is told
+    }
+
+    private static Object entrance() {
+        Object journey = field(WindGuide.class, null, "journey");
+        return field(journey.getClass(), journey, "entrance");
+    }
+
+    /** Experience points of a player below level 16. */
+    private static int points(ServerPlayer p) {
+        int l = p.experienceLevel;
+        return l * l + 6 * l + Math.round(p.experienceProgress * p.getXpNeededForNextLevel());
+    }
+
+    @ClientTest(value = "a journey drains experience, only with the compass in hand", order = 19)
+    public static void drain(ClientTestContext ctx) {
+        int interval = ServerConfig.HOLD_DRAIN_INTERVAL.get();
+        ctx.setGameMode(GameType.SURVIVAL);
+        try {
+            compass(ctx);
+            ctx.onServerDo(p -> {
+                ServerConfig.HOLD_DRAIN_INTERVAL.set(20);
+                p.setExperienceLevels(5);
+                p.setExperiencePoints(0);
+            });
+            journey(ctx);
+            int before = ctx.onServer(RobustnessClientTests::points);
+            ctx.waitTicks(100);
+            int lost = before - ctx.onServer(RobustnessClientTests::points);
+            check(lost >= 4 && lost <= 6, "5 points expected over 5 drains, lost " + lost);
+            ctx.giveMainHand(() -> ItemStack.EMPTY);
+            int put = ctx.onServer(RobustnessClientTests::points);
+            ctx.waitTicks(60);
+            check(ctx.onServer(RobustnessClientTests::points) == put, "drained without the compass in hand");
+            compass(ctx);
+            ctx.onServerDo(p -> {
+                p.setExperienceLevels(0);
+                p.setExperiencePoints(0);
+            });
+            ctx.await("no experience left: the journey ends", 10, () -> !WindGuide.active());
+        } finally {
+            ctx.onServerDo(p -> {
+                ServerConfig.HOLD_DRAIN_INTERVAL.set(interval);
+                GuidingWindApi.stop(p);
+            });
+            ctx.setGameMode(GameType.CREATIVE);
+        }
+    }
+
     @ClientTest(value = "searches: the last choice wins, the border holds, the sky is no obstacle", order = 24)
     public static void searches(ClientTestContext ctx) {
         var mc = ctx.mc();
@@ -258,6 +334,7 @@ public final class RobustnessClientTests {
         ctx.waitTicks(10);
         var high = search(ctx, new CompassTarget(CompassTarget.Kind.BIOME, rl("minecraft:plains")));
         check(high.state() == CompassData.State.FOUND, "no plains found from y 420: " + high);
+        buried(ctx);
         // the world border
         ctx.onServerDo(p -> p.serverLevel().getWorldBorder().setSize(120));
         try {

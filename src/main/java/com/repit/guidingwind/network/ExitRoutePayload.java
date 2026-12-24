@@ -8,7 +8,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
-/** Server → client: coarse cave-exit route predicted from the world seed (empty = not available). */
+/** Server → client: coarse way out of a cave, or into a buried structure (empty: none). */
 public record ExitRoutePayload(List<BlockPos> route) implements CustomPacketPayload {
     public static final Type<ExitRoutePayload> TYPE = new Type<>(GuidingWind.id("exit_route"));
     public static final StreamCodec<ByteBuf, ExitRoutePayload> STREAM_CODEC =

@@ -2,6 +2,7 @@ package com.repit.guidingwind.network;
 
 import com.repit.guidingwind.client.ClientHooks;
 import com.repit.guidingwind.guide.Astronomy;
+import com.repit.guidingwind.guide.GuideManager;
 import com.repit.guidingwind.guide.Guides;
 import com.repit.guidingwind.guide.GuidingWindApi;
 import com.repit.guidingwind.guide.GustCost;
@@ -68,6 +69,11 @@ public final class Network {
     }
 
     private static void toServer(PayloadRegistrar registrar) {
+        toServer(
+                registrar.optional(), // a server with an older version does not know it
+                LeadUndergroundPayload.TYPE,
+                LeadUndergroundPayload.STREAM_CODEC,
+                (p, player) -> GuideManager.leadUnderground(player, p.yes()));
         toServer(
                 registrar,
                 QuestChoicePayload.TYPE,
