@@ -1,0 +1,91 @@
+---
+title: "How the code works"
+hide_meta: true
+---
+
+Paths start from [`src/main/java/com/repit/guidingwind/`](https://github.com/RepitArctique67/guiding-wind/tree/main/src/main/java/com/repit/guidingwind). To build and test the mod, see [Build, test, contribute]($code/contributing).
+
+## Server and client
+
+- **Server:** checks the request, takes the price, runs the search, follows the journey and detects the arrival.
+- **Client:** receives a position in a `GuidePayload` and computes everything that is drawn: wind, creature, footprints.
+
+The client never decides a price or an arrival. The server never computes a particle.
+
+## A journey, step by step
+
+| # | Side | Code | What it does |
+|---|---|---|---|
+| 1 | Client | `client/screen/TargetPage` | Sends `SelectTargetPayload` with the chosen target |
+| 2 | Server | `network/ServerRequests.selectTarget` | Checks the target, the bookmark and the levels, then takes the levels |
+| 3 | Server | `guide/GuidingWindApi.searchAndGuide` | Creates the `SearchJob` and submits it |
+| 4 | Server | `search/SearchScheduler` | Runs the job on a background thread. The result is handled on the server thread |
+| 5 | Server | `guide/GuideManager.start` | Stores the journey, sends `GuidePayload` with `START` |
+| 6 | Client | `client/ClientHooks.onGuide` | Passes the position to `WindGuide.start` |
+| 7 | Client | `client/WindGuide.tick` | Each tick, chooses what leads: wind (`WindSource`), creature (`MobGuide`) or footprints (`FootprintTrail`) |
+| 8 | Server | `guide/GuideManager.step` | Every 10 ticks, compares the player's position with the target. On arrival, sends `ARRIVED` and posts `JourneyEvent.Arrived` |
+
+If the search finds nothing or is interrupted, the levels are given back (setting `refundIfNotFound`, on by default).
+
+During a journey, the server sends `UPDATE` when the target moves (a tracked creature) or when its exact position is known (a structure whose chunk has just loaded).
+
+## Where to change what
+
+| To | Do this |
+|---|---|
+| Add a setting | Add it to `ClientConfig`, `CommonConfig` or `ServerConfig`, with its name and `.tooltip` in both lang files |
+| Add a chapter to the book | Add a `Category` to `CompassScreen.CATEGORIES` and return its `BookPage` in `CompassScreen.newPage` |
+| Unlock a chapter with a bookmark | Add a constant at the end of `CompassFeature` and a recipe in `data/guidingwind/recipe` |
+| Add a packet | Create a `Payload` record, register it in `Network`, answer it in `ServerRequests` or `ClientHooks` |
+| Add a kind of search | Implement `SearchJob`. One call to `step()` tests one candidate |
+| Support a quest mod | Implement `QuestSource` and start it in `GuidingWind.commonSetup`, as `QuestlogCompat` does |
+| Support another mod | Create a folder in `compat/`. Load its classes only if the mod is present |
+| Change prices | `value/AutoPricing` for automatic prices, `guide/XpEconomy` for fixed prices |
+| Change how a wind streak looks | `client/WindStreakParticle`, or a [wind pack]($creators/wind_packs) without code |
+| Change where the wind appears | `client/WindSource` |
+
+Another mod should not call these classes. It should use `GuidingWindApi`: see [Make an add-on mod]($creators/addons).
+
+## Threads and time limits
+
+| Thread | Runs | Rule |
+|---|---|---|
+| Server | Packets, `GuideManager`, prices | No long work |
+| Background | Searches, cave routes, previews | Do not change the world or message a player. Return to the server thread first |
+| Client | Wind, creature, book | No long work, and no allocation in loops that run every tick or frame |
+
+Work that cannot finish in one tick has a limit and continues on the next one:
+
+| Work | Limit |
+|---|---|
+| Cave path for the wind | `WindField.TICK_BUDGET_NS`: 0.35 ms per tick, but never fewer than 1,000 blocks |
+| Path of the creature | `MobGuide.BUDGET_NS`: 0.25 ms per tick, up to four times more when the path is about to run out |
+| Search on the server thread, if `asyncSearch` is off | `tickBudgetMs`: 2 ms per tick by default |
+
+`./gradlew runClient` logs the client cost. `./gradlew clientTest -Pbench` measures it.
+
+## Difficult parts
+
+### Wind in caves: `client/WindField`
+
+A breadth-first search through the air blocks around the player, at most 40 blocks away. It keeps the reachable cell that best approaches the target and stores the path to it. The current path is kept while it is still open. Recomputing it each time makes the wind flicker between two paths.
+
+### Creature guide: `client/MobGuide`
+
+The creature exists on the client only and is never added to the world. It has no collision and no AI. `GuidePath` finds a path that a player can also walk, `GuideRoute` chooses the next section toward a distant target, and `MobGuide` moves the creature along it. `GuidePath` and `GuideRoute` are in `guide/` and do not depend on the client, so server tests can run them.
+
+### Structure previews: `value/StructurePreview`
+
+The structure is generated by its own mod's code in a simulated level (`PreviewLevel`), on a background thread, with a time limit. `PreviewQueue` handles the requests of each player, the latest first. The result is cached in memory and on disk.
+
+### Drawing the book: `client/screen/Ink`
+
+Each `fill` sent alone is one draw call. Group them with `Ink.together`. Draw items, images and text outside the group: inside it, they end up under the fills.
+
+### Links by reflection
+
+`compat/aeronautics`, `compat/surveyor`, `compat/fieldguide` and `client/SpyglassBridge` call other mods by reflection. An update of those mods can break them. They must catch the error and turn themselves off, never crash the game.
+
+### Unused code: `guide/Tiers`
+
+Tiers locked parts of the book behind a payment. They are turned off, but the class is still called by `ServerRequests` and by the quest rewards. Do not build on it.
