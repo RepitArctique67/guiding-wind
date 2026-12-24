@@ -83,7 +83,7 @@ The defaults are made for normal survival play.
 
 The jar is written to `build/libs/`. Java 21 is required.
 
-To change the code: [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md). What is planned and where help is welcome: [ROADMAP.md](ROADMAP.md).
+To change the code: [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md). What is planned and where help is welcome: [ROADMAP.md](ROADMAP.md) and the [roadmap board](https://github.com/users/RepitArctique67/projects/4).
 
 ## License
 

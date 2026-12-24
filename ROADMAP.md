@@ -2,7 +2,26 @@
 
 What is being worked on, and where help is welcome. No dates. To start on something, open an issue or comment on the one that exists. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
-## Now: code that is easier to change
+## Planned features
+
+The same list as cards: [roadmap board](https://github.com/users/RepitArctique67/projects/4).
+
+- **Storms change the wind.** With a storm or weather mod, the guiding wind bends and speeds up in a storm, and still shows the way.
+- **Visual effects with Veil.** Optional wind effects and lights for players who have Veil. The mod will not need it.
+- **Better balance of XP prices.** Fairer prices for structures and biomes, with a few mods or with hundreds.
+
+Being thought about, not decided:
+
+- A bounty board where guide posters can be taken down, and guides bought and sold
+
+Ideas that may never be made:
+
+- Full Cobblemon support: be led to a Pokémon's habitat, or have a Pokémon as your guide
+- A small lantern that stores the guides you captured and stays with you after death
+- Choosing a place in another dimension leads you to the nearest portal you know
+- An option for a darker book
+
+## Done: code that is easier to change
 
 Players see no difference from this work.
 
@@ -14,8 +33,6 @@ Players see no difference from this work.
 - [x] `MobGuide`: the creature's way, its progress and its flight over an obstacle are three objects
 - [x] `WindGuide.tick` in named steps; where the wind appears is in its own file, `WindSource`
 - [x] Shorter functions in `MobGuide`, the cave search, the streaks, the sky rune and the Living Wind link: none is over 60 lines
-
-Please do not send large changes to these files until their line is ticked: they would conflict.
 
 ## Next release
 
@@ -41,4 +58,4 @@ The automatic tests cover the server, the screens and the drawing. They do not s
 
 ## Minecraft versions
 
-NeoForge 1.21.1 only. No other version or loader is planned for now: the code is being tidied first.
+NeoForge 1.21.1 only. No other version or loader is planned for now.
