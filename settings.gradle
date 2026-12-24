@@ -10,4 +10,4 @@ plugins {
     id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
 }
 
-includeBuild 'client-test-harness' // tests in a real client, see gradle/client-tests.gradle
+includeBuild 'client-test-harness' // tests in a real client, see gradle/game-tests.gradle

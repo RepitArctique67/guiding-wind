@@ -1,8 +1,6 @@
 # Contributing
 
-How to build, run and test the mod. To find your way in the code, read [ARCHITECTURE.md](ARCHITECTURE.md).
-
-What is planned and where help is welcome: [ROADMAP.md](ROADMAP.md).
+How to build, run and test the mod. What is planned and where help is welcome: the [roadmap board](https://github.com/users/RepitArctique67/projects/4).
 
 The mod is All Rights Reserved, but you may fork it and change it to prepare a pull request. Read [LICENSE](LICENSE) first, it also says what the author may do with a contribution. Open an issue before a large change, or talk about it on [Discord](https://discord.gg/5cRpsH6Rpn).
 
@@ -34,6 +32,26 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 
 `-Pquests=none`, `questlog`, `ftb` or `both` picks the quest mods present. Run the server tests with `none` too: every integration is optional.
 
+## Where things are
+
+The server decides: it finds the place, takes the price and follows the journey. The client receives a position and draws the way there by itself.
+
+In `src/main/java/com/repit/guidingwind/`:
+
+| Folder | Holds | Start with |
+|---|---|---|
+| `guide` | Journeys, prices, captured guides | `GuidingWindApi`, `GuideManager` |
+| `search` | Finding structures, biomes and cave exits | `SearchScheduler` |
+| `value` | Automatic prices, 3D previews | `AutoPricing`, `StructurePreview` |
+| `quest`, `mission` | Journeys of quests, the Missions and Bestiary chapters | `Quests`, `Missions` |
+| `network` | Packets | `Network` |
+| `client` | Wind, creature guides, particles, sky | `WindGuide`, `MobGuide` |
+| `client/screen` | The book | `CompassScreen`, `BookPage` |
+| `client/wind` | Wind packs and the workshop | `WindPacks`, `WindDef` |
+| `compat`, `mixin` | Links with other mods, changes to other classes | One folder per mod |
+
+The tests are in `src/gametest`: server tests in `test`, tests that need the real game in `client`. The build refuses a server test that uses a client class.
+
 ## Rules
 
 1. **Optional stays optional.** Classes of another mod are used only in `compat/` or `mixin/`, and loaded only when that mod is present.
@@ -43,7 +61,7 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 5. **Saved names are final.** Config keys, registry names, item data, packet fields and the journey format are read by players' worlds and packs. Add, don't rename. In `CompassFeature`, add at the end only.
 6. **Every text in both languages.** `en_us.json` and `fr_fr.json`. A setting needs a name and a `.tooltip`; a test checks it.
 7. **Client code stays in `client/`.** A dedicated server must never load it.
-8. **Guides change with the code.** Update this file and [ARCHITECTURE.md](ARCHITECTURE.md) when you move something. `spotlessApply` copies them to the wiki pages in `docs/docs/code`.
+8. **Guides change with the code.** Update this file when you move something. `spotlessApply` copies it to the wiki page in `docs/docs/code`.
 9. **The "For creators" pages stay true.** Packs, guides, loot and the calls for other mods are explained in `docs/docs/creators`. Their examples are real files (`docs/examples`, `AddonGameTest`) that the tests load: change the page, the example and the code together.
 10. **Visual changes are announced.** The wiki lists every change to `client/`, textures, models, particles and shaders in [Interface and visual changes](https://moddedmc.wiki/en/project/guidingwind/latest/docs/artists/visual_changes), and shows the drawings in "For artists". `tools/artist_pages` writes both. Do not run it in your pull request: say what looks or works differently, and the person who merges adds it.
 
@@ -101,7 +119,7 @@ profile=/path/to/the/game/folder
 
 Only Repit publishes. A version that is out is never replaced: a fix gets a new number.
 
-1. The checks on `main` are green, and the points under "To try in the game" in [ROADMAP.md](ROADMAP.md) that the release touches have been played.
+1. The checks on `main` are green, and the points of [Try these in the game](https://github.com/RepitArctique67/guiding-wind/issues/24) that the release touches have been played.
 2. Change `mod_version` in `gradle.properties` through a pull request.
 3. Publish a GitHub release named after the version (`v1.28.0`), with the jar and notes written for players.
 4. Start the workflow "Publish to CurseForge" by hand. A GitHub release does not start it.
