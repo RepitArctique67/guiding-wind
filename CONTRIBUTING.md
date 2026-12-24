@@ -4,7 +4,7 @@ How to build, run and test the mod. To find your way in the code, read [ARCHITEC
 
 What is planned and where help is welcome: [ROADMAP.md](ROADMAP.md).
 
-The mod is All Rights Reserved, but you may fork it and change it to prepare a pull request. Read [LICENSE](LICENSE) first, it also says what the author may do with a contribution. Open an issue before a large change.
+The mod is All Rights Reserved, but you may fork it and change it to prepare a pull request. Read [LICENSE](LICENSE) first, it also says what the author may do with a contribution. Open an issue before a large change, or talk about it on [Discord](https://discord.gg/5cRpsH6Rpn).
 
 ## Setup
 

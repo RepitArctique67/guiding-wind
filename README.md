@@ -10,6 +10,8 @@ Minecraft 1.21.1 · NeoForge · Client and server
 
 **Wiki:** [moddedmc.wiki/en/project/guidingwind](https://moddedmc.wiki/en/project/guidingwind/docs)
 
+**Discord:** [discord.gg/5cRpsH6Rpn](https://discord.gg/5cRpsH6Rpn)
+
 ---
 
 ## Features
