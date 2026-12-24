@@ -45,7 +45,7 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 7. **Client code stays in `client/`.** A dedicated server must never load it.
 8. **Guides change with the code.** Update this file and [ARCHITECTURE.md](ARCHITECTURE.md) when you move something. `spotlessApply` copies them to the wiki pages in `docs/docs/code`.
 9. **The "For creators" pages stay true.** Packs, guides, loot and the calls for other mods are explained in `docs/docs/creators`. Their examples are real files (`docs/examples`, `AddonGameTest`) that the tests load: change the page, the example and the code together.
-10. **Visual changes are announced.** The wiki lists every change to `client/`, textures, models, particles and shaders in [Interface and visual changes](https://moddedmc.wiki/en/project/guidingwind/latest/docs/visual_changes), and shows the drawings in "For artists". `tools/artist_pages` writes both. Do not run it in your pull request: say what looks or works differently, and the person who merges adds it.
+10. **Visual changes are announced.** The wiki lists every change to `client/`, textures, models, particles and shaders in [Interface and visual changes](https://moddedmc.wiki/en/project/guidingwind/latest/docs/artists/visual_changes), and shows the drawings in "For artists". `tools/artist_pages` writes both. Do not run it in your pull request: say what looks or works differently, and the person who merges adds it.
 
 ## Code style
 
