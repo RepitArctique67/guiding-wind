@@ -70,6 +70,12 @@ Work that cannot finish in one tick has a limit and continues on the next one:
 
 A breadth-first search through the air blocks around the player, at most 40 blocks away. It keeps the reachable cell that best approaches the target and stores the path to it. The current path is kept while it is still open. Recomputing it each time makes the wind flicker between two paths.
 
+### Way to a buried structure: `search/CaveExitPlanner`
+
+`GuideManager` plans the route in the background, in the real blocks of the loaded chunks, on a grid of 4-block cells. Air costs 1 per cell, water 5, rock 12. The route is planned again when many more chunks are loaded, as long as the player is outside. The client receives the cells, and `WindField` only searches around them. Where only rock is left, the trail points to where to dig. The way out of a cave uses the same planner.
+
+With `leadUnderground` off, the client tells the server (`LeadUndergroundPayload`) and the target becomes the ground above the structure.
+
 ### Creature guide: `client/MobGuide`
 
 The creature exists on the client only and is never added to the world. It has no collision and no AI. `GuidePath` finds a path that a player can also walk, `GuideRoute` chooses the next section toward a distant target, and `MobGuide` moves the creature along it. `GuidePath` and `GuideRoute` are in `guide/` and do not depend on the client, so server tests can run them.

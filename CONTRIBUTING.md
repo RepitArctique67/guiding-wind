@@ -41,7 +41,7 @@ In `src/main/java/com/repit/guidingwind/`:
 | Folder | Holds | Start with |
 |---|---|---|
 | `guide` | Journeys, prices, captured guides | `GuidingWindApi`, `GuideManager` |
-| `search` | Finding structures, biomes and cave exits | `SearchScheduler` |
+| `search` | Finding structures, biomes and the way in and out of caves | `SearchScheduler`, `CaveExitPlanner` |
 | `value` | Automatic prices, 3D previews | `AutoPricing`, `StructurePreview` |
 | `quest`, `mission` | Journeys of quests, the Missions and Bestiary chapters | `Quests`, `Missions` |
 | `network` | Packets | `Network` |

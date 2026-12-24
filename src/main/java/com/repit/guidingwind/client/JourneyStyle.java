@@ -7,6 +7,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.repit.guidingwind.GuidingWind;
 import com.repit.guidingwind.client.wind.WindDef;
 import com.repit.guidingwind.client.wind.WindPacks;
+import com.repit.guidingwind.network.LeadUndergroundPayload;
 import com.repit.guidingwind.network.QuestChoicePayload;
 import com.repit.guidingwind.quest.JourneyLook;
 import net.minecraft.client.player.LocalPlayer;
@@ -107,18 +108,21 @@ public final class JourneyStyle {
         return new CompoundTag();
     }
 
-    // ------------------------------------------------------------------ what the player accepts of quests
+    // ------------------------------------------------------------------ what the player accepts
 
     private static String told = "";
 
     /** Tells the server, at the beginning and each time an option changes. */
     static void tell(LocalPlayer player) {
         if (player.tickCount % 20 != 0) return;
-        String now = ClientConfig.QUEST_JOURNEYS.get() + "|" + ClientConfig.QUEST_TAKEOVER.get();
+        String now = ClientConfig.QUEST_JOURNEYS.get() + "|" + ClientConfig.QUEST_TAKEOVER.get() + "|"
+                + ClientConfig.LEAD_UNDERGROUND.get();
         if (now.equals(told)) return;
         told = now;
         PacketDistributor.sendToServer(
                 new QuestChoicePayload(ClientConfig.QUEST_JOURNEYS.get(), ClientConfig.QUEST_TAKEOVER.get()));
+        if (player.connection.hasChannel(LeadUndergroundPayload.TYPE))
+            PacketDistributor.sendToServer(new LeadUndergroundPayload(ClientConfig.LEAD_UNDERGROUND.get()));
     }
 
     /** Another server does not know yet. */

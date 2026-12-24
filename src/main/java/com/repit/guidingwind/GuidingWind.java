@@ -25,7 +25,6 @@ import com.repit.guidingwind.network.WindRulesPayload;
 import com.repit.guidingwind.quest.JourneyFiles;
 import com.repit.guidingwind.quest.Quests;
 import com.repit.guidingwind.registry.ModRegistry;
-import com.repit.guidingwind.search.CaveExitPlanner;
 import com.repit.guidingwind.search.SearchScheduler;
 import com.repit.guidingwind.search.StructureSearchJob;
 import com.repit.guidingwind.search.TargetCatalog;
@@ -153,7 +152,6 @@ public final class GuidingWind {
         SearchScheduler.shutdown();
         AutoPricing.clear();
         Quests.clear();
-        CaveExitPlanner.clearCache();
         StructureSearchJob.clearCache();
         TargetCatalog.clear();
         GuideManager.clear();

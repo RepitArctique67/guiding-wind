@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongArrayFIFOQueue;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.Arrays;
 import java.util.List;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -50,8 +51,11 @@ public final class WindField {
 
     private static int chunkX, chunkZ;
     private static boolean chunkValid;
-    /** Seed-predicted exit route from the server, as buckets (8-block cubes) -> furthest waypoint index. */
+    /** Route planned by the server: its 4-block cells -> waypoint index. */
     private static final Long2IntOpenHashMap ROUTE = new Long2IntOpenHashMap();
+
+    /** The cells of the way in, and those up to two cells around: on it, the search does not wander off. */
+    private static final LongOpenHashSet NEAR = new LongOpenHashSet();
 
     private static int sinceReplan;
 
@@ -141,14 +145,19 @@ public final class WindField {
         return level.getHeight(Heightmap.Types.MOTION_BLOCKING, (int) Math.floor(x), (int) Math.floor(z));
     }
 
-    /** Server answer: the coarse route predicted from the seed (empty if the world is not noise-based). */
+    /** Server answer: the coarse route through the caves (empty: none). */
     static void setRoute(List<BlockPos> route) {
         routeList = List.copyOf(route);
         ROUTE.clear();
+        NEAR.clear();
         for (int i = 0; i < route.size(); i++) {
             BlockPos p = route.get(i);
-            long k = BlockPos.asLong(p.getX() >> 3, p.getY() >> 3, p.getZ() >> 3);
+            long k = BlockPos.asLong(p.getX() >> 2, p.getY() >> 2, p.getZ() >> 2);
             ROUTE.put(k, Math.max(ROUTE.getOrDefault(k, -1), i));
+            for (int dx = -2; dx <= 2; dx++)
+                for (int dy = -2; dy <= 2; dy++)
+                    for (int dz = -2; dz <= 2; dz++)
+                        NEAR.add(BlockPos.asLong((p.getX() >> 2) + dx, (p.getY() >> 2) + dy, (p.getZ() >> 2) + dz));
         }
         force = true; // re-plan right away with the route
     }
@@ -157,18 +166,25 @@ public final class WindField {
     static void clearRoute() {
         routeList = List.of();
         ROUTE.clear();
+        NEAR.clear();
         force = true;
     }
 
-    /** Furthest route waypoint within about 8-16 blocks of p, or -1. */
+    private static boolean near(BlockPos pos) {
+        return NEAR.contains(BlockPos.asLong(pos.getX() >> 2, pos.getY() >> 2, pos.getZ() >> 2));
+    }
+
+    /** Past the entrance of the way in, even where the sky is seen (a ravine, a shaft). */
+    private static boolean wayInBegun(BlockPos eye) {
+        if (exit || routeList.isEmpty()) return false;
+        int best = routeProgress(eye);
+        for (Direction d : Direction.Plane.HORIZONTAL) best = Math.max(best, routeProgress(eye.relative(d, 4)));
+        return best >= 2;
+    }
+
+    /** The waypoint whose 4-block cell holds this block, or -1. */
     private static int routeProgress(BlockPos pos) {
-        int best = -1, bx = pos.getX() >> 3, by = pos.getY() >> 3, bz = pos.getZ() >> 3;
-        for (int dx = -1; dx <= 1; dx++)
-            for (int dy = -1; dy <= 1; dy++)
-                for (int dz = -1; dz <= 1; dz++) {
-                    best = Math.max(best, ROUTE.getOrDefault(BlockPos.asLong(bx + dx, by + dy, bz + dz), -1));
-                }
-        return best;
+        return ROUTE.getOrDefault(BlockPos.asLong(pos.getX() >> 2, pos.getY() >> 2, pos.getZ() >> 2), -1);
     }
 
     private static volatile Vec3 @Nullable [] trail;
@@ -181,6 +197,7 @@ public final class WindField {
     static void reset() {
         trail = null;
         ROUTE.clear();
+        NEAR.clear();
         PARENT.clear();
         QUEUE.clear();
         FLOW.clear();
@@ -212,12 +229,17 @@ public final class WindField {
         for (int i = 1; i < PATH.size(); i++) {
             CUR.set(PATH.getLong(i));
             BlockState s = stateAt(level, CUR);
-            if (s == null || !(water ? swimmable(level, CUR, s) : passable(level, CUR, s))) return false;
+            if (s == null || !(swims() ? swimmable(level, CUR, s) : passable(level, CUR, s))) return false;
         }
         return true;
     }
 
     private static boolean exit;
+
+    /** The path may cross water: the player is in it, or the way in goes through it. */
+    private static boolean swims() {
+        return water || !exit && !routeList.isEmpty();
+    }
 
     static void tick(ClientLevel level, LocalPlayer player, @Nullable GlobalPos target, boolean exitMode) {
         if (exit != exitMode) force = true;
@@ -247,7 +269,7 @@ public final class WindField {
         water = player.isEyeInFluid(FluidTags.WATER);
         // Under water counts as "inside" (bubbles lead the way). Under a ceiling (the Nether, any roofed
         // dimension) the sky is never visible: that is not a cave, the wind flows as in the open.
-        underground = water || (!level.dimensionType().hasCeiling() && !level.canSeeSky(eye));
+        underground = water || (!level.dimensionType().hasCeiling() && (!level.canSeeSky(eye) || wayInBegun(eye)));
         if (!underground) {
             FLOW.clear();
             PATH.clear();
@@ -270,6 +292,9 @@ public final class WindField {
         QUEUE.clear();
         PARENT.put(eye.asLong(), eye.asLong());
         QUEUE.enqueue(eye.asLong());
+        onRoute = !exit && near(eye);
+        // off the route: back to its nearest point; under trees or a roof, to the entrance
+        if (!routeList.isEmpty()) toRoute = deepInside(level, eye) ? routeList.get(nearest()) : routeList.get(0);
         bestCell = eye.asLong();
         bestScore = score(level, eye, target);
         searching = true;
@@ -281,9 +306,14 @@ public final class WindField {
         if (!QUEUE.isEmpty() && PARENT.size() < MAX_NODES) return; // continue next tick
         searching = false;
         // stuck in a closed pocket (a tunnel dug by hand): all the air around was explored and none sees
-        // the sky. Then the guide points THROUGH the rock: toward the seed route, which runs through the
+        // the sky. Then the guide points THROUGH the rock: toward the route, which runs through the
         // nearest caves to the best exit, or straight up without a route. That is where to dig.
-        digMode = exit && QUEUE.isEmpty() && PARENT.size() < STUCK_NODES && !level.canSeeSky(BlockPos.of(bestCell));
+        // On the way in: nothing around leads any further than here.
+        digMode = exit
+                ? QUEUE.isEmpty() && PARENT.size() < STUCK_NODES && !level.canSeeSky(BlockPos.of(bestCell))
+                : !routeList.isEmpty()
+                        && BlockPos.of(bestCell).distManhattan(origin) <= 3
+                        && (onRoute || deepInside(level, origin));
         if (digMode) buildDigTrail(level);
         else {
             tracePath();
@@ -320,9 +350,9 @@ public final class WindField {
                         || Math.abs(M.getY() - origin.getY()) > RADIUS
                         || Math.abs(M.getZ() - origin.getZ()) > RADIUS) continue;
                 long n = M.asLong();
-                if (PARENT.containsKey(n)) continue;
+                if (PARENT.containsKey(n) || onRoute && !near(M)) continue;
                 BlockState st = stateAt(level, M); // null = not loaded / outside the world, like level.isLoaded
-                if (st == null || !(water ? swimmable(level, M, st) : passable(level, M, st))) continue;
+                if (st == null || !(swims() ? swimmable(level, M, st) : passable(level, M, st))) continue;
                 PARENT.put(n, cell);
                 QUEUE.enqueue(n);
             }
@@ -397,7 +427,7 @@ public final class WindField {
     /** No wall here, for what flies (or, under water, for bubbles). */
     static boolean open(ClientLevel level, double x, double y, double z) {
         OPEN.set(x, y, z);
-        return water ? swimmable(level, OPEN) : passable(level, OPEN);
+        return swims() ? swimmable(level, OPEN) : passable(level, OPEN);
     }
 
     private static final BlockPos.MutableBlockPos OPEN = new BlockPos.MutableBlockPos();
@@ -435,7 +465,13 @@ public final class WindField {
     private static boolean digMode;
     private static List<BlockPos> routeList = List.of();
 
-    /** True while the exit guide shows where to dig (no way out through the air). */
+    /** The player is on the way in: only what is around it is searched. */
+    private static boolean onRoute;
+
+    /** Where the search goes while no cell of the route is within reach. */
+    private static BlockPos toRoute = BlockPos.ZERO;
+
+    /** True while the guide shows where to dig (no way on through the air). */
     public static boolean digging() {
         return digMode && underground;
     }
@@ -474,9 +510,14 @@ public final class WindField {
         trail = points;
     }
 
-    /** A few waypoints ahead on the seed route (from the nearest route point), or 16 blocks straight up. */
+    /** A few waypoints ahead on the route (from the nearest route point), or 16 blocks straight up. */
     private static BlockPos digTarget() {
         if (routeList.isEmpty()) return origin.above(16);
+        return routeList.get(Math.min(routeList.size() - 1, Math.max(nearest(), routeProgress(origin)) + 3));
+    }
+
+    /** The point of the route closest to the player. */
+    private static int nearest() {
         int nearest = 0;
         double best = Double.MAX_VALUE;
         for (int i = 0; i < routeList.size(); i++) {
@@ -486,23 +527,23 @@ public final class WindField {
                 nearest = i;
             }
         }
-        return routeList.get(Math.min(routeList.size() - 1, nearest + 3));
+        return nearest;
     }
 
     /** Lower is better: closer to the target, and a strong bonus for reaching open sky. */
     private static double score(ClientLevel level, BlockPos pos, GlobalPos target) {
         if (exit) {
-            // Mix: follow the seed route as far as real blocks allow (player tunnels that cut into it
-            // are taken naturally); without a route, simply climb. A real opening to the sky always wins (see step).
+            // Follow the route as far as the air allows; without a route, simply climb. A real opening to the sky
+            // always wins (see step).
             int prog = ROUTE.isEmpty() ? -1 : routeProgress(pos);
             // same progress: the higher, the better
             return prog >= 0 ? -100.0 * (prog + 1) - pos.getY() * 0.5 : -pos.getY() * 0.5;
         }
         if (!ROUTE.isEmpty()) { // entry route to a buried structure: progress along it, then closeness
             int prog = routeProgress(pos);
-            BlockPos t = target.pos();
-            double d = Math.sqrt(pos.distSqr(t));
-            return prog >= 0 ? -100.0 * (prog + 1) + d * 0.1 : d;
+            if (prog < 0) return Math.sqrt(pos.distSqr(toRoute));
+            BlockPos next = routeList.get(Math.min(prog + 1, routeList.size() - 1));
+            return -100.0 * (prog + 1) + Math.sqrt(pos.distSqr(next));
         }
         BlockPos t = target.pos();
         double dx = t.getX() - pos.getX(), dz = t.getZ() - pos.getZ();

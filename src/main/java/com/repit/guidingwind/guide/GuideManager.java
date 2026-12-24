@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
@@ -41,7 +42,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * One active guide per player. The server tracks the target, detects arrival and, near a structure,
  * reads its real bounding box: if it is buried, the target becomes its centre (with depth), an entry
- * route is predicted from the seed (structure → surface, reversed) and sent to the client, so the
+ * route is planned through the caves (structure → surface, reversed) and sent to the client, so the
  * wind leads to the cave entrance and the fireflies lead inside. Arrival = inside the structure.
  */
 public final class GuideManager {
@@ -52,7 +53,14 @@ public final class GuideManager {
         private final @Nullable ResourceLocation questId;
         private final @Nullable ResourceKey<Structure> structure;
         private boolean refined, underground;
+        /** Where the search found the structure: its real middle may be in another chunk. */
+        private final ChunkPos start;
+
         private @Nullable BoundingBox box;
+        /** How many chunks the way in was planned with: planned again, on the way there, when many more are loaded. */
+        private int known;
+
+        private boolean planning;
         /** A living mob being tracked (Bestiary): the target follows it while it is loaded. */
         private @Nullable UUID entity;
         /** Who shows the way on this journey (see {@link GuidingWindApi#guideWith}); empty: the player's choice. */
@@ -68,6 +76,7 @@ public final class GuideManager {
                 @Nullable ResourceLocation questId,
                 @Nullable ResourceKey<Structure> structure) {
             this.pos = pos;
+            this.start = new ChunkPos(pos.pos());
             this.source = source;
             this.questId = questId;
             this.structure = structure;
@@ -228,12 +237,14 @@ public final class GuideManager {
     public static void forget(UUID player) {
         GUIDES.remove(player);
         NEXT.remove(player);
+        STAY_ABOVE.remove(player);
         BACK.remove(player);
     }
 
     public static void clear() {
         GUIDES.clear();
         NEXT.clear();
+        STAY_ABOVE.clear();
         BACK.clear();
         GuidingWindApi.forgetOwed();
     }
@@ -262,6 +273,7 @@ public final class GuideManager {
         double h2 = dx * dx + dz * dz;
         long radius = guide.ask.arrival() > 0 ? guide.ask.arrival() : ServerConfig.ARRIVAL_RADIUS.get();
         if (!guide.refined && h2 < 160 * 160) refine(player, guide);
+        else if (guide.underground && !guide.planning && outside(player)) wayIn(player, guide);
         boolean arrived;
         if (guide.entity != null) {
             double dy = player.getY() - guide.pos.pos().getY();
@@ -269,7 +281,7 @@ public final class GuideManager {
         } else if (guide.underground && guide.box != null) {
             arrived = guide.box.isInside(player.blockPosition()); // inside the buried structure
         } else {
-            arrived = h2 <= radius * radius;
+            arrived = guide.refined && h2 <= radius * radius; // not before it is known whether it is buried
         }
         if (arrived) {
             GUIDES.remove(player.getUUID());
@@ -292,10 +304,10 @@ public final class GuideManager {
         PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.UPDATE, guide));
     }
 
-    /** Reads the real structure once its chunk is loaded; buried ones get an entry route from the seed. */
+    /** Reads the real structure once its chunk is loaded; buried ones get an entry route. */
     private static void refine(ServerPlayer player, Guide guide) {
         ServerLevel level = player.serverLevel();
-        ChunkPos cp = new ChunkPos(guide.pos.pos());
+        ChunkPos cp = guide.start;
         if (!level.hasChunk(cp.x, cp.z)) return; // try again next time
         Structure structure =
                 level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(guide.structure);
@@ -320,24 +332,51 @@ public final class GuideManager {
         guide.box = box.inflatedBy(2); // arrival zone: the structure plus 2 blocks, computed once
         boolean underWater = level.getFluidState(new BlockPos(center.getX(), surface - 1, center.getZ()))
                 .is(FluidTags.WATER);
+        guide.known = 0;
         // Buried (top well below ground) or under the sea (water above it): led inside, arrival in the box.
         // Nether: the "surface" is the bedrock roof, nothing is buried
         boolean ceiling = level.dimensionType().hasCeiling();
-        guide.underground = !ceiling && (box.maxY() < surface - 6 || (underWater && box.minY() < surface - 2));
+        guide.underground = !ceiling
+                && !STAY_ABOVE.contains(player.getUUID())
+                && (box.maxY() < surface - 6 || (underWater && box.minY() < surface - 2));
         guide.pos = GlobalPos.of(
                 level.dimension(),
                 guide.underground || ceiling ? center : new BlockPos(center.getX(), surface, center.getZ()));
         PacketDistributor.sendToPlayer(player, payload(GuidePayload.Action.UPDATE, guide));
-        if (!guide.underground) return;
-        // Route from the structure up to the open sky, reversed: entrance first, structure last.
+        if (guide.underground) wayIn(player, guide);
+    }
+
+    /** Route from the structure up to the open sky, reversed: entrance first, structure last. */
+    private static void wayIn(ServerPlayer player, Guide guide) {
+        ServerLevel level = player.serverLevel();
+        BlockPos center = guide.pos.pos();
+        var chunks = CaveExitPlanner.loaded(level, center);
+        if (chunks.size() <= guide.known * 1.2) return;
+        guide.known = chunks.size();
+        guide.planning = true;
         SearchScheduler.executor().execute(() -> {
-            List<BlockPos> route = new ArrayList<>(CaveExitPlanner.plan(level, center));
+            List<BlockPos> route = new ArrayList<>(CaveExitPlanner.plan(level, center, chunks));
             Collections.reverse(route);
             level.getServer().execute(() -> {
-                if (GUIDES.get(player.getUUID()) == guide)
-                    PacketDistributor.sendToPlayer(player, new ExitRoutePayload(route));
+                guide.planning = false;
+                if (GUIDES.get(player.getUUID()) != guide || !guide.underground) return;
+                PacketDistributor.sendToPlayer(player, new ExitRoutePayload(route));
             });
         });
+    }
+
+    private static boolean outside(ServerPlayer player) {
+        return player.level().canSeeSky(BlockPos.containing(player.getEyePosition()));
+    }
+
+    /** Players who asked to stop on the ground above a buried structure. */
+    private static final Set<UUID> STAY_ABOVE = ConcurrentHashMap.newKeySet();
+
+    /** The player's own setting. The journey going on follows it at once. */
+    public static void leadUnderground(ServerPlayer player, boolean yes) {
+        if (yes ? !STAY_ABOVE.remove(player.getUUID()) : !STAY_ABOVE.add(player.getUUID())) return;
+        Guide g = GUIDES.get(player.getUUID());
+        if (g != null && g.structure != null) g.refined = false;
     }
 
     private GuideManager() {}
