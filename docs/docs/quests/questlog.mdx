@@ -5,11 +5,11 @@ hide_meta: true
 
 Tested with QuestLog 3.6.0. Quests are JSON files in `config/questlog/quests`.
 
-Active quests appear in Missions without any change (see the [overview]($quests)). Everything below is optional.
+Active quests appear in Missions without any change (see the [overview]($quests/overview)). Everything below is optional.
 
 ## Settings of a quest or an objective
 
-Add a `guidingwind` block with [journey settings]($journey_settings). On the quest, it applies to every objective. On an objective, to that one only.
+Add a `guidingwind` block with [journey settings]($quests/journey_settings). On the quest, it applies to every objective. On an objective, to that one only.
 
 ```json
 {
@@ -61,7 +61,7 @@ An objective that cannot lead anywhere, such as "craft a cake", can be given a p
 
 Going there on foot without following the wind does not complete it. Use QuestLog's own "visit" objectives for that.
 
-**Capture a creature** with the [Wind Lasso]($guides). `entity` accepts an id, a `#tag`, or nothing for any creature.
+**Capture a creature** with the [Wind Lasso]($players/guides). `entity` accepts an id, a `#tag`, or nothing for any creature.
 
 ```json
 { "type": "guidingwind:capture", "entity": "minecraft:fox", "required_amount": 2 }
@@ -85,8 +85,8 @@ Going there on foot without following the wind does not complete it. Use QuestLo
 
 Objectives inside `and` and `or` groups lead too. Those inside a `not` group are left out, since the player must avoid them.
 
-In a [journey file]($journey_files), objectives are numbered from 1 in the order they are written, and those of a group add a dot: `"2.1"` is the first objective of the group in second place.
+In a [journey file]($quests/files), objectives are numbered from 1 in the order they are written, and those of a group add a dot: `"2.1"` is the first objective of the group in second place.
 
 ## QuestLog's editor
 
-The new objectives and rewards are in the lists of QuestLog's in-game editor, with their main field. The editor has no line for the other settings: write them in the quest's file, or keep them in a [journey file]($journey_files). Saving a quest from the editor leaves its `guidingwind` block in place.
+The new objectives and rewards are in the lists of QuestLog's in-game editor, with their main field. The editor has no line for the other settings: write them in the quest's file, or keep them in a [journey file]($quests/files). Saving a quest from the editor leaves its `guidingwind` block in place.

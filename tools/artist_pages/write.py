@@ -21,6 +21,7 @@ from drawings import ALL, ASSETS, BOOK, FIGS, G, ITEMS, MOD, P, PARTS, UI, WIND,
 
 DOCS = MOD / "docs/artists"
 WIKI = MOD / "docs/docs/artists"
+CHANGES = WIKI / "visual_changes.mdx"
 PAGES = MOD / "docs/assets/guidingwind/artists"
 STATE, LOG = DOCS / "state.json", DOCS / "changes.json"
 REPO = "https://github.com/RepitArctique67/guiding-wind/blob/main/"
@@ -155,7 +156,7 @@ def make_changes():
         if f.name[:10] not in [e["date"] for e in log[:15]]:
             f.unlink()
     put(
-        MOD / "docs/docs/visual_changes.mdx",
+        CHANGES,
         (
             '---\n# Written by tools/artist_pages: do not edit.\ntitle: "Interface and visual changes"\nhide_meta: true\n---\n\n'
             + "\n".join(t).strip()
@@ -235,7 +236,7 @@ Guiding Wind is a pixel art mod. The player picks a place in an old travel book,
 | [Ink drawings]($artists/drawings) | {len(FIGS)} drawings, one per chapter |
 | [Wind and logo]($artists/wind) | {len(WIND)} wind lines, 1 logo |
 
-Suggested order: items, book, ink drawings, particles, wind, logo. Take any part you like. What was redrawn lately: [Interface and visual changes]($visual_changes).
+Suggested order: items, book, ink drawings, particles, wind, logo. Take any part you like. What was redrawn lately: [Interface and visual changes]($artists/visual_changes).
 
 ## Files
 
@@ -363,6 +364,7 @@ All in one file: {file(G + "gui/grimoire_figures.png")}, 512 x 512, 4 columns of
             json.dumps(
                 {
                     "start.mdx": "Start here",
+                    "visual_changes.mdx": "Interface and visual changes",
                     "items.mdx": "Items and particles",
                     "book.mdx": "The book",
                     "book_code.mdx": "Book parts drawn by the code",
@@ -377,7 +379,7 @@ All in one file: {file(G + "gui/grimoire_figures.png")}, 512 x 512, 4 columns of
     out(DOCS / "fingerprint.txt", (fingerprint() + "\n").encode())
     for folder in (DOCS, WIKI, PAGES):  # these three folders only hold what this function writes
         for f in folder.iterdir():
-            if f not in made and f.suffix in (".png", ".mdx", ".pdf"):
+            if f not in made and f != CHANGES and f.suffix in (".png", ".mdx", ".pdf"):
                 f.unlink()
 
 
