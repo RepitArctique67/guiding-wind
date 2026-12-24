@@ -38,7 +38,7 @@ The first build downloads Minecraft and takes a few minutes. The jar is in `buil
 
 ## Where things are
 
-The server decides: it finds the place, takes the price and follows the journey. The client receives a position and draws the way there by itself.
+How a journey works, where to change what, and the difficult parts: [How the code works](https://moddedmc.wiki/en/project/guidingwind/latest/docs/code/how_it_works).
 
 In `src/main/java/com/repit/guidingwind/`:
 
@@ -65,7 +65,7 @@ The tests are in `src/gametest`: server tests in `test`, tests that need the rea
 5. **Saved names are final.** Config keys, registry names, item data, packet fields and the journey format are read by players' worlds and packs. Add, don't rename. In `CompassFeature`, add at the end only.
 6. **Every text in both languages.** `en_us.json` and `fr_fr.json`. A setting needs a name and a `.tooltip`; a test checks it.
 7. **Client code stays in `client/`.** A dedicated server must never load it.
-8. **Guides change with the code.** Update this file when you move something. `spotlessApply` copies it to the wiki page in `docs/docs/code`.
+8. **Guides change with the code.** Update this file and `docs/docs/code/how_it_works.mdx` when you change something they describe. `spotlessApply` copies this file to the wiki.
 9. **The "For creators" pages stay true.** Packs, guides, loot and the calls for other mods are explained in `docs/docs/creators`. Their examples are real files (`docs/examples`, `AddonGameTest`) that the tests load: change the page, the example and the code together.
 10. **Visual changes are announced.** The wiki lists every change to `client/`, textures, models, particles and shaders in [Interface and visual changes](https://moddedmc.wiki/en/project/guidingwind/latest/docs/artists/visual_changes), and shows the drawings in "For artists". `tools/artist_pages` writes both. Do not run it in your pull request: say what looks or works differently, and the person who merges adds it.
 
