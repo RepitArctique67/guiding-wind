@@ -1,31 +1,49 @@
-// Tests in a real client: ./gradlew clientTest            with Windy
-//                         ./gradlew clientTest -Plw=server with Living Wind too (-Plw=client: its Client Edition)
-//                         add -Pshow to see the window, -Ponly=ScreensClientTests to run one class
-//                         ./gradlew clientTest -Pbench    measures the cost of the mod instead (build/bench.txt)
-// Tests are in src/clienttest, the tool in client-test-harness. Nothing of this goes into the released jar.
+// All the tests are in src/gametest and stay out of the released jar.
+//
+// On a server, without a window: ./gradlew runGameTestServer
+// In a real client (the client folder): ./gradlew clientTest            with Windy
+//                                       ./gradlew clientTest -Plw=server with Living Wind too (-Plw=client: its Client Edition)
+//                                       add -Pshow to see the window, -Ponly=ScreensClientTests to run one class
+//                                       ./gradlew clientTest -Pbench    measures the cost of the mod instead (build/bench.txt)
 
 def report = layout.buildDirectory.file('clienttest/report.txt')
 def shots = layout.buildDirectory.dir('screenshots')
 
 sourceSets {
-    clienttest {
-        compileClasspath += sourceSets.main.output + sourceSets.gametest.output + configurations.compileOnly.copyRecursive().tap { canBeResolved = true } // FTB Quests, for its editor
-        runtimeClasspath += sourceSets.main.output + sourceSets.gametest.output
+    gametest {
+        compileClasspath += sourceSets.main.output + configurations.compileOnly.copyRecursive().tap { canBeResolved = true } // the quest mods
+        runtimeClasspath += sourceSets.main.output
     }
 }
-configurations.clienttestRuntimeClasspath.extendsFrom configurations.localRuntime // Windy, Living Wind...
+configurations.gametestRuntimeClasspath.extendsFrom configurations.localRuntime // Windy, Living Wind...
 
 dependencies {
-    clienttestImplementation 'io.github.peterbax117:neoforge-mod-test-harness:0.3.0'
+    gametestImplementation 'io.github.peterbax117:neoforge-mod-test-harness:0.3.0'
 }
 
-neoForge.addModdingDependenciesTo(sourceSets.clienttest)
-neoForge.mods.named(project.mod_id).configure { sourceSet(sourceSets.clienttest) }
+neoForge.addModdingDependenciesTo(sourceSets.gametest)
+neoForge.mods.named(project.mod_id).configure { sourceSet(sourceSets.gametest) }
+neoForge.runs.named('gameTestServer') { sourceSet = sourceSets.gametest }
+
+// A server has no client classes: a server test that uses one would crash. This stops the build before that.
+def serverTests = fileTree('src/gametest/java') { exclude '**/guidingwind/client/**' }
+def checkServerTests = tasks.register('checkServerTests') {
+    group = 'verification'
+    description = 'Fails if a server test uses a class that only the client has'
+    inputs.files(serverTests)
+    doLast {
+        def clientOnly = ~/net\.minecraft\.client\.|com\.mojang\.blaze3d\.|net\.neoforged\.neoforge\.client\.|guidingwind\.client\.|modtestharness\.client\./
+        def wrong = serverTests.findAll { clientOnly.matcher(it.getText('UTF-8')).find() }
+        if (wrong) throw new GradleException("Client classes in server tests: ${wrong*.name.join(', ')}. Move the test to the client folder of src/gametest.")
+    }
+}
+tasks.named('check') { dependsOn checkServerTests }
+tasks.named('compileGametestJava') { dependsOn checkServerTests }
 
 neoForge.runs {
     clientTest {
         client()
-        sourceSet = sourceSets.clienttest
+        sourceSet = sourceSets.gametest
         gameDirectory = project.file('run/clienttest')
         logLevel = org.slf4j.event.Level.INFO
         systemProperty 'modtestharness.clienttest.report', report.get().asFile.absolutePath
@@ -56,7 +74,7 @@ tasks.matching { it.name == 'runClientTest' }.configureEach {
 
 tasks.register('clientTest') {
     group = 'verification'
-    description = 'Runs the tests of src/clienttest in a real client and fails unless every one passed.'
+    description = 'Runs the client tests of src/gametest in a real client and fails unless every one passed.'
     dependsOn 'runClientTest'
     doLast {
         def file = report.get().asFile

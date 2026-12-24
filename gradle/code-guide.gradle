@@ -1,10 +1,9 @@
-// The "For developers" section of the wiki is written from CONTRIBUTING.md and ARCHITECTURE.md.
-// Edit those two files, never docs/docs/code. ./gradlew spotlessApply rewrites the pages; ./gradlew build refuses pages that are out of date.
+// The "For developers" section of the wiki is written from CONTRIBUTING.md.
+// Edit that file, never docs/docs/code. ./gradlew spotlessApply rewrites the page; ./gradlew build refuses a page that is out of date.
 
 def repository = 'https://github.com/RepitArctique67/guiding-wind/blob/main/'
 def pages = [
-        'CONTRIBUTING.md': [file: 'contributing', title: 'Build, test, contribute'],
-        'ARCHITECTURE.md': [file: 'architecture', title: 'How the code is organised']]
+        'CONTRIBUTING.md': [file: 'contributing', title: 'Build, test, contribute']]
 def folder = file('docs/docs/code')
 
 def render = { String source, Map page ->
@@ -17,7 +16,7 @@ def render = { String source, Map page ->
 
 def write = tasks.register('codeGuide') {
     group = 'documentation'
-    description = 'Writes the developer pages of the wiki from CONTRIBUTING.md and ARCHITECTURE.md'
+    description = 'Writes the developer pages of the wiki from CONTRIBUTING.md'
     doLast { pages.each { source, page -> new File(folder, "${page.file}.mdx").setText(render(source, page), 'UTF-8') } }
 }
 

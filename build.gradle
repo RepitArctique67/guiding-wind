@@ -227,8 +227,7 @@ tasks.named('jar', Jar) { from('LICENSE') }
 ext.local = new Properties()
 if (file('local.properties').exists()) file('local.properties').withReader('UTF-8') { ext.local.load(it) }
 
-apply from: 'gradle/server-tests.gradle'
-apply from: 'gradle/client-tests.gradle'
+apply from: 'gradle/game-tests.gradle'
 apply from: 'gradle/local-install.gradle'
 
 // One code style for everyone. ./gradlew spotlessApply rewrites the files; ./gradlew build refuses a file that is not formatted.

@@ -9,7 +9,7 @@ def maintainer = local.getProperty('maintainer') == 'true' || project.hasPropert
 def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
 def stamp = file('docs/artists/fingerprint.txt')
 def fingerprint = {
-    def files = fileTree('src/main/java/com/repit/guidingwind/client') { include '**/*.java'; exclude '**/package-info.java' }.files +
+    def files = fileTree('src/main/java/com/repit/guidingwind/client') { include '**/*.java' }.files +
             fileTree('src/main/resources/assets/guidingwind') { include 'textures/**', 'models/**', 'particles/**', 'shaders/**'; exclude '**/.*' }.files +
             file('branding/icon_1024.png')
     def sum = MessageDigest.getInstance('SHA-256')

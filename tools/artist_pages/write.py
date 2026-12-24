@@ -31,7 +31,7 @@ JAVA = "src/main/java/com/repit/guidingwind/client/"
 
 def visible():
     """Everything a player sees: the client code, then textures, models, particles and shaders."""
-    files = [f for f in (MOD / JAVA).rglob("*.java") if f.name != "package-info.java"] + [
+    files = list((MOD / JAVA).rglob("*.java")) + [
         MOD / "branding/icon_1024.png"
     ]
     for d in ("textures", "models", "particles", "shaders"):
